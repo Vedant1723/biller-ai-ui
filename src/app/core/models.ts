@@ -1,0 +1,234 @@
+export type Format = 'JSON' | 'XML' | 'ISO';
+export type Direction = 'REQUEST' | 'RESPONSE';
+export type Scalar = string | number | boolean | null;
+
+export interface Validation {
+  field: string;
+  type: string;
+  value?: string | number;
+  on_failure?: 'stop' | 'fallback';
+  fallback_value?: string | number;
+  fallback_fields?: string[];
+  message?: string;
+}
+export interface Branch {
+  field: string;
+  operator: string;
+  value?: Scalar | Scalar[];
+  then: Scalar;
+}
+export interface Condition {
+  target: string;
+  branches: Branch[];
+  else: Scalar;
+}
+export interface Filter {
+  field: string;
+  mode: 'include' | 'exclude';
+  operator?: string;
+  values: (string | number)[];
+}
+
+/** What the person typed on the payload form. Payloads stay text so long numbers keep every digit. */
+export interface Payloads {
+  direction: Direction;
+  sourceFormat: Format;
+  targetFormat: Format;
+  source: string;
+  target: string;
+  headers: string;
+  properties: string;
+  useLearned: boolean;
+  /** Response only: what the partner sends when it fails. Run as a second test. */
+  failure?: string;
+}
+
+export interface Rules {
+  mappings: Record<string, string>;
+  validations: Validation[];
+  conditions: Condition[];
+  filters: Filter[];
+}
+
+export interface MappingRow {
+  target_field: string;
+  source_field: string;
+  confidence: number;
+  reason: string;
+}
+
+export interface GenerateResult {
+  template: string;
+  mappings: MappingRow[];
+  validations: Validation[];
+  conditions: Condition[];
+  filters: Filter[];
+  source_fields: string[];
+  target_fields: string[];
+  warnings: string[];
+  learned_match?: 'exact' | 'similar' | 'none';
+  learned_mapping_count?: number;
+  model_mapping_count?: number;
+  unmapped_fields?: string[];
+}
+
+export interface Suggestion {
+  id: string;
+  title: string;
+  reason: string;
+  confidence: string;
+  start: number;
+  end: number;
+  before: string;
+  after: string;
+  line: number;
+}
+export interface TestResult {
+  passed: boolean;
+  stage: string;
+  error: string;
+  output: string;
+  suggestions: Suggestion[];
+  findings: { category: string; message: string }[];
+  guidance: string;
+  corrected_template?: string;
+}
+export interface TestRun {
+  id: string;
+  name: string;
+  input: unknown;
+  result: TestResult;
+  /** Set by automatic tests: some inputs are meant to be rejected. */
+  expected?: 'render' | 'reject';
+  ok?: boolean;
+}
+export interface TestInput {
+  name: string;
+  input_payload: unknown;
+}
+
+export interface Version {
+  number: number;
+  template: string;
+  payloads: Payloads;
+  rules: Rules;
+  rows: MappingRow[];
+  sourceFields: string[];
+  targetFields: string[];
+  warnings: string[];
+  learned: 'exact' | 'similar' | 'none';
+  learnedCount: number;
+  modelCount?: number;
+  edited: boolean;
+  approved: boolean;
+  runs: TestRun[];
+}
+
+export interface Message {
+  id: string;
+  role: 'user' | 'agent';
+  kind: 'payloads' | 'text' | 'version' | 'test' | 'approved' | 'error' | 'help';
+  text: string;
+  detail?: string;
+  version?: number;
+  payloads?: Payloads;
+  passed?: boolean;
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  updated: number;
+  messages: Message[];
+  versions: Version[];
+  current: number;
+  partnerId?: string;
+  /** The request and the response of one transformation share this. */
+  pairId?: string;
+  side?: Side;
+}
+
+export interface FeedbackResult {
+  learning?: { saved: boolean; message: string };
+  retraining?: { status: string };
+  status?: string;
+  test?: { mapping_passed: boolean; output: string; error: string; expected_output?: string };
+}
+
+export interface FieldRule {
+  name: string;
+  path?: string;
+  type?: string;
+  required?: boolean;
+  description?: string;
+  max_length?: number;
+}
+export interface Sample {
+  format: Format;
+  payload: unknown;
+  page?: number | null;
+  fields?: FieldRule[];
+}
+export type Side = 'request' | 'response';
+
+/** One API found in a partner document, and what was built from it. */
+export interface Operation {
+  id: string;
+  name: string;
+  method: string;
+  url: string;
+  page: number | null;
+  preset: string | null;
+  request: Sample | null;
+  response: Sample | null;
+  errorResponse: Sample | null;
+  headers: FieldRule[];
+  warnings: string[];
+  selected?: boolean;
+  state?: 'working' | 'done' | 'error';
+  error?: string;
+  problems?: Partial<Record<Side, string>>;
+  chats?: Partial<Record<Side, string>>;
+}
+export interface ParsedDocument {
+  partner: string;
+  filename: string;
+  operations: Operation[];
+  warnings: string[];
+}
+export interface Partner extends ParsedDocument {
+  id: string;
+  updated: number;
+}
+
+export interface Preset {
+  id: string;
+  name: string;
+  keywords: string;
+  custom: boolean;
+  request: unknown;
+  response: unknown;
+  status: { field: string; success: Scalar; failure: Scalar } | null;
+}
+
+export interface BuiltSide {
+  source: unknown;
+  target: unknown;
+  source_format: Format;
+  target_format: Format;
+  result: GenerateResult;
+  tests: { name: string; input: unknown; result: TestResult; expected: 'render' | 'reject'; ok: boolean }[];
+  test_problem: string;
+}
+export interface Built {
+  request?: BuiltSide;
+  response?: BuiltSide;
+  problems: Partial<Record<Side, string>>;
+}
+
+export interface ModelStatus {
+  version: string | null;
+  approved_payloads: number;
+  learned_mappings: number;
+  check: { tested: number; correct: number; correct_by_name_only: number } | null;
+}

@@ -1,0 +1,97 @@
+# Transformation Agent UI
+
+Chat-style Angular interface for the Transformation Agent API. It is a separate project: it only talks to the
+backend over HTTP, and can live in any folder or repository.
+
+## Run it locally
+
+Needs Node 22.22.3+, 24.15+ or 26+.
+
+1. Start the backend, from its `backend` folder:
+
+   ```powershell
+   $env:JAVA_RUNTIME_PROTOCOL='sculpt'
+   $env:JAVA_RUNTIME_URL='https://YOUR-SCULPT-HOST'
+   $env:JAVA_RUNTIME_BEARER_TOKEN='YOUR-TOKEN'
+   .\.venv\Scripts\python.exe -m scripts.run_local
+   ```
+
+   Generating works without Sculpt. Testing and approving need it.
+
+2. Start the UI, from this folder:
+
+   ```powershell
+   npm install
+   npm start
+   ```
+
+   Open http://localhost:4200.
+
+`proxy.conf.mjs` forwards API calls and adds the gateway headers, so the key never reaches the browser. It finds
+`runtime-private/local-config.json` when this folder is inside or beside `transformatio-agent`; otherwise set
+`TA_LOCAL_CONFIG`. To use a deployed backend, set `TA_BACKEND`, and `TA_CHANNEL_NAME` and `TA_SERVICE_ID` for ingress mode.
+
+## Using it
+
+**From a partner document** (the quick way):
+
+1. Once: open **Standard APIs** and replace the example formats with your real ones.
+2. Upload the partner's PDF, Word, Excel, Postman or OpenAPI file.
+3. Check which of your APIs each one matches, then choose **Build all**. Mappings, checks, templates and tests are made for you.
+4. Open anything marked **Decide** and pick one of the suggestions.
+5. Choose **Review and approve**, look through the matches, and approve. **Download templates** saves them all as `.ftl` files.
+
+**From your own payloads:**
+
+1. Choose **Enter request and response**. The two sides are built separately, and either one can be added later.
+
+   | | Request | Response |
+   |---|---|---|
+   | Source | Source request: what your system sends | Source response: what the partner returns |
+   | Target | Target request: what the partner expects | Target response: what your system expects |
+   | Options | Headers, additional properties | Failed response (an extra test) |
+
+   Choose **Generate both**, then switch between **Request** and **Response** at the top. Each side has its own
+   mappings, rules, template, tests, versions and approval.
+2. Review the **Mapping** tab. Every target field has a match or a suggestion, shown with its sample value.
+   Choose **Accept all suggestions**, or click a field to pick another one, always send a value, or leave it blank.
+   **Lines** shows the same mappings as a diagram.
+3. Add checks, conditional values and list filters in the **Rules** tab. The chat box also accepts short
+   instructions such as `amount must be at least 1`, but typing is never required.
+4. **Test** it on your sample, your own input, or suggested inputs.
+5. **Approve** it. The same payload then reuses everything, and the model uses the field names for other partners.
+
+The chat follows specific instructions. It is not a language model and does not answer open questions.
+
+Document upload, standard APIs and learning need the backend version that has `/documents`, `/presets` and `/onboard`.
+
+## Deploy
+
+```sh
+docker build -t transformation-agent-ui:1.0 .
+```
+
+The container listens on 8080, serves `/transformation-agent-ui/`, and answers `/healthz`. Route that path on the same
+ingress host as the API's `/transformation-agent`. Same host means no CORS setup, and the ingress keeps adding
+`x-channel-name` and `x-service-id` to API calls.
+
+For another API host, mount your own `config.json` over
+`/usr/share/nginx/html/transformation-agent-ui/config.json`, add that host to `connect-src` in `nginx.conf`, and add this
+site's origin to the backend's `CORS_ORIGINS`.
+
+Allow request bodies of about 14 MB on the API's ingress path, or larger documents are refused with a 413. On ingress-nginx:
+`nginx.ingress.kubernetes.io/proxy-body-size: "14m"`.
+
+Before opening it to users:
+
+- **Access:** the UI has no login. In ingress mode everyone shares one backend user, so anyone who can open the page can
+  approve mappings for everyone. Restrict who can reach it.
+- **Data:** chats, including payloads, are kept in the browser's local storage, and the backend stores requests too.
+  Use sample data, not real customer data.
+
+## Check it
+
+```sh
+npm test -- --watch=false
+npm run build
+```
