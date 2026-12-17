@@ -1,0 +1,199 @@
+import { afterRenderEffect, Component, computed, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { Icon } from '../ui/icon';
+import { AgentForm } from './agent-form';
+import { Changes } from './changes';
+import { show } from './fields';
+import { agentOf, AGENTS, Answer, HistoryItem, Json, Kind, Turn } from './hub-models';
+import { HubStore } from './hub-store';
+import { RecordPanel } from './record-panel';
+import { Stage } from './stage';
+
+export type HubView = 'talk' | 'history' | Kind;
+
+@Component({
+  selector: 'app-hub',
+  imports: [Stage, RecordPanel, AgentForm, Changes, Icon],
+  template: `
+    <app-stage [covered]="covered()" />
+    <section class="talk" aria-label="Conversation">
+      <div class="scroll" #scroll>
+        @if (view() === 'history') {
+          <h1>What changed</h1>
+          @if (store.history(); as items) {
+            @for (h of items; track h.id) {
+              <article class="past" [class.bad]="!h.ok">
+                <b>{{ h.summary }}</b><p>{{ when(h) }}, {{ h.agent }}</p>
+                @if (h.changes?.length) { <details><summary>{{ h.changes.length }} {{ h.changes.length === 1 ? 'value' : 'values' }}</summary><app-changes [changes]="h.changes" left="Before" /></details> }
+              </article>
+            } @empty { <p class="soft">Nothing has been changed from here yet.</p> }
+          } @else { <p class="soft">Loading.</p> }
+        } @else {
+          @if (agent(); as a) {
+            <h1>{{ a.name }} agent</h1><p class="soft">{{ a.about }}.</p>
+            <app-agent-form [kind]="a.kind" />
+          } @else if (!store.turns().length) {
+            <h1>What do you need in {{ store.country() }}?</h1>
+            <p class="soft">Ask in your own words. Pick another country on the map, or name it in your request.</p>
+          }
+          @if (store.problem()) { <p class="alert" role="alert">{{ store.problem() }} <button class="link" (click)="store.load()">Try again</button></p> }
+          @if (store.status() && !store.status()!.connected) { <p class="alert" role="alert">The address of the organisation APIs is not set on the backend. Set ESB_BASE_URL to use these agents.</p> }
+          @if (store.status()?.simulated && !store.turns().length) { <p class="demo">You are using simulated data on this computer.</p> }
+          @if (!store.turns().length) {
+            <div class="ideas">@for (idea of ideas(); track $index) { <button (click)="suggest(idea)">{{ idea }}</button> }</div>
+          }
+          @for (t of store.turns(); track t.id) {
+            @if (t.you) { <p class="you">{{ t.you }}</p> }
+            @if (t.answer; as a) {
+              <article class="agent" [class]="tone(a)">
+                <p class="reply" [attr.role]="a.kind === 'error' ? 'alert' : null">{{ a.reply }}</p>
+                @switch (a.kind) {
+                  @case ('trace') {
+                    @if (a.findings?.length || a.problems?.length) {
+                      <ul class="findings">
+                        @for (f of a.findings; track f.text) { <li [class]="f.level"><app-icon name="alert" />{{ f.text }}</li> }
+                        @for (p of a.problems; track p) { <li class="warn"><app-icon name="alert" />{{ p }}</li> }
+                      </ul>
+                    }
+                    <div class="actions">
+                      <button class="chip" (click)="store.view('biller', a.opco!, a.params!, a.biller!)">Open biller</button>
+                      @if (a.route) { <button class="chip" (click)="store.view('route', a.opco!, { id: text(a.route['routeId']) }, a.route)">Open route</button> }
+                    </div>
+                  }
+                  @case ('record') { <div class="actions"><button class="chip" (click)="store.view(a.agent!, a.opco!, a.params!, a.record!)">Open {{ noun(a.agent!) }}</button></div> }
+                  @case ('list') {
+                    <ul class="items">
+                      @for (item of a.items; track $index) { <li><button (click)="choose(a, item)"><b>{{ label(a, item) }}</b><span>{{ detail(a, item) }}</span></button></li> }
+                    </ul>
+                  }
+                  @case ('compare') { @if (a.changes?.length) { <app-changes [changes]="a.changes!" [left]="store.name(a.opcos![0])" [right]="store.name(a.opcos![1])" /> } }
+                  @case ('question') {
+                    @if (a.options?.length && !t.done) { <div class="actions">@for (o of a.options; track o) { <button class="chip" (click)="ask(o)">{{ o }}</button> }</div> }
+                  }
+                  @case ('draft') {
+                    @if (a.draft!.action === 'update') {
+                      <app-changes [changes]="a.draft!.changes" />
+                      @for (w of a.draft!.warnings; track w) { <p class="warned"><app-icon name="alert" />{{ w }}</p> }
+                      @if (!t.done) {
+                        @if (failed()[t.id]) { <p class="alert" role="alert">{{ failed()[t.id] }}</p> }
+                        @if (a.draft!.missing.length) { <p class="alert">{{ a.draft!.missing.join(' ') }}</p> }
+                        <div class="actions">
+                          <button class="primary" [disabled]="!!store.busy() || !store.status()?.writes || !!a.draft!.missing.length" (click)="confirm(t)">Save to {{ store.name(a.draft!.opco) }}</button>
+                          <button class="chip" (click)="store.edit(a.draft!, a.record)">Edit first</button>
+                          <button class="quiet" (click)="store.discard(t)">Discard</button>
+                        </div>
+                        @if (!store.status()?.writes) { <p class="soft">Changes are switched off in this environment.</p> }
+                      }
+                    } @else if (!t.done) { <div class="actions"><button class="chip" (click)="store.edit(a.draft!)">Open the form</button></div> }
+                  }
+                  @case ('saved') { @if (a.record) { <div class="actions"><button class="chip" (click)="store.view(a.agent!, a.opco!, a.params!, a.record!)">Open {{ noun(a.agent!) }}</button></div> } }
+                  @case ('help') { <div class="ideas">@for (idea of ideas(); track $index) { <button (click)="suggest(idea)">{{ idea }}</button> }</div> }
+                }
+              </article>
+            }
+          }
+          @if (store.busy()) { <p class="thinking" role="status"><i></i>{{ store.busy() }}</p> }
+        }
+      </div>
+      @if (view() !== 'history') {
+        <form class="ask" (submit)="$event.preventDefault(); ask(box.value); box.value = ''">
+          <select aria-label="Country" [value]="store.opco()" (change)="store.choose($any($event.target).value)">
+            @for (o of store.opcos(); track o.code) { <option [value]="o.code" [selected]="o.code === store.opco()">{{ o.code }}</option> }
+          </select>
+          <input #box type="text" autocomplete="off" maxlength="2000" [placeholder]="'Fetch biller acme from ' + (store.country() || 'Tanzania')" aria-label="Ask the agents" />
+          <button class="send" aria-label="Send" [disabled]="!!store.busy()"><app-icon name="send" /></button>
+        </form>
+      }
+    </section>
+    @if (store.panel()) { <app-record-panel /> }
+  `,
+  styles: `
+    :host { display: grid; grid-template-columns: minmax(20rem, 27rem) minmax(0, 1fr); height: 100%; min-height: 0; position: relative; overflow: hidden; }
+    app-stage { grid-area: 1 / 2; } .talk { grid-area: 1 / 1; display: flex; flex-direction: column; min-height: 0; background: var(--paper); border-right: 1px solid var(--line); z-index: 1; }
+    app-record-panel { position: absolute; inset: 0 0 0 auto; width: min(30rem, 100%); z-index: 3; box-shadow: -1.5rem 0 4rem rgb(0 0 0 / .35); animation: in .22s ease-out; } @keyframes in { from { translate: 3rem; opacity: 0; } }
+    .scroll { flex: 1; overflow-y: auto; padding: 1.75rem 1.5rem 1rem; min-height: 0; }
+    h1 { margin: 0; font-size: clamp(1.75rem, 1.3rem + 1.4vw, 2.375rem); font-weight: 620; font-stretch: 116%; letter-spacing: -.025em; line-height: 1.08; text-wrap: balance; } .soft { color: var(--soft); margin: .625rem 0 1.25rem; } .actions + .soft { margin-bottom: 0; }
+    .ideas { display: grid; gap: .5rem; margin: 1rem 0; } .ideas button { text-align: left; padding: .625rem .875rem; border-radius: .75rem; background: var(--side); } .ideas button:hover { background: var(--hover); }
+    .demo { margin: 0; padding: .5rem .75rem; border-radius: .625rem; background: var(--warn-soft); font-size: .875rem; } app-agent-form + .demo { margin-top: 1rem; }
+    .you { margin: 1.5rem 0 .75rem auto; width: fit-content; max-width: 88%; padding: .5rem .875rem; border-radius: 1rem 1rem .25rem 1rem; background: var(--active); overflow-wrap: anywhere; }
+    .agent { --tone: var(--muted); margin: 0 0 1rem; padding-left: .875rem; border-left: 3px solid var(--tone); } .agent.biller { --tone: var(--biller); } .agent.route { --tone: var(--route); } .agent.passthrough { --tone: var(--passthrough); } .agent.template { --tone: var(--template); } .agent.error { --tone: var(--bad); } .reply { margin: 0; overflow-wrap: anywhere; } .error .reply { color: var(--bad); } .agent app-changes { margin-top: .75rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+    .findings { list-style: none; margin: .75rem 0 0; padding: 0; display: grid; gap: .375rem; font-size: .875rem; } .findings li, .warned { display: flex; gap: .5rem; } .findings app-icon, .warned app-icon { margin-top: .0625rem; color: var(--warn); } .findings .bad app-icon { color: var(--bad); } .findings .info app-icon { color: var(--muted); } .warned { margin: .5rem 0 0; font-size: .875rem; }
+    .items { list-style: none; margin: .75rem 0 0; padding: 0; } .items button { width: 100%; text-align: left; padding: .5rem .625rem; border-radius: .625rem; } .items button:hover { background: var(--hover); } .items b { display: block; font-weight: 600; overflow-wrap: anywhere; } .items span { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+    .alert { margin: .75rem 0; padding: .625rem .75rem; border-radius: .625rem; background: var(--bad-soft); overflow-wrap: anywhere; }
+    .thinking { display: flex; align-items: center; gap: .625rem; color: var(--soft); } .thinking i { width: .75rem; height: .75rem; background: var(--biller); animation: spin 1.1s ease-in-out infinite; } @keyframes spin { to { rotate: 180deg; } }
+    .past { padding: .75rem 0; border-top: 1px solid var(--line); } .past p { margin: .125rem 0; color: var(--muted); font-size: .875rem; } .past.bad b { color: var(--bad); } .past summary { cursor: pointer; color: var(--soft); font-size: .875rem; } h1 + .past { margin-top: 1.25rem; }
+    .ask { display: flex; align-items: center; gap: .375rem; margin: .5rem 1rem 1rem; padding: .375rem; border-radius: 1.125rem; background: var(--side); border: 1px solid var(--line); } .ask:focus-within { border-color: var(--biller); } .ask select { border: 0; background: var(--active); font-weight: 650; border-radius: .75rem; padding: .5rem; } .ask input { flex: 1; border: 0; background: none; outline: none; padding: .5rem; } .send { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none; border-radius: .75rem; background: var(--biller); color: var(--on-bright); }
+    @media (max-width: 860px) { :host { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(12rem, 38dvh) minmax(0, 1fr); } app-stage { grid-area: 1 / 1; } .talk { grid-area: 2 / 1; border-right: 0; border-top: 1px solid var(--line); } .scroll { padding: 1.125rem 1rem .5rem; } .ask { margin: .25rem .75rem .75rem; } app-record-panel { width: 100%; } }
+    @media (prefers-reduced-motion: reduce) { app-record-panel, .thinking i { animation: none; } }
+  `,
+})
+export class Hub {
+  protected readonly store = inject(HubStore);
+  readonly view = input<HubView>('talk');
+  protected readonly failed = signal<Record<number, string>>({});
+  protected readonly agent = computed(() => AGENTS.find((a) => a.kind === this.view()));
+  protected readonly covered = computed(() => (this.store.panel() && innerWidth > 860 ? Math.min(480, innerWidth) : 0));
+  private readonly box = viewChild<ElementRef<HTMLInputElement>>('box');
+  private readonly scroll = viewChild<ElementRef<HTMLElement>>('scroll');
+
+  /** On real systems the name is left open, marked by “…”, because we cannot guess which records exist. */
+  protected readonly ideas = computed(() => {
+    const name = this.store.country() || 'Tanzania';
+    const code = this.store.opco().toLowerCase();
+    const demo = (id: string) => (this.store.status()?.simulated ? `${id}-${code}` : '…');
+    const other = this.store.opcos().find((o) => o.code !== this.store.opco() && ['UG', 'KE'].includes(o.code))?.name ?? 'Uganda';
+    const all: Record<string, string[]> = {
+      talk: [`Show biller categories in ${name}`, `Fetch biller ${demo('demo-power')} from ${name}`, `Change response timeout to 20 seconds on route ${demo('demo-power')} in ${name}`],
+      biller: [`Fetch biller ${demo('demo-power')} from ${name}`, `Copy biller ${demo('demo-power')} from ${name} to ${other}`],
+      route: [`Show route ${demo('demo-power')} in ${name}`, `Create route … in ${name} with uri = https://api.partner.com`],
+      passthrough: [`Show pass-throughs on route ${demo('demo-power')} in ${name}`],
+      template: [`Show template ${this.store.status()?.simulated ? `demo-cards-${code}-CreateAccount` : '…'} in ${name}`],
+    };
+    return all[this.view()] ?? all['talk'];
+  });
+
+  constructor() {
+    afterRenderEffect(() => {
+      this.store.turns();
+      this.store.busy();
+      const box = this.scroll()?.nativeElement;
+      if (box && this.view() !== 'history' && this.store.turns().length) box.scrollTo({ top: box.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    });
+  }
+
+  protected readonly noun = (kind: Kind) => agentOf(kind).noun;
+  protected readonly text = show;
+  protected tone(a: Answer) {
+    return a.kind === 'error' ? 'error' : (a.agent ?? '');
+  }
+  protected suggest(idea: string) {
+    const gap = idea.indexOf('…');
+    if (gap < 0) return this.ask(idea);
+    const box = this.box()!.nativeElement;
+    box.value = idea;
+    box.focus();
+    box.setSelectionRange(gap, gap + 1);
+  }
+  protected ask(text: string) {
+    void this.store.ask(text);
+  }
+  protected async confirm(turn: Turn) {
+    const problem = await this.store.confirm(turn.answer!.draft!);
+    this.failed.update((all) => ({ ...all, [turn.id]: problem }));
+  }
+  protected label(a: Answer, item: Json) {
+    return show(item['name'] ?? item['categoryName'] ?? item['code'] ?? item['id']);
+  }
+  protected detail(a: Answer, item: Json) {
+    if (a.of === 'passthrough') return [item['method'], item['apiUrl'] ?? item['api_url']].filter(Boolean).map(show).join(' ');
+    return show(item['code'] ?? item['categoryCode']);
+  }
+  protected choose(a: Answer, item: Json) {
+    if (a.of === 'category') return this.ask(`list billers in category "${show(item['code'] ?? item['categoryCode'] ?? item['name'])}" in ${a.opco}`);
+    if (a.of === 'biller') return void this.store.open('biller', a.opco!, { id: show(item['code']) });
+    this.store.view('passthrough', a.opco!, { id: show(item['id']), routeId: a.routeId }, item);
+  }
+  protected when(h: HistoryItem) {
+    return new Date(h.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  }
+}

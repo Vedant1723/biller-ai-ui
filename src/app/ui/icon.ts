@@ -25,6 +25,13 @@ const PATHS = {
   alert: 'M12 8v5M12 16.5v.01M12 3.5 2.8 19.5h18.4z',
   right: 'M5 12h14m-5-5 5 5-5 5',
   tidy: 'M4 6h16M8 10h12M8 14h9M4 18h16',
+  ask: 'M4 5h16v11H11l-5 4v-4H4zM8 9.5h8M8 12.5h5',
+  biller: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+  route: 'M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4M18 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4M8 17h6a4 4 0 0 0 0-8h-4a4 4 0 0 1-2-7',
+  pass: 'M3 12h18m-5-5 5 5-5 5M9 5v4M9 15v4',
+  template: 'M5 4h14v16H5zM5 9h14M10 9v11',
+  transform: 'M4 8h13l-3.5-3.5M20 16H7l3.5 3.5',
+  history: 'M4.5 12a7.5 7.5 0 1 0 2.5-5.6L4.5 8.5M4.5 4v4.5H9M12 8v4.5l3 1.8',
 };
 export type IconName = keyof typeof PATHS;
 

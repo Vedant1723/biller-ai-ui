@@ -1,0 +1,30 @@
+import { inject, Injectable } from '@angular/core';
+import { Api } from '../core/api';
+import { Answer, Draft, HistoryItem, HubStatus, Json, Kind, Params } from './hub-models';
+
+@Injectable({ providedIn: 'root' })
+export class HubApi {
+  private readonly api = inject(Api);
+
+  status() {
+    return this.api.call<HubStatus>('biller-ai/status');
+  }
+  ask(prompt: string, opco: string, context: unknown, pending: unknown) {
+    return this.api.call<Answer>('biller-ai/ask', { prompt, opco, context: context ?? null, pending: pending ?? null });
+  }
+  read(kind: Kind, opco: string, params: Params) {
+    return this.api.call<Answer>('biller-ai/read', { kind, opco, id: params.id, routeId: params.routeId ?? '' });
+  }
+  create(kind: Kind, opco: string, values: Json) {
+    return this.api.call<Draft>('biller-ai/new', { kind, opco, values });
+  }
+  draft(action: Draft['action'], kind: Kind, opco: string, params: Params, body: Json) {
+    return this.api.call<Draft>('biller-ai/draft', { action, kind, opco, params, body });
+  }
+  apply({ action, kind, opco, params, body, fingerprint }: Draft) {
+    return this.api.call<Answer>('biller-ai/apply', { action, kind, opco, params, body, fingerprint, confirmed: true });
+  }
+  async history() {
+    return (await this.api.call<{ changes: HistoryItem[] }>('biller-ai/history')).changes;
+  }
+}

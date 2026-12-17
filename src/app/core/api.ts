@@ -139,16 +139,20 @@ export class Api {
     return (await this.post<{ field_model?: ModelStatus }>('model')).field_model ?? null;
   }
 
+  private post<T>(operation: string, body?: unknown): Promise<T> {
+    return this.call(`transformations/${operation}`, body);
+  }
+
   /** Sends a POST, or a GET when there is no body. */
-  private async post<T>(operation: string, body?: unknown): Promise<T> {
+  async call<T>(path: string, body?: unknown): Promise<T> {
     let response: Response;
     try {
-      response = await fetch(`${this.base}/api/v2/transformations/${operation}`, {
+      response = await fetch(`${this.base}/api/v2/${path}`, {
         ...(body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(180_000),
       });
     } catch {
-      throw new ApiError(0, 'The transformation service could not be reached. Check that it is running, then try again.');
+      throw new ApiError(0, 'The backend could not be reached. Check that it is running, then try again.');
     }
     let envelope: Envelope<T> | null = null;
     try {

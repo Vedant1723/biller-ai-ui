@@ -1,5 +1,6 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { Store } from '../core/store';
+import { HubStore } from '../hub/hub-store';
 import { Code } from './code';
 import { Icon } from './icon';
 
@@ -19,8 +20,18 @@ const SETUP = /^(?:(?:<#setting |<#assign body |<#-- control-room|<#if !\(body\.
         <button class="quiet" (click)="copy()"><app-icon [name]="copied() ? 'check' : 'copy'" />{{ copied() ? 'Copied' : 'Copy' }}</button>
         <button class="quiet" (click)="download()"><app-icon name="download" />Download</button>
         <button class="quiet" (click)="editing.set(true)"><app-icon name="edit" />Edit</button>
+        <button class="chip strong" [attr.aria-expanded]="sending()" (click)="sending.set(!sending())"><app-icon name="template" />Send to Sculpt</button>
       }
     </div>
+    @if (sending() && !editing()) {
+      <form class="send" (submit)="$event.preventDefault(); send(flow.value, country.value)">
+        <label>Flow name<input #flow required maxlength="120" pattern="[A-Za-z0-9._\\-]+" placeholder="acme-tz-ProcessTxn" autocomplete="off" spellcheck="false" /></label>
+        <label>Country<select #country>@for (o of hub.opcos(); track o.code) { <option [value]="o.code" [selected]="o.code === hub.opco()">{{ o.name }}</option> }</select></label>
+        <button class="primary" [disabled]="!!hub.busy()">{{ hub.busy() || 'Prepare' }}</button>
+        <p>{{ contents() }} You check it before anything is saved.</p>
+        @if (problem()) { <p class="bad" role="alert">{{ problem() }}</p> }
+      </form>
+    }
     @if (editing()) {
       <textarea aria-label="Template" spellcheck="false" [value]="text()" (input)="text.set($any($event.target).value)"></textarea>
     } @else {
@@ -35,6 +46,8 @@ const SETUP = /^(?:(?:<#setting |<#assign body |<#-- control-room|<#if !\(body\.
     :host { display: flex; flex-direction: column; min-height: 100%; }
     .bar { display: flex; align-items: center; gap: .25rem; padding: .625rem 1.25rem; flex-wrap: wrap; } .bar span { flex: 1; color: var(--muted); min-width: 8rem; }
     textarea { flex: 1; min-height: 24rem; margin: 0 1.25rem 1.25rem; font: var(--code); border-radius: .875rem; padding: 1rem; resize: vertical; }
+    .send { display: grid; grid-template-columns: 1fr 1fr auto; gap: .5rem .75rem; align-items: end; margin: 0 1.25rem 1rem; padding: .875rem 1rem; border-radius: .875rem; background: var(--side); } .send label { display: grid; gap: .1875rem; color: var(--soft); font-size: .875rem; min-width: 0; } .send input, .send select { color: var(--ink); width: 100%; } .send p { grid-column: 1 / -1; margin: 0; color: var(--soft); font-size: .875rem; } .send .bad { color: var(--bad); }
+    @media (max-width: 480px) { .send { grid-template-columns: 1fr; } }
     .setup { display: flex; align-items: center; gap: .25rem; padding: .25rem 1rem; color: var(--muted); font-size: .875rem; }
   `,
 })
@@ -50,6 +63,32 @@ export class TemplatePanel {
     const setup = template.match(SETUP)?.[0] ?? '';
     return { setup: setup.trimEnd(), lines: setup.split('\n').length - 1, main: template.slice(setup.length).trim() };
   });
+  protected readonly hub = inject(HubStore);
+  protected readonly sending = linkedSignal({ source: () => this.store.activeId(), computation: () => false });
+  protected readonly problem = signal('');
+  private readonly both = computed(() => {
+    const current = (side: 'request' | 'response') => {
+      const chat = this.store.sides()[side];
+      return chat?.versions.find((v) => v.number === chat.current);
+    };
+    return { request: current('request'), response: current('response') };
+  });
+  protected readonly contents = computed(() => {
+    const { request, response } = this.both();
+    const waiting = [request && !request.approved && 'request', response && !response.approved && 'response'].filter(Boolean);
+    const sent = request && response ? 'Sends the request and response templates together.' : `Sends the ${request ? 'request' : 'response'} template only.`;
+    return sent + (waiting.length ? ` The ${waiting.join(' and ')} ${waiting.length > 1 ? 'are' : 'is'} not approved yet.` : '');
+  });
+  protected async send(flowName: string, opco: string) {
+    const { request, response } = this.both();
+    this.problem.set(
+      await this.hub.publish(flowName.trim(), opco, {
+        ...(request ? { requestTransformationType: `${request.payloads.sourceFormat}TO${request.payloads.targetFormat}`, requestTemplate: request.template, requestInput: request.payloads.source } : {}),
+        ...(response ? { responseTransformationType: `${response.payloads.sourceFormat}TO${response.payloads.targetFormat}`, responseTemplate: response.template, responsePayload: response.payloads.source } : {}),
+      }),
+    );
+  }
+
   protected save() {
     this.store.saveTemplate(this.text());
   }

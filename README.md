@@ -1,7 +1,15 @@
-# Transformation Agent UI
+# Biller AI UI
 
-Chat-style Angular interface for the Transformation Agent API. It is a separate project: it only talks to the
-backend over HTTP, and can live in any folder or repository.
+Angular interface for Biller AI. It only talks to the backend over HTTP, and can live in any folder or repository.
+
+- **Ask, Biller, Route, Pass-through, Sculpt:** find, create, change, copy and compare records in every country, by request or form. The map picks
+  the country, and a biller opens as a 3D view of its payment path. Changes are shown first and saved only after you confirm.
+- **Transform:** the transformation agent: documents, mappings, rules, templates, tests and learning. **Send to Sculpt** on the Template tab
+  saves the finished request and response templates to a flow.
+- **Changes:** what was changed from here.
+
+The 3D view needs WebGL. Without it, or with reduced motion, everything still works. Records are never written to browser storage.
+These agents need a backend that has `/api/v2/biller-ai`.
 
 ## Run it locally
 
@@ -85,7 +93,7 @@ Allow request bodies of about 14 MB on the API's ingress path, or larger documen
 Before opening it to users:
 
 - **Access:** the UI has no login. In ingress mode everyone shares one backend user, so anyone who can open the page can
-  approve mappings for everyone. Restrict who can reach it.
+  approve mappings and, where changes are allowed, edit billers and routes for everyone. Restrict who can reach it.
 - **Data:** chats, including payloads, are kept in the browser's local storage, and the backend stores requests too.
   Use sample data, not real customer data.
 

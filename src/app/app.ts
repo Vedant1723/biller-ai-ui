@@ -1,88 +1,61 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { Store } from './core/store';
-import { ApproveDialog } from './ui/approve-dialog';
-import { Icon } from './ui/icon';
-import { Home } from './ui/home';
-import { LearningPage } from './ui/learning-page';
-import { PartnerPage } from './ui/partner-page';
-import { PresetsPage } from './ui/presets-page';
-import { Sidebar } from './ui/sidebar';
-import { Thread } from './ui/thread';
-import { Workspace } from './ui/workspace';
+import { Hub, HubView } from './hub/hub';
+import { AGENTS } from './hub/hub-models';
+import { HubStore, Place } from './hub/hub-store';
+import { Icon, IconName } from './ui/icon';
+import { Studio } from './ui/studio';
 
 @Component({
   selector: 'app-root',
-  imports: [Sidebar, Thread, Workspace, Home, PartnerPage, PresetsPage, LearningPage, ApproveDialog, Icon],
+  imports: [Hub, Studio, Icon],
   template: `
-    <app-sidebar [class.show]="menu()" (closed)="menu.set(false)" />
-    @if (menu()) { <button class="veil" aria-label="Close chat list" (click)="menu.set(false)"></button> }
-    <main [class.split]="store.version() && store.panelOpen()">
-      <section class="talk">
-        <header>
-          <button class="icon only-small" aria-label="Open chat list" (click)="menu.set(true)"><app-icon name="menu" /></button>
-          @if (store.chat() && store.partner(); as p) { <button class="quiet back" (click)="store.go('partner', p.id)"><app-icon name="back" />{{ p.partner }}</button> }
-          <h1>{{ store.chat()?.title }}</h1>
-          @if (store.chat()) {
-            <div class="seg" role="radiogroup" aria-label="Side">
-              @for (s of sides; track s.id) {
-                <button role="radio" [attr.aria-checked]="store.side() === s.id" (click)="store.openSide(s.id)">{{ store.sides()[s.id] ? s.name : 'Add ' + s.id }}@if (approved(s.id)) { <app-icon name="check" /> }</button>
-              }
-            </div>
-          }
-          @if (store.version() && !store.panelOpen()) { <button class="chip" (click)="store.panelOpen.set(true)"><app-icon name="panel" />Workspace</button> }
-        </header>
-        @if (store.online() === false) { <p class="offline" role="alert">The transformation service is not reachable. Saved chats still open, but generating and testing will fail.</p> }
-        @if (store.chat()) {
-          <app-thread />
-        } @else {
-          @switch (store.page()) {
-            @case ('partner') { @if (store.partner()) { <app-partner-page /> } @else { <app-home /> } }
-            @case ('presets') { @if (store.presets().length) { <app-presets-page /> } @else { <p class="offline">Your standard APIs could not be loaded. <button class="link" (click)="reload()">Try again</button></p> } }
-            @case ('learning') { <app-learning-page /> }
-            @default { <app-home /> }
-          }
-        }
-      </section>
-      @if (store.version() && store.panelOpen()) { <app-workspace /> }
+    <nav aria-label="Biller AI">
+      <button class="mark" aria-label="Biller AI, start again" title="Biller AI" (click)="home()"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 28 10v12L16 29 4 22V10z" /><path class="in" d="M16 10.5 21.5 13.7v6.1L16 23l-5.5-3.2v-6.1z" /></svg></button>
+      @for (p of places; track p.id) {
+        <button [class]="p.tone" [attr.aria-current]="place() === p.id ? 'page' : null" (click)="go(p.id)"><app-icon [name]="p.icon" /><span>{{ p.name }}</span></button>
+      }
+    </nav>
+    <main>
+      @if (store.online() === false) { <p class="offline" role="alert">The backend is not reachable. Check that it is running.</p> }
+      @if (hubView(); as view) { <app-hub [view]="view" /> } @else { <app-studio /> }
     </main>
-    @if (store.approving() && store.version()) { <app-approve-dialog /> }
   `,
   styles: `
-    :host { display: grid; grid-template-columns: 17rem minmax(0, 1fr); height: 100dvh; }
-    main { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; } main.split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    app-workspace { border-left: 1px solid var(--line); }
-    .talk { display: flex; flex-direction: column; min-height: 0; min-width: 0; } .talk > app-thread { flex: 1; min-height: 0; }
-    header { display: flex; align-items: center; gap: .5rem; padding: .625rem 1rem; min-height: 3.25rem; } h1 { flex: 1; min-width: 0; margin: 0; font-size: 1rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .seg { flex: none; } .seg button { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; } .seg app-icon { color: var(--good); width: 1rem; height: 1rem; }
-    @media (max-width: 640px) { header { flex-wrap: wrap; } .seg { order: 5; width: 100%; } .seg button { flex: 1; justify-content: center; } }
-    .offline { margin: 0 1.25rem .5rem; padding: .625rem .875rem; border-radius: .75rem; background: var(--bad-soft); color: var(--bad); }
-    .back { max-width: 40%; overflow: hidden; white-space: nowrap; } .back app-icon { flex: none; }
-    .veil { display: none; }
-    @media (max-width: 1100px) { main.split { grid-template-columns: minmax(0, 1fr); } app-workspace { position: fixed; inset: 0 0 0 auto; width: min(38rem, 100vw); z-index: 20; box-shadow: 0 0 3rem rgb(8 28 36 / .25); } }
-    @media (max-width: 860px) { :host { grid-template-columns: minmax(0, 1fr); } app-sidebar { position: fixed; inset: 0 auto 0 0; width: min(19rem, 85vw); z-index: 30; translate: -100%; visibility: hidden; transition: translate .2s, visibility .2s; } app-sidebar.show { translate: 0; visibility: visible; } .veil { display: block; position: fixed; inset: 0; background: rgb(8 24 30 / .45); z-index: 25; } }
-    @media (prefers-reduced-motion: reduce) { app-sidebar { transition: none; } }
+    :host { display: grid; grid-template-columns: 5.25rem minmax(0, 1fr); height: 100dvh; }
+    nav { display: flex; flex-direction: column; align-items: stretch; gap: .25rem; padding: .75rem .375rem; background: var(--rail); overflow-y: auto; } nav button { --tone: var(--ink); display: grid; justify-items: center; gap: .25rem; padding: .625rem .125rem; border-radius: .75rem; color: var(--muted); font-size: .75rem; font-weight: 550; } nav button:hover { color: var(--ink); background: var(--side); } nav button[aria-current] { color: var(--tone); background: var(--side); } nav app-icon { width: 1.375rem; height: 1.375rem; }
+    .biller { --tone: var(--biller) !important; } .route { --tone: var(--route) !important; } .passthrough { --tone: var(--passthrough) !important; } .template { --tone: var(--template) !important; }
+    .mark { margin-bottom: .5rem; } .mark svg { width: 2.25rem; height: 2.25rem; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; } .mark .in { fill: var(--biller); stroke: none; }
+    main { display: flex; flex-direction: column; min-width: 0; min-height: 0; } app-hub, app-studio { flex: 1; min-height: 0; } .offline { margin: 0; padding: .5rem 1rem; background: var(--bad-soft); color: var(--ink); text-align: center; }
+    @media (max-width: 860px) { :host { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; } main { order: -1; } nav { flex-direction: row; justify-content: space-around; padding: .25rem; overflow-x: auto; } nav button { padding: .375rem .25rem; flex: 1; font-size: .6875rem; min-width: 3.25rem; } nav .mark { display: none; } }
   `,
 })
 export class App {
   protected readonly store = inject(Store);
-  protected readonly menu = signal(false);
-
-  protected readonly sides = [
-    { id: 'request' as const, name: 'Request' },
-    { id: 'response' as const, name: 'Response' },
+  private readonly hub = inject(HubStore);
+  protected readonly place = this.hub.place;
+  protected readonly hubView = computed(() => (this.place() === 'studio' ? null : (this.place() as HubView)));
+  private readonly icons: Record<string, IconName> = { biller: 'biller', route: 'route', passthrough: 'pass', template: 'template' };
+  protected readonly places: { id: Place; name: string; icon: IconName; tone: string }[] = [
+    { id: 'talk', name: 'Ask', icon: 'ask', tone: '' },
+    ...AGENTS.map((a) => ({ id: a.kind, name: a.name, icon: this.icons[a.kind], tone: a.kind })),
+    { id: 'studio', name: 'Transform', icon: 'transform', tone: 'template' },
+    { id: 'history', name: 'Changes', icon: 'history', tone: '' },
   ];
-  protected approved(side: 'request' | 'response') {
-    const chat = this.store.sides()[side];
-    return chat?.versions.find((v) => v.number === chat.current)?.approved;
-  }
-
-  protected reload() {
-    void this.store.loadPresets().catch(() => undefined);
-  }
 
   constructor() {
-    // On narrower screens the workspace covers the chat, so it opens only when asked for.
-    this.store.panelOpen.set(matchMedia('(min-width: 1101px)').matches);
-    void this.store.start();
+    void this.store.start().then(() => this.hub.load());
+  }
+
+  protected go(place: Place) {
+    this.place.set(place);
+    if (place === 'history') {
+      this.hub.history.set(null);
+      void this.hub.loadHistory();
+    }
+  }
+  protected home() {
+    this.hub.reset();
+    this.go('talk');
   }
 }

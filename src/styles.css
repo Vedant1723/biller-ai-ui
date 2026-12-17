@@ -1,47 +1,35 @@
-@import '@fontsource-variable/hanken-grotesk';
+@import '@fontsource-variable/archivo/standard.css';
 @import '@fontsource-variable/jetbrains-mono';
 
 :root {
-  color-scheme: light;
-  --paper: #ffffff;
-  --side: #f3f6f7;
-  --hover: #e9eff1;
-  --active: #e0e9ec;
-  --line: #d3dde1;
-  --ink: #12262d;
-  --soft: #445a63;
-  --muted: #5f747d;
-  --source: #0b6672;
-  --target: #8a3a6e;
-  --good: #1b7048;
-  --warn: #975a00;
-  --warn-soft: #fbecd0;
-  --bad: #b0302c;
-  --bad-soft: #fbe9e7;
-  --lift: 0 .5rem 1.75rem rgb(14 48 60 / .08);
+  color-scheme: dark;
+  --paper: #0e212b;
+  --side: #15303c;
+  --rail: #091820;
+  --hover: #1c3b49;
+  --active: #234757;
+  --line: #2a4c5b;
+  --ink: #ecf4f5;
+  --soft: #bcced4;
+  --muted: #92abb4;
+  /* One colour per agent, used for nothing else. */
+  --biller: #ffb454;
+  --route: #5cc8ff;
+  --passthrough: #ff8fab;
+  --template: #6fe0b4;
+  --on-bright: #0b1a22;
+  --source: #6fd3df;
+  --target: #f0a3d3;
+  --good: #7fdca9;
+  --warn: #f2bf66;
+  --warn-soft: #43361c;
+  --bad: #ff9a8f;
+  --bad-soft: #4c2626;
+  --lift: 0 .5rem 1.75rem rgb(0 0 0 / .3);
   --code: 400 .8125rem/1.65 'JetBrains Mono Variable', ui-monospace, monospace;
 }
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --paper: #162229;
-  --side: #1d2c34;
-  --hover: #25363f;
-  --active: #2d414b;
-  --line: #374c57;
-  --ink: #eaf1f3;
-  --soft: #b7c7cd;
-  --muted: #95a9b1;
-  --source: #5cc3cf;
-  --target: #e09ac8;
-  --good: #6fcf9c;
-  --warn: #edb457;
-  --warn-soft: #47371a;
-  --bad: #f5938c;
-  --bad-soft: #47282a;
-  --lift: 0 .5rem 1.75rem rgb(0 0 0 / .25);
-}
 *, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 400 .9375rem/1.5 'Hanken Grotesk Variable', system-ui, sans-serif; }
+body { margin: 0; background: var(--stage, #0a1a22); color: var(--ink); font: 400 .9375rem/1.5 'Archivo Variable', system-ui, sans-serif; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { border: 0; background: none; padding: 0; cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .5; }

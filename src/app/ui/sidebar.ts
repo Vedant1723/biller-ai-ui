@@ -9,8 +9,7 @@ import { Icon } from './icon';
   imports: [Icon],
   template: `
     <div class="brand">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 9h5c7 0 5 14 12 14h5" /><circle cx="5" cy="9" r="3" /><circle class="t" cx="27" cy="23" r="3" /></svg>
-      <span>Transformation Agent</span>
+      <span>Transformations</span>
       <button class="icon only-small" aria-label="Close chat list" (click)="closed.emit()"><app-icon name="close" /></button>
     </div>
     <button class="new" (click)="store.newChat(); closed.emit()"><app-icon name="plus" />New transformation</button>
@@ -51,7 +50,6 @@ import { Icon } from './icon';
         <i></i>{{ store.online() === null ? 'Checking service' : store.online() ? 'Service connected' : 'Service not reachable' }}
       </p>
       <div class="tools">
-        <button class="quiet" (click)="theme()"><app-icon [name]="dark() ? 'sun' : 'moon'" />{{ dark() ? 'Light' : 'Dark' }}</button>
         @if (store.chats().length || store.partners().length) {
           <button class="quiet" (click)="clear()"><app-icon name="trash" />Clear all</button>
         }
@@ -62,8 +60,6 @@ import { Icon } from './icon';
   styles: `
     :host { display: flex; flex-direction: column; height: 100%; padding: .75rem; background: var(--side); min-height: 0; }
     .brand { display: flex; align-items: center; gap: .625rem; padding: .375rem .5rem 1rem; font-weight: 650; letter-spacing: -.01em; }
-    .brand svg { width: 1.75rem; height: 1.75rem; fill: none; stroke: var(--ink); stroke-width: 2.25; }
-    .brand circle { fill: var(--source); stroke: none; } .brand .t { fill: var(--target); }
     .brand .icon { margin-left: auto; }
     .new { display: flex; align-items: center; gap: .5rem; width: 100%; padding: .625rem .75rem; border-radius: .75rem; background: var(--paper); border: 1px solid var(--line); font-weight: 600; }
     .new:hover { border-color: var(--muted); }
@@ -88,7 +84,6 @@ export class Sidebar {
   protected readonly store = inject(Store);
   readonly closed = output<void>();
   protected readonly renaming = signal('');
-  protected readonly dark = signal(document.documentElement.dataset['theme'] === 'dark');
 
   protected readonly groups = computed(() => {
     const today = new Date().setHours(0, 0, 0, 0);
@@ -121,15 +116,5 @@ export class Sidebar {
   }
   protected clear() {
     if (confirm('Delete every partner and chat saved in this browser? This cannot be undone. Approved mappings stay in the service.')) this.store.clear();
-  }
-  protected theme() {
-    this.dark.update((v) => !v);
-    const theme = this.dark() ? 'dark' : 'light';
-    document.documentElement.dataset['theme'] = theme;
-    try {
-      localStorage.setItem('transformation-agent.theme', theme);
-    } catch {
-      // The choice simply lasts for this visit.
-    }
   }
 }
