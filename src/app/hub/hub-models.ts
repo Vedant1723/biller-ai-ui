@@ -9,6 +9,8 @@ export interface Opco {
 export interface HubStatus {
   connected: boolean;
   writes: boolean;
+  /** Backend settings that still have to be filled in. */
+  missing?: string[];
   /** Invented data on this computer, not the organisation's systems. */
   simulated?: boolean;
   opcos: Opco[];

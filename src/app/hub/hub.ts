@@ -36,7 +36,9 @@ export type HubView = 'talk' | 'history' | Kind;
             <p class="soft">Ask in your own words. Pick another country on the map, or name it in your request.</p>
           }
           @if (store.problem()) { <p class="alert" role="alert">{{ store.problem() }} <button class="link" (click)="store.load()">Try again</button></p> }
-          @if (store.status() && !store.status()!.connected) { <p class="alert" role="alert">The address of the organisation APIs is not set on the backend. Set ESB_BASE_URL to use these agents.</p> }
+          @if (store.status()?.missing?.length) {
+            <details class="alert"><summary>{{ store.status()!.missing!.length }} {{ store.status()!.missing!.length === 1 ? 'address is' : 'addresses are' }} not set on the backend. Some requests will not work.</summary><ul>@for (m of store.status()!.missing; track m) { <li>{{ m }}</li> }</ul></details>
+          }
           @if (store.status()?.simulated && !store.turns().length) { <p class="demo">You are using simulated data on this computer.</p> }
           @if (!store.turns().length) {
             <div class="ideas">@for (idea of ideas(); track $index) { <button (click)="suggest(idea)">{{ idea }}</button> }</div>
