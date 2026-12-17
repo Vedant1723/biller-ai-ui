@@ -2,6 +2,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { Api, EMPTY } from './api';
 import { interpret } from './instructions';
 import { BuiltSide, Conversation, GenerateResult, MappingRow, Message, Operation, Partner, Payloads, Preset, Rules, Scalar, Side, Suggestion, TestInput, TestRun, Version } from './models';
+import { Session } from './session';
 import { asText, inputName, pretty, shortLabels, sideOf, xmlRoot } from './payload';
 
 const KEY = 'transformation-agent.chats';
@@ -32,9 +33,10 @@ export function targetTypes(payloads: Payloads): Record<string, 'number' | 'bool
 @Injectable({ providedIn: 'root' })
 export class Store {
   private api = inject(Api);
+  private readonly session = inject(Session);
 
-  readonly chats = signal<Conversation[]>(this.load(KEY));
-  readonly partners = signal<Partner[]>(this.load(PARTNERS));
+  readonly chats = signal<Conversation[]>([]);
+  readonly partners = signal<Partner[]>([]);
   readonly partnerId = signal<string | null>(null);
   readonly page = signal<Page>('home');
   readonly presets = signal<Preset[]>([]);
@@ -85,7 +87,10 @@ export class Store {
     return version.targetFields.filter((t) => !rules.mappings[t] && !rules.conditions.some((c) => c.target === t));
   });
 
+  /** Runs once, after someone has signed in. */
   async start() {
+    this.chats.set(this.load(KEY));
+    this.partners.set(this.load(PARTNERS));
     await this.api.configure();
     const check = async () => this.online.set(await this.api.ready());
     void check();
@@ -575,7 +580,7 @@ export class Store {
 
   private load<T>(key: string): T[] {
     try {
-      const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+      const saved: unknown = JSON.parse(this.session.read(key) ?? '[]');
       return Array.isArray(saved) ? saved : [];
     } catch {
       return [];
@@ -584,8 +589,8 @@ export class Store {
 
   private persist() {
     try {
-      localStorage.setItem(KEY, JSON.stringify(this.chats()));
-      localStorage.setItem(PARTNERS, JSON.stringify(this.partners().map((p) => ({ ...p, operations: p.operations.map((o) => (o.state === 'working' ? { ...o, state: undefined } : o)) }))));
+      this.session.write(KEY, JSON.stringify(this.chats()));
+      this.session.write(PARTNERS, JSON.stringify(this.partners().map((p) => ({ ...p, operations: p.operations.map((o) => (o.state === 'working' ? { ...o, state: undefined } : o)) }))));
       this.storageFull.set(false);
     } catch {
       this.storageFull.set(true);

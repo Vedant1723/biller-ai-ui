@@ -31,6 +31,7 @@ const PATHS = {
   pass: 'M3 12h18m-5-5 5 5-5 5M9 5v4M9 15v4',
   template: 'M5 4h14v16H5zM5 9h14M10 9v11',
   transform: 'M4 8h13l-3.5-3.5M20 16H7l3.5 3.5',
+  exit: 'M10 4H5v16h5M9 12h11m-4.5-4.5L20 12l-4.5 4.5',
   history: 'M4.5 12a7.5 7.5 0 1 0 2.5-5.6L4.5 8.5M4.5 4v4.5H9M12 8v4.5l3 1.8',
 };
 export type IconName = keyof typeof PATHS;

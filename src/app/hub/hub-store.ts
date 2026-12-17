@@ -1,5 +1,6 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { ApiError } from '../core/api';
+import { Session } from '../core/session';
 import { changed } from './fields';
 import { buildGraph } from './graph';
 import { HubApi } from './hub-api';
@@ -12,13 +13,14 @@ export type Place = 'talk' | 'history' | 'studio' | Kind;
 @Injectable({ providedIn: 'root' })
 export class HubStore {
   private readonly api = inject(HubApi);
+  private readonly session = inject(Session);
   private next = 1;
 
   /** The open section of the app. */
   readonly place = signal<Place>('talk');
   readonly status = signal<HubStatus | null>(null);
   readonly problem = signal('');
-  readonly opco = signal(this.saved());
+  readonly opco = signal('TZ');
   readonly turns = signal<Turn[]>([]);
   readonly busy = signal('');
   readonly panel = signal<Panel | null>(null);
@@ -47,6 +49,7 @@ export class HubStore {
   }
 
   async load() {
+    this.opco.set(this.session.read(KEY) || 'TZ');
     try {
       this.status.set(await this.api.status());
       this.problem.set('');
@@ -58,7 +61,7 @@ export class HubStore {
   choose(code: string) {
     this.opco.set(code);
     try {
-      localStorage.setItem(KEY, code);
+      this.session.write(KEY, code);
     } catch {
       // The choice simply lasts for this visit.
     }
@@ -224,12 +227,5 @@ export class HubStore {
   /** Only the newest question or draft can still be answered. */
   private settle() {
     this.turns.update((all) => all.map((t) => (t.answer && !t.done && ['question', 'draft'].includes(t.answer.kind) ? { ...t, done: true } : t)));
-  }
-  private saved() {
-    try {
-      return localStorage.getItem(KEY) || 'TZ';
-    } catch {
-      return 'TZ';
-    }
   }
 }

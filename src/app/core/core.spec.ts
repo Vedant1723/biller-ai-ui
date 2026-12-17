@@ -1,3 +1,4 @@
+import { cleanAuuid, Session } from './session';
 import { describe, expect, it } from 'vitest';
 import { findField, interpret, Outcome } from './instructions';
 import { Rules } from './models';
@@ -167,5 +168,27 @@ describe('suggestions', () => {
     const r = { ...emptyPayloads(), headers: '{"channel":"USSD"}', source: '{"a":"Asha","b":"Rao"}' };
     expect(sourceSample(r, 'headers.channel')).toBe('USSD');
     expect(sourceSample(r, '@fullname:a|b')).toBe('Asha Rao');
+  });
+});
+
+describe('AUUID', () => {
+  it.each([[' b0123456 ', 'B0123456'], ['a.b-1', 'A.B-1'], ['', ''], ['ab', ''], ['a b c', ''], ['me@example.com', '']])('reads %s', (typed, auuid) => expect(cleanAuuid(typed)).toBe(auuid));
+});
+
+describe('each person has their own work', () => {
+  const as = (auuid: string) => {
+    const session = new Session();
+    session.signIn(auuid);
+    return session;
+  };
+  it('keeps storage apart and gives earlier work to the first person', () => {
+    localStorage.clear();
+    localStorage.setItem('chats', 'earlier');
+    const one = as('b001');
+    expect(one.read('chats')).toBe('earlier');
+    const two = as('b002');
+    expect(two.read('chats')).toBeNull();
+    two.write('chats', 'mine');
+    expect([as('B001').read('chats'), as('B002').read('chats')]).toEqual(['earlier', 'mine']);
   });
 });

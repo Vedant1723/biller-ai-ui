@@ -1,5 +1,6 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import { Built, FeedbackResult, GenerateResult, ModelStatus, Operation, ParsedDocument, Payloads, Preset, Rules, TestInput, TestResult } from './models';
+import { Session } from './session';
 
 interface Envelope<T> {
   st: boolean;
@@ -40,6 +41,7 @@ export function parseObject(text: string): Record<string, unknown> {
 
 function describe(status: number, data: unknown): string {
   const detail = (data as { detail?: unknown } | null)?.detail;
+  if (status === 401 && typeof detail === 'string' && detail.includes('AUUID')) return detail;
   if (status === 401 || status === 403)
     return 'The service did not accept this connection. Check the gateway or ingress identity settings.';
   if (status === 413) return 'The file is larger than the server accepts. Upload a smaller document.';
@@ -57,6 +59,7 @@ function describe(status: number, data: unknown): string {
 
 @Injectable({ providedIn: 'root' })
 export class Api {
+  private readonly session = inject(Session);
   private base = '/transformation-agent';
 
   /** config.json is read at start-up so one build can be deployed to every environment. */
@@ -148,7 +151,8 @@ export class Api {
     let response: Response;
     try {
       response = await fetch(`${this.base}/api/v2/${path}`, {
-        ...(body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+        headers: { 'x-auuid': this.session.auuid(), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+        ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(180_000),
       });
     } catch {

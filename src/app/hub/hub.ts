@@ -18,14 +18,14 @@ export type HubView = 'talk' | 'history' | Kind;
     <section class="talk" aria-label="Conversation">
       <div class="scroll" #scroll>
         @if (view() === 'history') {
-          <h1>What changed</h1>
+          <h1>Your changes</h1>
           @if (store.history(); as items) {
             @for (h of items; track h.id) {
               <article class="past" [class.bad]="!h.ok">
                 <b>{{ h.summary }}</b><p>{{ when(h) }}, {{ h.agent }}</p>
                 @if (h.changes?.length) { <details><summary>{{ h.changes.length }} {{ h.changes.length === 1 ? 'value' : 'values' }}</summary><app-changes [changes]="h.changes" left="Before" /></details> }
               </article>
-            } @empty { <p class="soft">Nothing has been changed from here yet.</p> }
+            } @empty { <p class="soft">You have not changed anything yet.</p> }
           } @else { <p class="soft">Loading.</p> }
         } @else {
           @if (agent(); as a) {
