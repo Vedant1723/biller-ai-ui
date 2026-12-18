@@ -6,6 +6,9 @@
  *   TA_LOCAL_CONFIG  path to the backend's runtime-private/local-config.json
  *   TA_GATEWAY_KEY, TA_USER              gateway mode, instead of the file
  *   TA_CHANNEL_NAME, TA_SERVICE_ID       ingress mode
+ *   TA_TLS_VERIFY=false                  accept a UAT certificate your computer does not trust
+ *
+ * For a deployed backend, TA_BACKEND is its host only, such as https://uat-host; /transformation-agent is kept.
  */
 import { existsSync, readFileSync } from 'node:fs';
 
@@ -26,6 +29,8 @@ if (env.TA_CHANNEL_NAME || env.TA_SERVICE_ID) {
   }
 }
 
+if (env.TA_BACKEND) console.log(`API calls go to ${env.TA_BACKEND}/transformation-agent`);
+
 export default {
-  '/transformation-agent': { target: env.TA_BACKEND ?? 'http://127.0.0.1:8020', changeOrigin: true, headers },
+  '/transformation-agent': { target: env.TA_BACKEND ?? 'http://127.0.0.1:8020', changeOrigin: true, secure: env.TA_TLS_VERIFY !== 'false', headers },
 };
