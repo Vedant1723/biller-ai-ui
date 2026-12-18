@@ -39,6 +39,20 @@ Needs Node 22.22.3+, 24.15+ or 26+.
 `runtime-private/local-config.json` when this folder is inside or beside `transformatio-agent`; otherwise set
 `TA_LOCAL_CONFIG`. To use a deployed backend, set `TA_BACKEND`, and `TA_CHANNEL_NAME` and `TA_SERVICE_ID` for ingress mode.
 
+## Using a deployed backend
+
+`npm start` sends API calls to a backend on this computer. To use a backend in UAT instead, copy
+`proxy.local.example.json` to `proxy.local.json` and fill it in. Git ignores that file.
+
+| Key | Meaning |
+|---|---|
+| `backend` | Backend host only, without `/transformation-agent` |
+| `serviceId`, `channelName` | The `x-service-id` and `x-channel-name` your ingress expects |
+| `tlsVerify` | `false` accepts a certificate this computer does not trust |
+
+Environment variables `TA_BACKEND`, `TA_SERVICE_ID`, `TA_CHANNEL_NAME` and `TA_TLS_VERIFY` win over the file.
+A **502 Bad Gateway** means the backend could not be reached: the `npm start` window shows the reason after `http proxy error`.
+
 ## Using it
 
 **From a partner document** (the quick way):

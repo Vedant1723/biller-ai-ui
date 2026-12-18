@@ -1,0 +1,6 @@
+{
+  "backend": "https://YOUR-UAT-BACKEND-HOST",
+  "serviceId": "YOUR-INGRESS-SERVICE-ID",
+  "channelName": "YOUR-INGRESS-CHANNEL",
+  "tlsVerify": true
+}

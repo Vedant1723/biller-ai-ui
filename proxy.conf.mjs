@@ -1,18 +1,29 @@
 /**
- * Development only. Forwards API calls to the backend and adds the identity headers
+ * Development only (npm start). Forwards API calls to the backend and adds the identity headers
  * that the gateway or ingress adds in a real deployment, so no secret reaches the browser.
  *
- *   TA_BACKEND       backend origin, default http://127.0.0.1:8020 (scripts.run_local)
- *   TA_LOCAL_CONFIG  path to the backend's runtime-private/local-config.json
- *   TA_GATEWAY_KEY, TA_USER              gateway mode, instead of the file
- *   TA_CHANNEL_NAME, TA_SERVICE_ID       ingress mode
- *   TA_TLS_VERIFY=false                  accept a UAT certificate your computer does not trust
+ * Settings come from proxy.local.json (copy proxy.local.example.json; Git ignores it).
+ * An environment variable with the same meaning wins over the file.
  *
- * For a deployed backend, TA_BACKEND is its host only, such as https://uat-host; /transformation-agent is kept.
+ *   backend      TA_BACKEND       backend host only, such as https://uat-host. Default http://127.0.0.1:8020
+ *   serviceId    TA_SERVICE_ID    ingress mode: x-service-id
+ *   channelName  TA_CHANNEL_NAME  ingress mode: x-channel-name
+ *   tlsVerify    TA_TLS_VERIFY    false accepts a certificate this computer does not trust
+ *
+ * Without serviceId or channelName, gateway mode is used with the local backend's key
+ * (TA_LOCAL_CONFIG, TA_GATEWAY_KEY, TA_USER).
  */
 import { existsSync, readFileSync } from 'node:fs';
 
-const env = process.env;
+const file = JSON.parse(existsSync('proxy.local.json') ? readFileSync('proxy.local.json', 'utf8') : '{}');
+const pick = (name, key) => process.env[name] ?? (file[key] === undefined || file[key] === '' ? undefined : String(file[key]));
+const env = {
+  ...process.env,
+  TA_BACKEND: pick('TA_BACKEND', 'backend'),
+  TA_SERVICE_ID: pick('TA_SERVICE_ID', 'serviceId'),
+  TA_CHANNEL_NAME: pick('TA_CHANNEL_NAME', 'channelName'),
+  TA_TLS_VERIFY: pick('TA_TLS_VERIFY', 'tlsVerify'),
+};
 const headers = {};
 if (env.TA_CHANNEL_NAME || env.TA_SERVICE_ID) {
   headers['x-channel-name'] = env.TA_CHANNEL_NAME ?? '';
@@ -29,8 +40,8 @@ if (env.TA_CHANNEL_NAME || env.TA_SERVICE_ID) {
   }
 }
 
-if (env.TA_BACKEND) console.log(`API calls go to ${env.TA_BACKEND}/transformation-agent`);
+if (env.TA_BACKEND) console.log(`API calls go to ${env.TA_BACKEND.replace(/\/+$/, '')}/transformation-agent${env.TA_TLS_VERIFY === 'false' ? ', without checking its certificate' : ''}`);
 
 export default {
-  '/transformation-agent': { target: env.TA_BACKEND ?? 'http://127.0.0.1:8020', changeOrigin: true, secure: env.TA_TLS_VERIFY !== 'false', headers },
+  '/transformation-agent': { target: (env.TA_BACKEND ?? 'http://127.0.0.1:8020').replace(/\/+$/, ''), changeOrigin: true, secure: env.TA_TLS_VERIFY !== 'false', headers },
 };
