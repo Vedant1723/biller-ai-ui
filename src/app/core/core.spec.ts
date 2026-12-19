@@ -91,7 +91,13 @@ describe('instructions', () => {
 
 describe('zip', () => {
   it('writes a readable archive', async () => {
-    const bytes = new Uint8Array(await zip([{ name: 'a.ftl', text: 'hé' }]).arrayBuffer());
+    // FileReader, because the test browser's Blob has no arrayBuffer().
+    const blob = zip([{ name: 'a.ftl', text: 'hé' }]);
+    const bytes = new Uint8Array(await new Promise<ArrayBuffer>((done) => {
+      const reader = new FileReader();
+      reader.onload = () => done(reader.result as ArrayBuffer);
+      reader.readAsArrayBuffer(blob);
+    }));
     expect(String.fromCharCode(...bytes.slice(0, 2))).toBe('PK');
     expect(bytes.length).toBe(30 + 5 + 3 + 46 + 5 + 22);
   });

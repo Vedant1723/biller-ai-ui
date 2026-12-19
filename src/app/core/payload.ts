@@ -75,7 +75,7 @@ export function sampleValue(payloads: Payloads, target: string): string {
 
 /** The value at one field of a sample, or an empty string. */
 export function valueAt(text: string, format: Format, field: string): string {
-  const parts = field.match(/(?:\{[^}]*\})?[^.{}]+/g) ?? [];
+  const parts: string[] = field.match(/(?:\{[^}]*\})?[^.{}]+/g) ?? [];
   if (format === 'ISO') return text.match(new RegExp(`^\\s*0*${field.replace(/^0+(?=\d)/, '')}\\s*=(.*)$`, 'm'))?.[1].trim() ?? '';
   if (format === 'JSON') {
     try {
