@@ -27,7 +27,7 @@ const NEW: Record<Kind, Input[]> = {
       <div class="fields" [class.pair]="inputs().length === 2 && inputs()[1].optional">
         @for (f of inputs(); track f.key) {
           <label [class.small]="f.optional">{{ f.name }}
-            <input [name]="f.key" [placeholder]="f.optional && !f.hint ? store.opco() + ', if empty' : f.hint" autocomplete="off" spellcheck="false" [maxlength]="f.key === 'tenantId' ? 20 : 200" [required]="!f.optional" [attr.list]="f.key === 'id' || f.key === 'flowName' ? 'known-' + kind() : null" />
+            <input [name]="f.key" [placeholder]="f.optional && !f.hint ? store.opco() + ', if empty' : f.hint" autocomplete="off" spellcheck="false" [attr.maxlength]="f.key === 'tenantId' ? 20 : 200" [required]="!f.optional" [attr.list]="f.key === 'id' || f.key === 'flowName' ? 'known-' + kind() : null" />
           </label>
         }
       </div>
