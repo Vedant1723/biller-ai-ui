@@ -1,7 +1,6 @@
 import { Component, computed, HostListener, inject, linkedSignal, signal } from '@angular/core';
 import { Icon } from '../ui/icon';
 import { Changes } from './changes';
-import { TemplateTests } from './template-tests';
 import { TEMPLATE_FIELDS, TemplateEditor } from './template-editor';
 import { changed, Field, getAt, groups, HIDDEN, parse, setAt, show } from './fields';
 import { agentOf, Json } from './hub-models';
@@ -17,7 +16,7 @@ const FIRST: Record<string, string[]> = {
 /** One record: read it, change it, check the differences, save it. */
 @Component({
   selector: 'app-record-panel',
-  imports: [Icon, Changes, TemplateTests, TemplateEditor],
+  imports: [Icon, Changes, TemplateEditor],
   host: { '[class]': 'panel().kind' },
   template: `
     <header>
@@ -31,7 +30,6 @@ const FIRST: Record<string, string[]> = {
           <div class="note bad" role="alert"><b>Before this can be saved</b><ul>@for (m of d.missing; track m) { <li>{{ m }}</li> }</ul></div>
         }
         @for (w of d.warnings; track w) { <p class="note"><app-icon name="alert" />{{ w }}</p> }
-        @if (d.tests) { <h3>Tested with its samples</h3><app-template-tests [tests]="d.tests" /> }
         @if (d.action === 'update') {
           @if (d.changes.length) { <app-changes [changes]="d.changes" /> } @else { <p>Nothing is different from the live record.</p> }
         } @else {
