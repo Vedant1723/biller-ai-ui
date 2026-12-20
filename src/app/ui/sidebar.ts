@@ -58,7 +58,7 @@ import { Icon } from './icon';
     </footer>
   `,
   styles: `
-    :host { display: flex; flex-direction: column; height: 100%; padding: .75rem; background: var(--side); min-height: 0; }
+    :host { display: flex; flex-direction: column; height: 100%; padding: .75rem; background: var(--paper); border-right: 1px solid var(--line); min-height: 0; }
     .brand { display: flex; align-items: center; gap: .625rem; padding: .375rem .5rem 1rem; font-weight: 650; letter-spacing: -.01em; }
     .brand .icon { margin-left: auto; }
     .new { display: flex; align-items: center; gap: .5rem; width: 100%; padding: .625rem .75rem; border-radius: .75rem; background: var(--paper); border: 1px solid var(--line); font-weight: 600; }

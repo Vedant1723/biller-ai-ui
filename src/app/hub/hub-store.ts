@@ -309,7 +309,7 @@ export class HubStore {
   }
 
   private add(turn: Omit<Turn, 'id'>) {
-    this.turns.update((all) => [...all, { ...turn, id: this.next++ }].slice(-60));
+    this.turns.update((all) => [...all, { where: this.place(), ...turn, id: this.next++ }].slice(-60));
   }
   /** Only the newest question or draft can still be answered. */
   private settle() {

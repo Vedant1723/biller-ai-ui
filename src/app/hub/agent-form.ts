@@ -37,7 +37,7 @@ const NEW: Record<Kind, Input[]> = {
     @if (kind() === 'biller' && !creating()) { <button class="link" [disabled]="!!store.busy()" (click)="ask('list categories in ' + store.opco())">Browse categories instead</button> }
   `,
   styles: `
-    :host { display: block; padding: 1rem; border-radius: 1rem; background: var(--side); } form { display: grid; gap: .625rem; margin-top: .875rem; } .fields { display: grid; gap: .625rem; } .fields.pair { grid-template-columns: minmax(0, 1fr) 8.5rem; } label { display: grid; gap: .1875rem; font-size: .875rem; color: var(--soft); align-content: start; } label span { color: var(--muted); font-size: .75rem; margin-left: .375rem; } input { color: var(--ink); } .primary { justify-self: start; margin-top: .25rem; } .link { margin-top: .75rem; }
+    :host { display: block; padding: 1.125rem 0 0; border-top: 1px solid var(--line); } form { display: grid; gap: .625rem; margin-top: .875rem; } .fields { display: grid; gap: .625rem; } .fields.pair { grid-template-columns: minmax(0, 1fr) 8.5rem; } label { display: grid; gap: .1875rem; font-size: .875rem; color: var(--soft); align-content: start; } label span { color: var(--muted); font-size: .75rem; margin-left: .375rem; } input { color: var(--ink); } .primary { justify-self: start; margin-top: .25rem; } .link { margin-top: .75rem; }
   `,
 })
 export class AgentForm {

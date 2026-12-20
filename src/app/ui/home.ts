@@ -38,7 +38,7 @@ import { PairForm } from './pair-form';
   `,
   styles: `
     :host { flex: 1; overflow-y: auto; display: grid; padding: 1rem 1.25rem 3rem; } .inner { width: 100%; max-width: 56rem; margin: auto; }
-    h2 { font-size: clamp(1.75rem, 1.2rem + 2vw, 2.5rem); font-weight: 600; letter-spacing: -.03em; line-height: 1.1; margin: 0; }
+    h2 { font-size: 1.75rem; font-weight: 620; font-stretch: 112%; letter-spacing: -.02em; line-height: 1.15; margin: 0; }
     .inner > p { color: var(--soft); font-size: 1.0625rem; margin: .625rem 0 1.5rem; max-width: 60ch; }
     .seg { margin-top: 1.25rem; }
     .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .25rem; width: 100%; min-height: 17rem; padding: 2rem 1rem; border-radius: 1.375rem; border: 2px dashed var(--line); background: var(--side); text-align: center; }

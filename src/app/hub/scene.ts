@@ -182,9 +182,12 @@ export class StageScene {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Nothing is drawn while a record covers the picture. */
+  paused = false;
+
   private readonly tick = (now: number) => {
     this.frame = requestAnimationFrame(this.tick);
-    if (document.hidden) return;
+    if (document.hidden || this.paused) return;
     const step = Math.min((now - this.last) / 1000, 0.05);
     this.last = now;
     this.time += step;

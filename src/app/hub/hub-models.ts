@@ -110,6 +110,8 @@ export interface Answer extends Partial<Trace> {
 }
 export interface Turn {
   id: number;
+  /** The page it was asked on. Agent pages show only their own. */
+  where?: string;
   you?: string;
   answer?: Answer;
   /** A question or draft that was already dealt with. */

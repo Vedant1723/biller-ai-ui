@@ -120,7 +120,7 @@ interface Row {
   styles: `
     :host { flex: 1; display: flex; flex-direction: column; min-height: 0; } :host > .inner { flex: 1; overflow-y: auto; } .inner { width: 100%; max-width: 60rem; margin: 0 auto; padding: .5rem 1.25rem 2rem; }
     header { display: flex; align-items: flex-start; gap: .5rem; } header > div { flex: 1; min-width: 0; } header p { margin: 0; color: var(--soft); overflow-wrap: anywhere; }
-    .name { border-color: transparent; background: none; font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2rem); font-weight: 600; letter-spacing: -.025em; padding: 0 .5rem; margin-left: -.5rem; width: 100%; } .name:hover { border-color: var(--line); }
+    .name { border-color: transparent; background: none; font-size: 1.625rem; font-weight: 620; font-stretch: 112%; letter-spacing: -.025em; padding: 0 .5rem; margin-left: -.5rem; width: 100%; } .name:hover { border-color: var(--line); }
     .tip, .warn { display: flex; gap: .625rem; margin: 1rem 0 0; padding: .75rem .875rem; border-radius: .875rem; background: var(--side); color: var(--soft); } .tip app-icon { color: var(--source); } .warn app-icon { color: var(--warn); } .tip app-icon, .warn app-icon { margin-top: .125rem; }
     ul { list-style: none; margin: 1.25rem 0 0; padding: 0; } li { padding: 1rem 0; border-top: 1px solid var(--line); } li.off .what { opacity: .65; }
     .top { display: flex; align-items: center; gap: .875rem; } .what { flex: 1; min-width: 0; } .what label { display: block; font-weight: 600; font-size: 1.0625rem; } .what span { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }

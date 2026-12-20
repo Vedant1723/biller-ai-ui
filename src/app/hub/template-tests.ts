@@ -26,7 +26,7 @@ const SAID: Record<TemplateTest['status'], string> = { passed: 'Works', differen
   `,
   styles: `
     :host { display: grid; gap: .5rem; margin-bottom: 1rem; }
-    details { border-radius: .75rem; padding: .5rem .75rem; background: var(--side); border-left: 3px solid var(--muted); } .passed { border-color: var(--good, #3fb68b); } .different { border-color: var(--warn); } .failed { border-color: var(--bad); }
+    details { border-radius: .5rem; padding: .625rem .75rem; border: 1px solid var(--line); border-left: 2px solid var(--muted); } .passed { border-color: var(--good, #3fb68b); } .different { border-color: var(--warn); } .failed { border-color: var(--bad); }
     summary { display: flex; align-items: center; gap: .375rem; cursor: pointer; } summary span { margin-left: auto; color: var(--muted); font-size: .8125rem; } summary app-icon { width: 1rem; height: 1rem; } .failed summary app-icon { color: var(--bad); } .different summary app-icon { color: var(--warn); }
     p { margin: .5rem 0 0; font-size: .875rem; color: var(--soft); overflow-wrap: anywhere; } .error { color: var(--bad); white-space: pre-wrap; } .none { margin: 0; }
     h4 { margin: .75rem 0 .25rem; font-size: .8125rem; font-weight: 600; color: var(--soft); } app-code { max-height: 14rem; overflow: auto; border-radius: .5rem; }

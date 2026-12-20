@@ -14,7 +14,6 @@ export type HubView = 'talk' | 'history' | Kind;
   selector: 'app-hub',
   imports: [Stage, RecordPanel, AgentForm, Changes, Icon],
   template: `
-    <app-stage [covered]="covered()" />
     <section class="talk" aria-label="Conversation">
       <div class="scroll" #scroll>
         @for (v of [view()]; track v) {
@@ -33,38 +32,39 @@ export type HubView = 'talk' | 'history' | Kind;
             @for (h of shownHistory(); track h.id) {
               <article class="past" [class]="h.kind" [class.bad]="!h.ok">
                 <div class="row"><b>{{ h.summary }}</b>@if (h.ok && h.params?.id) { <button class="chip small" [disabled]="!!store.busy()" (click)="reopen(h)">Open</button> }</div>
-                <p><time [attr.datetime]="h.at" [title]="when(h)">{{ ago(h.at) }}</time> · {{ h.agent }}</p>
+                <p><time [attr.datetime]="h.at" [title]="when(h)">{{ ago(h.at) }}</time>, {{ h.agent }}</p>
                 @if (h.changes?.length) { <details><summary>{{ h.changes.length }} {{ h.changes.length === 1 ? 'value' : 'values' }}</summary><app-changes [changes]="h.changes" left="Before" /></details> }
               </article>
             } @empty { <p class="soft">You have not changed anything yet. Changes you save from any agent are listed here.</p> }
           } @else { <p class="thinking" role="status"><i></i>Loading your changes</p> }
         } @else {
+          @if (store.status()?.simulated && !turns().length) { <p class="demo">Simulated data on this computer. Nothing reaches your organisation's systems.</p> }
           @if (agent(); as a) {
             <h1>{{ a.name }} agent</h1><p class="soft">{{ a.about }}.</p>
             <app-agent-form [kind]="a.kind" />
             @if (recentFor(a.kind).length) {
               <h2 class="label">Opened recently</h2>
-              <div class="recent">@for (r of recentFor(a.kind); track $index) { <button [class]="r.kind" [disabled]="!!store.busy()" (click)="store.reopen(r)"><b>{{ r.title }}</b><span>{{ r.opco }}{{ r.params.tenantId && r.params.tenantId !== r.opco ? ', tenant ' + r.params.tenantId : '' }} · {{ ago(r.at) }}</span></button> }</div>
+              <div class="recent">@for (r of recentFor(a.kind); track $index) { <button [class]="r.kind" [disabled]="!!store.busy()" (click)="store.reopen(r)"><b>{{ r.title }}</b><span>{{ r.opco }}{{ r.params.tenantId && r.params.tenantId !== r.opco ? ', tenant ' + r.params.tenantId : '' }}, {{ ago(r.at) }}</span></button> }</div>
             }
-          } @else if (!store.turns().length) {
+          } @else if (!turns().length) {
             <h1>What do you need in {{ store.country() }}?</h1>
-            <p class="soft">Ask in your own words. Pick another country on the map, or name it in your request.</p>
+            <p class="soft">Ask in your own words, or pick a country on the globe.</p>
           }
           @if (store.problem()) { <p class="alert" role="alert">{{ store.problem() }} <button class="link" (click)="store.load()">Try again</button></p> }
           @if (store.status()?.missing?.length) {
             <details class="alert"><summary>{{ store.status()!.missing!.length }} {{ store.status()!.missing!.length === 1 ? 'address is' : 'addresses are' }} not set on the backend. Some requests will not work.</summary><ul>@for (m of store.status()!.missing; track m) { <li>{{ m }}</li> }</ul></details>
           }
-          @if (store.status()?.simulated && !store.turns().length) { <p class="demo">You are using simulated data on this computer.</p> }
-          @if (!store.turns().length) {
+          @if (!turns().length) {
             @if (!agent() && store.recent().length) {
               <h2 class="label">Pick up where you left off</h2>
-              <div class="recent">@for (r of store.recent().slice(0, 4); track $index) { <button [class]="r.kind" [disabled]="!!store.busy()" (click)="store.reopen(r)"><app-icon [name]="icons[r.kind]" /><b>{{ r.title }}</b><span>{{ store.name(r.opco) }} · {{ ago(r.at) }}</span></button> }</div>
+              <div class="recent">@for (r of store.recent().slice(0, 4); track $index) { <button [class]="r.kind" [disabled]="!!store.busy()" (click)="store.reopen(r)"><app-icon [name]="icons[r.kind]" /><b>{{ r.title }}</b><span>{{ store.name(r.opco) }}, {{ ago(r.at) }}</span></button> }</div>
               <h2 class="label">Or try</h2>
             }
             <div class="ideas">@for (idea of ideas(); track $index) { <button [class]="toneOf(idea)" (click)="suggest(idea)"><app-icon [name]="icons[toneOf(idea) || 'biller']" />{{ idea }}</button> }</div>
             <p class="keys">Press <kbd>/</kbd> to ask from anywhere, <kbd>Esc</kbd> to close a record.</p>
           }
-          @for (t of store.turns(); track t.id) {
+          @if (agent() && turns().length) { <h2 class="label">This session</h2> }
+          @for (t of turns(); track t.id) {
             @if (t.you) { <p class="you">{{ t.you }}</p> }
             @if (t.answer; as a) {
               <article class="agent" [class]="tone(a)">
@@ -129,33 +129,58 @@ export type HubView = 'talk' | 'history' | Kind;
         </form>
       }
     </section>
-    @if (store.panel()) { <app-record-panel /> }
+    <aside class="context" [class.open]="!!store.panel()" aria-label="Details">
+      <app-stage [paused]="!!store.panel()" />
+      @if (store.panel()) { <app-record-panel /> }
+    </aside>
   `,
   styles: `
-    :host { display: grid; grid-template-columns: minmax(20rem, 27rem) minmax(0, 1fr); height: 100%; min-height: 0; position: relative; overflow: hidden; }
-    app-stage { grid-area: 1 / 2; } .talk { grid-area: 1 / 1; display: flex; flex-direction: column; min-height: 0; background: var(--paper); border-right: 1px solid var(--line); z-index: 1; }
-    app-record-panel { position: absolute; inset: 0 0 0 auto; width: min(30rem, 100%); z-index: 3; box-shadow: -1.5rem 0 4rem rgb(0 0 0 / .35); animation: in .22s ease-out; } @keyframes in { from { translate: 3rem; opacity: 0; } }
-    .scroll { flex: 1; overflow-y: auto; padding: 1.75rem 1.5rem 1rem; min-height: 0; } .view { animation: enter .22s ease-out; } @keyframes enter { from { opacity: 0; translate: 0 .375rem; } }
-    h1 { margin: 0; font-size: clamp(1.75rem, 1.3rem + 1.4vw, 2.375rem); font-weight: 620; font-stretch: 116%; letter-spacing: -.025em; line-height: 1.08; text-wrap: balance; } .soft { color: var(--soft); margin: .625rem 0 1.25rem; } .actions + .soft { margin-bottom: 0; }
-    .ideas { display: grid; gap: .5rem; margin: 1rem 0; } .ideas button { --tone: var(--biller); display: flex; align-items: center; gap: .625rem; text-align: left; padding: .625rem .875rem; border-radius: .75rem; background: var(--side); transition: background .15s, translate .15s; } .ideas button:hover { background: var(--hover); translate: .125rem 0; } .ideas app-icon { flex: none; color: var(--tone); }
-    :is(.ideas, .recent) button.route, .past.route { --tone: var(--route); } :is(.ideas, .recent) button.passthrough, .past.passthrough { --tone: var(--passthrough); } :is(.ideas, .recent) button.template, .past.template { --tone: var(--template); } .past.biller { --tone: var(--biller); }
-    .label { margin: 1.5rem 0 .5rem; font-size: .8125rem; font-weight: 600; color: var(--muted); } .label + .ideas { margin-top: 0; }
-    .recent { display: grid; gap: .375rem; } .recent button { --tone: var(--biller); display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: .625rem; text-align: left; padding: .5rem .75rem; border-radius: .75rem; border-left: 3px solid var(--tone); background: var(--side); transition: background .15s; } .recent button:hover { background: var(--hover); } .recent app-icon { grid-row: span 2; color: var(--tone); } .recent b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .recent span { color: var(--muted); font-size: .8125rem; }
-    .keys { margin: 1.25rem 0 0; } @media (hover: none) { .keys { display: none; } } .keys { color: var(--muted); font-size: .8125rem; } kbd { font: inherit; font-weight: 600; padding: .0625rem .375rem; border-radius: .375rem; border: 1px solid var(--line); background: var(--side); color: var(--soft); }
-    .filters { display: flex; flex-wrap: wrap; gap: .375rem; margin: 1.25rem 0 .5rem; } .filters button { --tone: var(--ink); padding: .3125rem .75rem; border-radius: 1rem; border: 1px solid var(--line); font-size: .875rem; } .filters button[aria-checked='true'] { background: var(--active); border-color: var(--tone); color: var(--ink); } .filters span { color: var(--muted); margin-left: .25rem; }
-    .past .row { display: flex; align-items: start; gap: .75rem; justify-content: space-between; } .chip.small { padding: .1875rem .625rem; font-size: .8125rem; flex: none; } .past { border-left: 3px solid var(--tone, transparent); padding-left: .75rem !important; }
-    .demo { margin: 0; padding: .5rem .75rem; border-radius: .625rem; background: var(--warn-soft); font-size: .875rem; } app-agent-form + .demo { margin-top: 1rem; }
-    .you { margin: 1.5rem 0 .75rem auto; width: fit-content; max-width: 88%; padding: .5rem .875rem; border-radius: 1rem 1rem .25rem 1rem; background: var(--active); overflow-wrap: anywhere; }
-    .agent { --tone: var(--muted); margin: 0 0 1rem; padding-left: .875rem; border-left: 3px solid var(--tone); } .agent.biller { --tone: var(--biller); } .agent.route { --tone: var(--route); } .agent.passthrough { --tone: var(--passthrough); } .agent.template { --tone: var(--template); } .agent.error { --tone: var(--bad); } .reply { margin: 0; overflow-wrap: anywhere; } .error .reply { color: var(--bad); } .agent app-changes { margin-top: .75rem; }
+    :host { display: grid; grid-template-columns: minmax(22rem, 1fr) minmax(24rem, 1.1fr); height: 100%; min-height: 0; position: relative; overflow: hidden; }
+    .talk { display: flex; flex-direction: column; min-height: 0; background: var(--paper); }
+    .context { position: relative; min-height: 0; min-width: 0; border-left: 1px solid var(--line); background: radial-gradient(120% 90% at 60% 45%, #10232c 0%, var(--rail) 70%); }
+    .context app-stage { position: absolute; inset: 0; }
+    .context app-record-panel { position: absolute; inset: 0; z-index: 2; animation: dock .18s ease-out; } @keyframes dock { from { opacity: 0; translate: 1.5rem 0; } }
+    .scroll { flex: 1; overflow-y: auto; min-height: 0; padding: 2.5rem 2rem 1rem; scrollbar-gutter: stable; }
+    .view { max-width: 38rem; margin: 0 auto; animation: enter .18s ease-out; } @keyframes enter { from { opacity: 0; } }
+    h1 { margin: 0; font-size: 1.75rem; font-weight: 620; font-stretch: 112%; letter-spacing: -.02em; line-height: 1.15; text-wrap: balance; }
+    .soft { color: var(--soft); margin: .5rem 0 1.5rem; } .actions + .soft { margin-bottom: 0; }
+    .label { margin: 2rem 0 .625rem; font-size: .8125rem; font-weight: 600; color: var(--muted); } .label + .ideas { margin-top: 0; }
+
+    .ideas { display: grid; margin: 0; border-top: 1px solid var(--line); }
+    .ideas button { --tone: var(--muted); display: flex; align-items: center; gap: .75rem; text-align: left; padding: .75rem .25rem; border-bottom: 1px solid var(--line); color: var(--soft); transition: color .15s; }
+    .ideas button:hover { color: var(--ink); } .ideas app-icon { flex: none; width: 1.125rem; height: 1.125rem; color: var(--tone); }
+    .recent { display: grid; border-top: 1px solid var(--line); }
+    .recent button { --tone: var(--biller); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; column-gap: .75rem; text-align: left; padding: .6875rem .25rem; border-bottom: 1px solid var(--line); transition: background .15s; }
+    .recent button:hover { background: var(--side); } .recent app-icon { align-self: center; width: 1.125rem; height: 1.125rem; color: var(--tone); }
+    .recent b { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .recent span { color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+    .recent button:not(:has(app-icon)) { grid-template-columns: minmax(0, 1fr) auto; } .recent button:not(:has(app-icon))::before { content: none; }
+    :is(.ideas, .recent) button.biller, .past.biller { --tone: var(--biller); } :is(.ideas, .recent) button.route, .past.route { --tone: var(--route); } :is(.ideas, .recent) button.passthrough, .past.passthrough { --tone: var(--passthrough); } :is(.ideas, .recent) button.template, .past.template { --tone: var(--template); }
+    .keys { margin: 1.5rem 0 0; color: var(--muted); font-size: .8125rem; } @media (hover: none) { .keys { display: none; } }
+    kbd { font: inherit; font-weight: 600; padding: 0 .375rem; border-radius: .3125rem; border: 1px solid var(--line); color: var(--soft); }
+    .demo { margin: 0 0 1.5rem; padding: .5rem .75rem; border-radius: .5rem; border: 1px solid #5a4a26; color: var(--warn); font-size: .875rem; } app-agent-form + .demo { margin-top: 1rem; }
+
+    .you { margin: 2rem 0 .75rem auto; width: fit-content; max-width: 85%; padding: .5rem .875rem; border-radius: .75rem .75rem .25rem .75rem; background: var(--active); overflow-wrap: anywhere; }
+    .agent { --tone: var(--muted); margin: 0 0 1rem; padding-left: 1rem; border-left: 2px solid var(--tone); } .agent.biller { --tone: var(--biller); } .agent.route { --tone: var(--route); } .agent.passthrough { --tone: var(--passthrough); } .agent.template { --tone: var(--template); } .agent.error { --tone: var(--bad); }
+    .reply { margin: 0; overflow-wrap: anywhere; line-height: 1.55; } .error .reply { color: var(--bad); } .agent app-changes { margin-top: .75rem; }
     .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
-    .findings { list-style: none; margin: .75rem 0 0; padding: 0; display: grid; gap: .375rem; font-size: .875rem; } .findings li, .warned { display: flex; gap: .5rem; } .findings app-icon, .warned app-icon { margin-top: .0625rem; color: var(--warn); } .findings .bad app-icon { color: var(--bad); } .findings .info app-icon { color: var(--muted); } .warned { margin: .5rem 0 0; font-size: .875rem; }
-    .items { list-style: none; margin: .75rem 0 0; padding: 0; } .items button { width: 100%; text-align: left; padding: .5rem .625rem; border-radius: .625rem; } .items button:hover { background: var(--hover); } .items b { display: block; font-weight: 600; overflow-wrap: anywhere; } .items span { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
-    .alert { margin: .75rem 0; padding: .625rem .75rem; border-radius: .625rem; background: var(--bad-soft); overflow-wrap: anywhere; }
-    .thinking { display: flex; align-items: center; gap: .625rem; color: var(--soft); } .thinking i { width: .75rem; height: .75rem; background: var(--biller); animation: spin 1.1s ease-in-out infinite; } @keyframes spin { to { rotate: 180deg; } }
-    .past { padding: .75rem 0; border-top: 1px solid var(--line); animation: rise .25s ease-out both; } @keyframes rise { from { opacity: 0; translate: 0 .375rem; } } .past p { margin: .125rem 0; color: var(--muted); font-size: .875rem; } .past.bad b { color: var(--bad); } .past summary { cursor: pointer; color: var(--soft); font-size: .875rem; } h1 + .past { margin-top: 1.25rem; }
-    .ask { display: flex; align-items: center; gap: .375rem; margin: .5rem 1rem 1rem; padding: .375rem; border-radius: 1.125rem; background: var(--side); border: 1px solid var(--line); } .ask:focus-within { border-color: var(--biller); } .ask select { border: 0; background: var(--active); font-weight: 650; border-radius: .75rem; padding: .5rem; } .ask input { flex: 1; border: 0; background: none; outline: none; padding: .5rem; } .send { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none; border-radius: .75rem; background: var(--biller); color: var(--on-bright); }
-    @media (max-width: 860px) { :host { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(12rem, 38dvh) minmax(0, 1fr); } app-stage { grid-area: 1 / 1; } .talk { grid-area: 2 / 1; border-right: 0; border-top: 1px solid var(--line); } .scroll { padding: 1.125rem 1rem .5rem; } .ask { margin: .25rem .75rem .75rem; } app-record-panel { width: 100%; } }
-    @media (prefers-reduced-motion: reduce) { app-record-panel, .thinking i, .past, .view { animation: none; } .ideas button:hover { translate: none; } }
+    .findings { list-style: none; margin: .75rem 0 0; padding: 0; display: grid; gap: .375rem; font-size: .875rem; color: var(--soft); } .findings li, .warned { display: flex; gap: .5rem; } .findings app-icon, .warned app-icon { width: 1rem; height: 1rem; margin-top: .125rem; flex: none; color: var(--warn); } .findings .bad app-icon { color: var(--bad); } .findings .info app-icon { color: var(--muted); } .warned { margin: .5rem 0 0; font-size: .875rem; }
+    .items { list-style: none; margin: .75rem 0 0; padding: 0; border-top: 1px solid var(--line); } .items button { width: 100%; text-align: left; padding: .5rem .25rem; border-bottom: 1px solid var(--line); } .items button:hover { background: var(--side); } .items b { display: block; font-weight: 550; overflow-wrap: anywhere; } .items span { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+    .alert { margin: .75rem 0; padding: .625rem .75rem; border-radius: .5rem; border: 1px solid #6b3434; background: var(--bad-soft); overflow-wrap: anywhere; } .alert summary { cursor: pointer; }
+    .thinking { display: flex; align-items: center; gap: .625rem; color: var(--soft); } .thinking i { width: .625rem; height: .625rem; border-radius: 50%; background: var(--biller); animation: beat 1s ease-in-out infinite; } @keyframes beat { 50% { opacity: .25; scale: .7; } }
+
+    .filters { display: flex; flex-wrap: wrap; gap: .375rem; margin: 1.5rem 0 .25rem; } .filters button { --tone: var(--ink); padding: .25rem .75rem; border-radius: 1rem; border: 1px solid var(--line); font-size: .875rem; color: var(--soft); } .filters button[aria-checked='true'] { background: var(--active); border-color: var(--tone); color: var(--ink); } .filters span { color: var(--muted); margin-left: .25rem; }
+    .past { padding: .875rem 0 .875rem .875rem; border-bottom: 1px solid var(--line); border-left: 2px solid var(--tone, transparent); } .past p { margin: .25rem 0; color: var(--muted); font-size: .875rem; } .past.bad b { color: var(--bad); } .past summary { cursor: pointer; color: var(--soft); font-size: .875rem; }
+    .past .row { display: flex; align-items: start; gap: .75rem; justify-content: space-between; } .past b { font-weight: 550; } .chip.small { padding: .125rem .625rem; font-size: .8125rem; flex: none; }
+
+    .ask { display: flex; align-items: center; gap: .375rem; width: min(38rem, calc(100% - 2rem)); margin: .5rem auto 1.25rem; padding: .3125rem; border-radius: .875rem; background: var(--side); border: 1px solid var(--line); transition: border-color .15s; } .ask:focus-within { border-color: var(--soft); }
+    .ask select { border: 0; background: var(--active); font-weight: 650; border-radius: .625rem; padding: .5rem; } .ask input { flex: 1; border: 0; background: none; outline: none; padding: .5rem; }
+    .send { display: grid; place-items: center; width: 2.375rem; height: 2.375rem; flex: none; border-radius: .625rem; background: var(--ink); color: var(--rail); }
+    @media (max-width: 860px) {
+      :host { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(10rem, 30dvh) minmax(0, 1fr); }
+      .context { grid-area: 1 / 1; border-left: 0; border-bottom: 1px solid var(--line); } .talk { grid-area: 2 / 1; }
+      .context.open { position: fixed; inset: 0; z-index: 20; } .scroll { padding: 1.25rem 1rem .5rem; } .ask { width: auto; margin: .25rem .75rem .75rem; } h1 { font-size: 1.375rem; }
+    }
+    @media (prefers-reduced-motion: reduce) { .context app-record-panel, .thinking i, .view { animation: none; } }
   `,
 })
 export class Hub {
@@ -163,7 +188,12 @@ export class Hub {
   readonly view = input<HubView>('talk');
   protected readonly failed = signal<Record<number, string>>({});
   protected readonly agent = computed(() => AGENTS.find((a) => a.kind === this.view()));
-  protected readonly covered = computed(() => (this.store.panel() && innerWidth > 860 ? Math.min(480, innerWidth) : 0));
+  /** Ask shows the whole conversation; an agent page shows only what was asked there. */
+  protected readonly turns = computed(() => {
+    const view = this.view();
+    const all = this.store.turns();
+    return view === 'talk' ? all : all.filter((t) => t.where === view);
+  });
   private readonly box = viewChild<ElementRef<HTMLInputElement>>('box');
   private readonly scroll = viewChild<ElementRef<HTMLElement>>('scroll');
 
