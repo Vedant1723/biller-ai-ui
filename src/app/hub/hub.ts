@@ -129,16 +129,16 @@ export type HubView = 'talk' | 'history' | Kind;
         </form>
       }
     </section>
-    <aside class="context" [class.open]="!!store.panel()" aria-label="Details">
+    <aside class="context" [class.open]="!!store.panel()" [class.wide]="store.panel()?.kind === 'template'" aria-label="Details">
       <app-stage [paused]="!!store.panel()" />
       @if (store.panel()) { <app-record-panel /> }
     </aside>
   `,
   styles: `
     :host { display: grid; grid-template-columns: minmax(22rem, 1fr) minmax(24rem, 1.1fr); height: 100%; min-height: 0; position: relative; overflow: hidden; }
-    .talk { display: flex; flex-direction: column; min-height: 0; background: var(--paper); }
-    .context { position: relative; min-height: 0; min-width: 0; border-left: 1px solid var(--line); background: radial-gradient(120% 90% at 60% 45%, #10232c 0%, var(--rail) 70%); }
-    .context app-stage { position: absolute; inset: 0; }
+    .talk { grid-area: 1 / 1; display: flex; flex-direction: column; min-height: 0; background: var(--paper); }
+    .context { grid-area: 1 / 2; position: relative; min-height: 0; min-width: 0; border-left: 1px solid var(--line); background: radial-gradient(120% 90% at 60% 45%, #10232c 0%, var(--rail) 70%); }
+    .context app-stage { position: absolute; inset: 0; } .context.wide { grid-area: 1 / 1 / 2 / 3; z-index: 5; border-left: 0; } .context.wide app-record-panel { animation: none; }
     .context app-record-panel { position: absolute; inset: 0; z-index: 2; animation: dock .18s ease-out; } @keyframes dock { from { opacity: 0; translate: 1.5rem 0; } }
     .scroll { flex: 1; overflow-y: auto; min-height: 0; padding: 2.5rem 2rem 1rem; scrollbar-gutter: stable; }
     .view { max-width: 38rem; margin: 0 auto; animation: enter .18s ease-out; } @keyframes enter { from { opacity: 0; } }

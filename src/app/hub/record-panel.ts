@@ -2,6 +2,7 @@ import { Component, computed, HostListener, inject, linkedSignal, signal } from 
 import { Icon } from '../ui/icon';
 import { Changes } from './changes';
 import { TemplateTests } from './template-tests';
+import { TEMPLATE_FIELDS, TemplateEditor } from './template-editor';
 import { changed, Field, getAt, groups, HIDDEN, parse, setAt, show } from './fields';
 import { agentOf, Json } from './hub-models';
 import { HubStore } from './hub-store';
@@ -16,7 +17,7 @@ const FIRST: Record<string, string[]> = {
 /** One record: read it, change it, check the differences, save it. */
 @Component({
   selector: 'app-record-panel',
-  imports: [Icon, Changes, TemplateTests],
+  imports: [Icon, Changes, TemplateTests, TemplateEditor],
   host: { '[class]': 'panel().kind' },
   template: `
     <header>
@@ -47,27 +48,21 @@ const FIRST: Record<string, string[]> = {
     } @else {
       <div class="tools">
         <div class="seg" role="radiogroup" aria-label="View">
-          <button role="radio" [attr.aria-checked]="!json()" (click)="json.set(false)">Fields</button>
+          <button role="radio" [attr.aria-checked]="!json()" (click)="json.set(false)">{{ isTemplate() ? 'Editor' : 'Fields' }}</button>
           <button role="radio" [attr.aria-checked]="json()" (click)="json.set(true)">JSON</button>
         </div>
-        @if (!json() && count() > 12) { <input type="search" placeholder="Find a field" aria-label="Find a field" [value]="query()" (input)="query.set($any($event.target).value)" /> }
+        @if (isTemplate() && !json()) { <span class="grow"></span><button class="chip" [disabled]="!!store.busy()" (click)="studio()"><app-icon name="transform" />{{ creating() ? 'Build it in Transform' : 'Open in Transform' }}</button> }
+        @if (!json() && !isTemplate() && count() > 12) { <input type="search" placeholder="Find a field" aria-label="Find a field" [value]="query()" (input)="query.set($any($event.target).value)" /> }
       </div>
       <div class="body">
-        @if (panel().kind === 'template') {
-          <div class="sculpt">
-            @if (panel().tests; as tests) { <app-template-tests [tests]="tests" /> } @else if (!creating()) { <p class="hint">{{ edited() ? 'You changed it since the last test.' : 'Not tested yet.' }}</p> }
-            <div class="acts">
-              <button class="chip" [disabled]="!!store.busy()" (click)="retest()"><app-icon name="check" />{{ panel().tests ? 'Test again' : 'Test it' }}</button>
-              <button class="chip" [disabled]="!!store.busy()" (click)="studio()"><app-icon name="transform" />{{ creating() ? 'Build it in Transform' : 'Review or change in Transform' }}</button>
-            </div>
-          </div>
-        }
+        @if (isTemplate() && !json()) { <app-template-editor /> }
         @if (json()) {
           <textarea class="raw" aria-label="Record as JSON" spellcheck="false" [value]="text()" (change)="raw($any($event.target).value)"></textarea>
           @if (problems()['json']) { <p class="error" role="alert">{{ problems()['json'] }}</p> }
         } @else {
+          @if (isTemplate()) { <h3 class="more">More settings</h3> }
           @for (g of shown(); track g.name + $index) {
-            <details [open]="g.open">
+            <details [open]="g.open && !isTemplate()">
               <summary>{{ g.name }} <span>{{ g.fields.length }}</span></summary>
               @for (f of g.fields; track f.key) {
                 <div class="field" [class.edited]="isEdited(f)">
@@ -117,7 +112,7 @@ const FIRST: Record<string, string[]> = {
     footer { display: flex; align-items: center; gap: .625rem; flex-wrap: wrap; padding: .875rem 1.5rem; border-top: 1px solid var(--line); background: var(--paper); } footer > p { flex: 1; margin: 0; color: var(--muted); font-size: .875rem; } footer .error { flex-basis: 100%; } .primary { margin-left: auto; }
     .error { margin: 0; color: var(--bad); font-size: .875rem; overflow-wrap: anywhere; }
     .note { display: flex; gap: .5rem; margin: 0 0 .75rem; padding: .625rem .75rem; border-radius: .5rem; border: 1px solid #5a4a26; color: var(--ink); font-size: .9375rem; } .note app-icon { color: var(--warn); margin-top: .125rem; flex: none; width: 1rem; height: 1rem; } .note.bad { display: block; border-color: #6b3434; background: var(--bad-soft); } .note ul { margin: .25rem 0 0; padding-left: 1.125rem; } .lead { margin: 0 0 1rem; color: var(--soft); }
-    .sculpt { margin-bottom: 1rem; } .sculpt .acts { display: flex; gap: .5rem; flex-wrap: wrap; } .hint { margin: 0 0 .5rem; color: var(--muted); font-size: .875rem; } h3 { margin: 1.25rem 0 .5rem; font-size: .875rem; font-weight: 600; color: var(--muted); }
+    :host(.template) .body { display: flex; flex-direction: column; } :host(.template) app-template-editor { flex: 1 0 auto; min-height: 30rem; } .more { margin: 1.75rem 0 .25rem; } .grow { flex: 1; } h3 { margin: 1.25rem 0 .5rem; font-size: .875rem; font-weight: 600; color: var(--muted); }
     @media (max-width: 480px) { .field { grid-template-columns: minmax(0, 1fr); } .field .error { grid-column: 1; } }
   `,
 })
@@ -127,6 +122,7 @@ export class RecordPanel {
   protected readonly panel = computed(() => this.store.panel()!);
   protected readonly agent = computed(() => agentOf(this.panel().kind));
   protected readonly creating = computed(() => this.panel().mode === 'create');
+  protected readonly isTemplate = computed(() => this.panel().kind === 'template');
   protected readonly edited = computed(() => this.store.edits());
   private readonly identity = computed(() => [this.panel().kind, this.panel().opco, this.panel().params.id, this.panel().mode].join());
   protected readonly json = linkedSignal({ source: this.identity, computation: () => false });
@@ -142,7 +138,9 @@ export class RecordPanel {
   private readonly all = computed(() => {
     const first = FIRST[this.panel().kind];
     const order = (f: Field) => (first.includes(f.label) ? first.indexOf(f.label) : 99);
-    return groups(this.panel().body).map((g, i) => (i || g.name !== 'Main' ? g : { ...g, fields: [...g.fields].sort((a, b) => order(a) - order(b)) })).sort((a, b) => Number(b.name === 'Main') - Number(a.name === 'Main'));
+    // The template editor shows its own fields; the rest are settings.
+    const all = groups(this.panel().body).map((g) => (this.isTemplate() && g.name === 'Main' ? { ...g, name: 'Settings', fields: g.fields.filter((f) => !(f.path.length === 1 && TEMPLATE_FIELDS.has(f.label))) } : g)).filter((g) => g.fields.length);
+    return all.map((g, i) => (i || g.name !== 'Main' ? g : { ...g, fields: [...g.fields].sort((a, b) => order(a) - order(b)) })).sort((a, b) => Number(b.name === 'Main') - Number(a.name === 'Main'));
   });
   protected readonly count = computed(() => this.all().reduce((sum, g) => sum + g.fields.length, 0));
   protected readonly shown = computed(() => {

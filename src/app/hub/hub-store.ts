@@ -184,7 +184,7 @@ export class HubStore {
     }
   }
   change(body: Json) {
-    this.panel.update((p) => p && { ...p, body, draft: null, tests: p.kind === 'template' && p.tests ? null : p.tests });
+    this.panel.update((p) => p && { ...p, body, draft: null });
   }
 
   /** Ask the backend what would change. Returns a message when it cannot say. */
