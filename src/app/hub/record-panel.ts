@@ -2,6 +2,7 @@ import { Component, computed, HostListener, inject, linkedSignal, signal } from 
 import { Icon } from '../ui/icon';
 import { Changes } from './changes';
 import { TEMPLATE_FIELDS, TemplateEditor } from './template-editor';
+import { nice } from './labels';
 import { changed, Field, getAt, groups, HIDDEN, parse, setAt, show } from './fields';
 import { agentOf, Json } from './hub-models';
 import { HubStore } from './hub-store';
@@ -61,14 +62,14 @@ const FIRST: Record<string, string[]> = {
           @if (isTemplate()) { <h3 class="more">More settings</h3> }
           @for (g of shown(); track g.name + $index) {
             <details [open]="g.open && !isTemplate()">
-              <summary>{{ g.name }} <span>{{ g.fields.length }}</span></summary>
+              <summary>{{ g.name === 'Main' ? 'Main' : nice(g.name) }} <span>{{ g.fields.length }}</span></summary>
               @for (f of g.fields; track f.key) {
                 <div class="field" [class.edited]="isEdited(f)">
-                  <label [attr.for]="f.key">{{ f.label }}</label>
+                  <label [attr.for]="f.key" [title]="f.label">{{ nice(f.label) }}</label>
                   @if (locked(f)) {
                     <output [id]="f.key">{{ display(f) }}</output>
                   } @else if (isBoolean(f.value)) {
-                    <button type="button" role="switch" [id]="f.key" [attr.aria-checked]="f.value" [attr.aria-label]="f.label" (click)="set(f, !f.value)"><i></i>{{ f.value ? 'On' : 'Off' }}</button>
+                    <button type="button" role="switch" [id]="f.key" [attr.aria-checked]="f.value" [attr.aria-label]="nice(f.label)" (click)="set(f, !f.value)"><i></i>{{ f.value ? 'On' : 'Off' }}</button>
                   } @else if (f.value === hidden) {
                     <input [id]="f.key" type="password" autocomplete="off" placeholder="Hidden. Type to replace it" (change)="type(f, $any($event.target).value)" />
                   } @else if (isLong(f.value)) {
@@ -120,6 +121,7 @@ export class RecordPanel {
   protected readonly panel = computed(() => this.store.panel()!);
   protected readonly agent = computed(() => agentOf(this.panel().kind));
   protected readonly creating = computed(() => this.panel().mode === 'create');
+  protected readonly nice = nice;
   protected readonly isTemplate = computed(() => this.panel().kind === 'template');
   protected readonly edited = computed(() => this.store.edits());
   private readonly identity = computed(() => [this.panel().kind, this.panel().opco, this.panel().params.id, this.panel().mode].join());
@@ -144,7 +146,7 @@ export class RecordPanel {
   protected readonly shown = computed(() => {
     const find = this.query().trim().toLowerCase();
     return this.all()
-      .map((g) => ({ ...g, open: !!find || g.name === 'Main' || g.fields.some((f) => this.isEdited(f)), fields: g.fields.filter((f) => !find || `${g.name} ${f.label} ${show(f.value)}`.toLowerCase().includes(find)) }))
+      .map((g) => ({ ...g, open: !!find || g.name === 'Main' || g.fields.some((f) => this.isEdited(f)), fields: g.fields.filter((f) => !find || `${g.name} ${nice(g.name)} ${f.label} ${nice(f.label)} ${show(f.value)}`.toLowerCase().includes(find)) }))
       .filter((g) => g.fields.length);
   });
   protected readonly added = computed(() => groups(this.panel().draft?.body ?? {}).flatMap((g) => g.fields.filter((f) => show(f.value) && show(f.value) !== '[]' && show(f.value) !== '{}').map((f) => ({ path: g.name === 'Main' ? f.label : `${g.name}, ${f.label}`, before: '', after: f.value }))));

@@ -1,4 +1,5 @@
 import { Component, computed, input } from '@angular/core';
+import { nice } from './labels';
 import { show } from './fields';
 import { Change } from './hub-models';
 
@@ -10,13 +11,13 @@ import { Change } from './hub-models';
       <thead><tr><th scope="col">Field</th>@if (left()) { <th scope="col">{{ left() }}</th> }<th scope="col">{{ right() }}</th></tr></thead>
       <tbody>
         @for (c of short(); track c.path) {
-          <tr><th scope="row">{{ c.path }}</th>@if (left()) { <td class="old">{{ text(c.before) }}</td> }<td class="new">{{ text(c.after) }}</td></tr>
+          <tr><th scope="row" [title]="c.path">{{ nice(c.path) }}</th>@if (left()) { <td class="old">{{ text(c.before) }}</td> }<td class="new">{{ text(c.after) }}</td></tr>
         }
       </tbody>
     </table>
     @for (c of long(); track c.path) {
       <section class="long">
-        <h4>{{ c.path }}</h4>
+        <h4 [title]="c.path">{{ nice(c.path) }}</h4>
         <div class="pair">
           @if (left()) { <div><span>{{ left() }}</span><pre class="was">@for (l of lines(c.before, c.after); track $index) {<i [class.out]="l.gone">{{ l.text }}</i>
 }</pre></div> }
@@ -41,6 +42,7 @@ export class Changes {
   readonly right = input('After');
   /** Templates and other long text are compared as code, line by line. */
   private readonly isLong = (c: Change) => [c.before, c.after].some((v) => typeof v === 'string' && (v.includes('\n') || v.length > 120));
+  protected readonly nice = nice;
   protected readonly short = computed(() => this.changes().slice(0, 100).filter((c) => !this.isLong(c)));
   protected readonly long = computed(() => this.changes().slice(0, 100).filter((c) => this.isLong(c)));
   protected lines(value: unknown, other: unknown) {
