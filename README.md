@@ -13,7 +13,7 @@ These agents need a backend that has `/api/v2/biller-ai`.
 
 ## Run it locally
 
-Needs Node 22.12+ or 24+, with npm 10.9.2 or later. Tested with Node 22.13.1 and npm 10.9.2.
+Needs Node 22.22.3+, 24.15+ or 26+. For Node 22.12 to 22.22 (such as 22.13.1 with npm 10.9.2), use the feature/node-22-13 branch.
 
 1. Start the backend, from its `backend` folder:
 
