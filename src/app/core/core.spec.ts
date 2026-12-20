@@ -216,7 +216,7 @@ describe('Sculpt templates in Transform', () => {
     const link = { opco: 'TZ', flowName: 'acme-Pay' };
     store.importTemplate(link, [side('{"phone":"${body.request.msisdn}"}')], 'Tanzania');
     const chat = store.chat()!;
-    expect([chat.title, chat.sculpt, chat.versions.length, store.version()!.rules.mappings, store.version()!.runs[0].result.passed, store.tab()]).toEqual(['acme-Pay', link, 1, { phone: 'msisdn' }, true, 'template']);
+    expect([chat.title, chat.sculpt, chat.versions.length, store.version()!.rules.mappings, store.version()!.runs[0].result.passed, store.tab()]).toEqual(['acme-Pay', link, 1, { phone: 'msisdn' }, true, 'mapping']);
     store.importTemplate(link, [side('{"phone":"${body.request.msisdn}"}')], 'Tanzania');
     expect(store.chats().length).toBe(1);
     expect(store.chat()!.versions.length).toBe(1);

@@ -72,7 +72,7 @@ export class AgentForm {
     if (this.kind() === 'template') {
       // Read directly, so the tenant is exactly what was typed.
       this.done.emit();
-      return void this.store.open('template', this.store.opco(), { id: String(values['id']), ...(values['tenantId'] ? { tenantId: String(values['tenantId']).toUpperCase() } : {}) });
+      return void this.store.findTemplate(this.store.opco(), { id: String(values['id']), ...(values['tenantId'] ? { tenantId: String(values['tenantId']).toUpperCase() } : {}) });
     }
     const noun = this.kind() === 'passthrough' ? 'show pass-throughs on route' : `show ${this.agent().noun}`;
     this.ask(`${noun} "${values['id']}" in ${this.store.opco()}`);

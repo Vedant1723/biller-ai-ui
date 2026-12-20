@@ -95,6 +95,26 @@ export class HubStore {
     await this.work(`Reading the ${agentOf(kind).noun}`, () => this.api.read(kind, opco, params), kind === 'biller');
   }
 
+  /**
+   * Find a template and go straight to Transform with what it maps. A template with no request or response
+   * template stays open here to be filled in.
+   */
+  async findTemplate(opco: string, params: Params) {
+    await this.open('template', opco, params);
+    const panel = this.panel();
+    if (panel?.kind !== 'template' || panel.mode !== 'view' || panel.params.id !== params.id) return;
+    const problem = await this.toStudio();
+    if (problem) this.add({ answer: { kind: 'error', reply: problem } });
+    else this.panel.set(null);
+  }
+
+  /** The template's own settings (address, method, status), opened from Transform. */
+  async editTemplate(link: { opco: string; flowName: string; tenantId?: string }) {
+    this.choose(link.opco);
+    this.place.set('template');
+    await this.open('template', link.opco, { id: link.flowName, ...(link.tenantId ? { tenantId: link.tenantId } : {}) });
+  }
+
   /** Back to the map, with an empty conversation. */
   reset() {
     this.turns.set([]);
@@ -174,7 +194,8 @@ export class HubStore {
     try {
       const sides = await this.api.templateOpen(panel.record);
       if (!sides.length) return 'This template has no request or response template to open yet. Build one in Transform, then send it to Sculpt.';
-      this.studio.importTemplate({ opco: panel.opco, flowName }, sides, this.name(panel.opco));
+      const tenantId = String(panel.body['tenantId'] || panel.params.tenantId || '').toUpperCase();
+      this.studio.importTemplate({ opco: panel.opco, flowName, ...(tenantId && tenantId !== panel.opco ? { tenantId } : {}) }, sides, this.name(panel.opco));
       this.place.set('studio');
       return '';
     } catch (error) {
