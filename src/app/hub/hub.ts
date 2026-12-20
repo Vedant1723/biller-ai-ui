@@ -77,6 +77,24 @@ export type HubView = 'talk' | 'history' | Kind;
                         @for (p of a.problems; track p) { <li class="warn"><app-icon name="alert" />{{ p }}</li> }
                       </ul>
                     }
+                    @if (path(a).length) {
+                      <details class="path" [open]="path(a).length <= 10">
+                        <summary>Payment path <span>{{ path(a).length }} {{ path(a).length === 1 ? 'API' : 'APIs' }}</span></summary>
+                        <ol>
+                          @for (p of path(a); track $index) {
+                            <li [class.off]="p.off">
+                              <b>{{ p.name }}</b>@if (p.off) { <em>disabled</em> }
+                              <span class="url">{{ p.url }}</span>
+                              <span class="links">
+                                @if (p.passthrough) { <button class="link" [disabled]="!!store.busy()" (click)="store.view('passthrough', a.opco!, { id: p.passthrough.id, routeId: routeOf(a) }, p.passthrough.record)">Pass-through</button> }
+                                @else if (p.missingPassthrough) { <span class="gap">Pass-through missing</span> }
+                                @if (p.flow) { <button class="link" [disabled]="!!store.busy()" (click)="store.findTemplate(a.opco!, { id: p.flow })">Template {{ p.flow }}</button> }
+                              </span>
+                            </li>
+                          }
+                        </ol>
+                      </details>
+                    }
                     <div class="actions">
                       <button class="chip" (click)="store.view('biller', a.opco!, a.params!, a.biller!)">Open biller</button>
                       @if (a.route) { <button class="chip" (click)="store.view('route', a.opco!, { id: text(a.route['routeId']) }, a.route)">Open route</button> }
@@ -163,6 +181,12 @@ export type HubView = 'talk' | 'history' | Kind;
     .agent { --tone: var(--muted); margin: 0 0 1rem; padding-left: 1rem; border-left: 2px solid var(--tone); } .agent.biller { --tone: var(--biller); } .agent.route { --tone: var(--route); } .agent.passthrough { --tone: var(--passthrough); } .agent.template { --tone: var(--template); } .agent.error { --tone: var(--bad); }
     .reply { margin: 0; overflow-wrap: anywhere; line-height: 1.55; } .error .reply { color: var(--bad); } .agent app-changes { margin-top: .75rem; }
     .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+    .path { margin-top: .75rem; } .path summary { cursor: pointer; font-weight: 600; font-size: .9375rem; } .path summary span { color: var(--muted); font-weight: 400; margin-left: .25rem; }
+    .path ol { list-style: none; margin: .5rem 0 0; padding: 0; border-top: 1px solid var(--line); counter-reset: api; }
+    .path li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; column-gap: .5rem; row-gap: .125rem; padding: .5rem 0; border-bottom: 1px solid var(--line); counter-increment: api; font-size: .9375rem; }
+    .path li::before { content: counter(api); grid-row: span 2; color: var(--muted); font-size: .8125rem; padding-top: .125rem; } .path li b { font-weight: 550; } .path em { justify-self: end; font-style: normal; font-size: .75rem; color: var(--muted); }
+    .path .url { grid-column: 2 / -1; color: var(--muted); font: var(--code); font-size: .8125rem; overflow-wrap: anywhere; } .path .links { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+    .path li.off b, .path li.off .url { opacity: .55; } .link { padding: 0; color: var(--source); font-size: .875rem; text-decoration: underline; text-underline-offset: .2em; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); } .link:hover { text-decoration-color: currentColor; } .gap { color: var(--warn); font-size: .875rem; }
     .findings { list-style: none; margin: .75rem 0 0; padding: 0; display: grid; gap: .375rem; font-size: .875rem; color: var(--soft); } .findings li, .warned { display: flex; gap: .5rem; } .findings app-icon, .warned app-icon { width: 1rem; height: 1rem; margin-top: .125rem; flex: none; color: var(--warn); } .findings .bad app-icon { color: var(--bad); } .findings .info app-icon { color: var(--muted); } .warned { margin: .5rem 0 0; font-size: .875rem; }
     .items { list-style: none; margin: .75rem 0 0; padding: 0; border-top: 1px solid var(--line); } .items button { width: 100%; text-align: left; padding: .5rem .25rem; border-bottom: 1px solid var(--line); } .items button:hover { background: var(--side); } .items b { display: block; font-weight: 550; overflow-wrap: anywhere; } .items span { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
     .alert { margin: .75rem 0; padding: .625rem .75rem; border-radius: .5rem; border: 1px solid #6b3434; background: var(--bad-soft); overflow-wrap: anywhere; } .alert summary { cursor: pointer; }
@@ -204,9 +228,9 @@ export class Hub {
     const demo = (id: string) => (this.store.status()?.simulated ? `${id}-${code}` : '…');
     const other = this.store.opcos().find((o) => o.code !== this.store.opco() && ['UG', 'KE'].includes(o.code))?.name ?? 'Uganda';
     const all: Record<string, string[]> = {
-      talk: [`Show biller categories in ${name}`, `Fetch biller ${demo('demo-power')} from ${name}`, `Change response timeout to 20 seconds on route ${demo('demo-power')} in ${name}`],
-      biller: [`Fetch biller ${demo('demo-power')} from ${name}`, `Copy biller ${demo('demo-power')} from ${name} to ${other}`],
-      route: [`Show route ${demo('demo-power')} in ${name}`, `Create route … in ${name} with uri = https://api.partner.com`],
+      talk: [`Show biller ${demo('demo-power')} in ${name}`, `Show biller categories in ${name}`, `Change response timeout to 20 seconds on route ${demo('demo-power')} in ${name}`],
+      biller: [`Show biller ${demo('demo-power')} in ${name}`, `Copy biller ${demo('demo-power')} from ${name} to ${other}`],
+      route: [`Show route ${demo('demo-power')} in ${name}`, `Disable route ${demo('demo-power')} in ${name}`],
       passthrough: [`Show pass-throughs on route ${demo('demo-power')} in ${name}`],
       template: [`Show template ${this.store.status()?.simulated ? `demo-cards-${code}-CreateAccount` : '…'} in ${name}`],
     };
@@ -257,6 +281,25 @@ export class Hub {
       event.preventDefault();
       box.focus();
     }
+  }
+
+  /** A biller's APIs in order, each with what it goes through, readable without the graph. */
+  protected path(a: Answer) {
+    const passthroughs = new Map((a.passthroughs ?? []).map((p) => [show(p['id']), p]));
+    const rows = ((a.biller?.['apiMappings'] as Json[] | undefined) ?? []).filter((m) => m && typeof m === 'object');
+    return [...rows]
+      .sort((x, y) => Number(x['seq'] ?? 0) - Number(y['seq'] ?? 0))
+      .map((m) => {
+        const id = show(m['passthroughId']);
+        const found = id ? passthroughs.get(id) : undefined;
+        return {
+          name: show(m['apiName']) || 'API', url: show(m['url']), off: show(m['status']) === 'DISABLED', flow: show(m['partnerFlowName']),
+          passthrough: found ? { id, record: found } : null, missingPassthrough: !!id && !found,
+        };
+      });
+  }
+  protected routeOf(a: Answer) {
+    return show(a.route?.['routeId'] ?? a.biller?.['routeId'] ?? '');
   }
 
   protected readonly noun = (kind: Kind) => agentOf(kind).noun;
