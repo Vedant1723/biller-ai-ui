@@ -1,5 +1,5 @@
-import { afterRenderEffect, Component, computed, ElementRef, inject, input, signal, viewChild } from '@angular/core';
-import { Icon } from '../ui/icon';
+import { afterRenderEffect, Component, computed, ElementRef, HostListener, inject, input, signal, viewChild } from '@angular/core';
+import { Icon, IconName } from '../ui/icon';
 import { AgentForm } from './agent-form';
 import { Changes } from './changes';
 import { show } from './fields';
@@ -17,20 +17,35 @@ export type HubView = 'talk' | 'history' | Kind;
     <app-stage [covered]="covered()" />
     <section class="talk" aria-label="Conversation">
       <div class="scroll" #scroll>
+        @for (v of [view()]; track v) {
+        <div class="view">
         @if (view() === 'history') {
           <h1>Your changes</h1>
           @if (store.history(); as items) {
-            @for (h of items; track h.id) {
-              <article class="past" [class.bad]="!h.ok">
-                <b>{{ h.summary }}</b><p>{{ when(h) }}, {{ h.agent }}</p>
+            @if (items.length) {
+              <div class="filters" role="radiogroup" aria-label="Show changes by">
+                <button role="radio" [attr.aria-checked]="!only()" (click)="only.set(null)">All <span>{{ items.length }}</span></button>
+                @for (a of agents; track a.kind) {
+                  @if (count(items, a.kind)) { <button role="radio" [class]="a.kind" [attr.aria-checked]="only() === a.kind" (click)="only.set(a.kind)">{{ a.name }} <span>{{ count(items, a.kind) }}</span></button> }
+                }
+              </div>
+            }
+            @for (h of shownHistory(); track h.id) {
+              <article class="past" [class]="h.kind" [class.bad]="!h.ok">
+                <div class="row"><b>{{ h.summary }}</b>@if (h.ok && h.params?.id) { <button class="chip small" [disabled]="!!store.busy()" (click)="reopen(h)">Open</button> }</div>
+                <p><time [attr.datetime]="h.at" [title]="when(h)">{{ ago(h.at) }}</time> · {{ h.agent }}</p>
                 @if (h.changes?.length) { <details><summary>{{ h.changes.length }} {{ h.changes.length === 1 ? 'value' : 'values' }}</summary><app-changes [changes]="h.changes" left="Before" /></details> }
               </article>
-            } @empty { <p class="soft">You have not changed anything yet.</p> }
-          } @else { <p class="soft">Loading.</p> }
+            } @empty { <p class="soft">You have not changed anything yet. Changes you save from any agent are listed here.</p> }
+          } @else { <p class="thinking" role="status"><i></i>Loading your changes</p> }
         } @else {
           @if (agent(); as a) {
             <h1>{{ a.name }} agent</h1><p class="soft">{{ a.about }}.</p>
             <app-agent-form [kind]="a.kind" />
+            @if (recentFor(a.kind).length) {
+              <h2 class="label">Opened recently</h2>
+              <div class="recent">@for (r of recentFor(a.kind); track $index) { <button [class]="r.kind" [disabled]="!!store.busy()" (click)="store.reopen(r)"><b>{{ r.title }}</b><span>{{ r.opco }}{{ r.params.tenantId && r.params.tenantId !== r.opco ? ', tenant ' + r.params.tenantId : '' }} · {{ ago(r.at) }}</span></button> }</div>
+            }
           } @else if (!store.turns().length) {
             <h1>What do you need in {{ store.country() }}?</h1>
             <p class="soft">Ask in your own words. Pick another country on the map, or name it in your request.</p>
@@ -41,7 +56,13 @@ export type HubView = 'talk' | 'history' | Kind;
           }
           @if (store.status()?.simulated && !store.turns().length) { <p class="demo">You are using simulated data on this computer.</p> }
           @if (!store.turns().length) {
-            <div class="ideas">@for (idea of ideas(); track $index) { <button (click)="suggest(idea)">{{ idea }}</button> }</div>
+            @if (!agent() && store.recent().length) {
+              <h2 class="label">Pick up where you left off</h2>
+              <div class="recent">@for (r of store.recent().slice(0, 4); track $index) { <button [class]="r.kind" [disabled]="!!store.busy()" (click)="store.reopen(r)"><app-icon [name]="icons[r.kind]" /><b>{{ r.title }}</b><span>{{ store.name(r.opco) }} · {{ ago(r.at) }}</span></button> }</div>
+              <h2 class="label">Or try</h2>
+            }
+            <div class="ideas">@for (idea of ideas(); track $index) { <button [class]="toneOf(idea)" (click)="suggest(idea)"><app-icon [name]="icons[toneOf(idea) || 'biller']" />{{ idea }}</button> }</div>
+            <p class="keys">Press <kbd>/</kbd> to ask from anywhere, <kbd>Esc</kbd> to close a record.</p>
           }
           @for (t of store.turns(); track t.id) {
             @if (t.you) { <p class="you">{{ t.you }}</p> }
@@ -88,12 +109,14 @@ export type HubView = 'talk' | 'history' | Kind;
                     } @else if (!t.done) { <div class="actions"><button class="chip" (click)="store.edit(a.draft!)">Open the form</button></div> }
                   }
                   @case ('saved') { @if (a.record) { <div class="actions"><button class="chip" (click)="store.view(a.agent!, a.opco!, a.params!, a.record!)">Open {{ noun(a.agent!) }}</button></div> } }
-                  @case ('help') { <div class="ideas">@for (idea of ideas(); track $index) { <button (click)="suggest(idea)">{{ idea }}</button> }</div> }
+                  @case ('help') { <div class="ideas">@for (idea of ideas(); track $index) { <button [class]="toneOf(idea)" (click)="suggest(idea)"><app-icon [name]="icons[toneOf(idea) || 'biller']" />{{ idea }}</button> }</div> }
                 }
               </article>
             }
           }
           @if (store.busy()) { <p class="thinking" role="status"><i></i>{{ store.busy() }}</p> }
+        }
+        </div>
         }
       </div>
       @if (view() !== 'history') {
@@ -112,9 +135,15 @@ export type HubView = 'talk' | 'history' | Kind;
     :host { display: grid; grid-template-columns: minmax(20rem, 27rem) minmax(0, 1fr); height: 100%; min-height: 0; position: relative; overflow: hidden; }
     app-stage { grid-area: 1 / 2; } .talk { grid-area: 1 / 1; display: flex; flex-direction: column; min-height: 0; background: var(--paper); border-right: 1px solid var(--line); z-index: 1; }
     app-record-panel { position: absolute; inset: 0 0 0 auto; width: min(30rem, 100%); z-index: 3; box-shadow: -1.5rem 0 4rem rgb(0 0 0 / .35); animation: in .22s ease-out; } @keyframes in { from { translate: 3rem; opacity: 0; } }
-    .scroll { flex: 1; overflow-y: auto; padding: 1.75rem 1.5rem 1rem; min-height: 0; }
+    .scroll { flex: 1; overflow-y: auto; padding: 1.75rem 1.5rem 1rem; min-height: 0; } .view { animation: enter .22s ease-out; } @keyframes enter { from { opacity: 0; translate: 0 .375rem; } }
     h1 { margin: 0; font-size: clamp(1.75rem, 1.3rem + 1.4vw, 2.375rem); font-weight: 620; font-stretch: 116%; letter-spacing: -.025em; line-height: 1.08; text-wrap: balance; } .soft { color: var(--soft); margin: .625rem 0 1.25rem; } .actions + .soft { margin-bottom: 0; }
-    .ideas { display: grid; gap: .5rem; margin: 1rem 0; } .ideas button { text-align: left; padding: .625rem .875rem; border-radius: .75rem; background: var(--side); } .ideas button:hover { background: var(--hover); }
+    .ideas { display: grid; gap: .5rem; margin: 1rem 0; } .ideas button { --tone: var(--biller); display: flex; align-items: center; gap: .625rem; text-align: left; padding: .625rem .875rem; border-radius: .75rem; background: var(--side); transition: background .15s, translate .15s; } .ideas button:hover { background: var(--hover); translate: .125rem 0; } .ideas app-icon { flex: none; color: var(--tone); }
+    :is(.ideas, .recent) button.route, .past.route { --tone: var(--route); } :is(.ideas, .recent) button.passthrough, .past.passthrough { --tone: var(--passthrough); } :is(.ideas, .recent) button.template, .past.template { --tone: var(--template); } .past.biller { --tone: var(--biller); }
+    .label { margin: 1.5rem 0 .5rem; font-size: .8125rem; font-weight: 600; color: var(--muted); } .label + .ideas { margin-top: 0; }
+    .recent { display: grid; gap: .375rem; } .recent button { --tone: var(--biller); display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: .625rem; text-align: left; padding: .5rem .75rem; border-radius: .75rem; border-left: 3px solid var(--tone); background: var(--side); transition: background .15s; } .recent button:hover { background: var(--hover); } .recent app-icon { grid-row: span 2; color: var(--tone); } .recent b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .recent span { color: var(--muted); font-size: .8125rem; }
+    .keys { margin: 1.25rem 0 0; } @media (hover: none) { .keys { display: none; } } .keys { color: var(--muted); font-size: .8125rem; } kbd { font: inherit; font-weight: 600; padding: .0625rem .375rem; border-radius: .375rem; border: 1px solid var(--line); background: var(--side); color: var(--soft); }
+    .filters { display: flex; flex-wrap: wrap; gap: .375rem; margin: 1.25rem 0 .5rem; } .filters button { --tone: var(--ink); padding: .3125rem .75rem; border-radius: 1rem; border: 1px solid var(--line); font-size: .875rem; } .filters button[aria-checked='true'] { background: var(--active); border-color: var(--tone); color: var(--ink); } .filters span { color: var(--muted); margin-left: .25rem; }
+    .past .row { display: flex; align-items: start; gap: .75rem; justify-content: space-between; } .chip.small { padding: .1875rem .625rem; font-size: .8125rem; flex: none; } .past { border-left: 3px solid var(--tone, transparent); padding-left: .75rem !important; }
     .demo { margin: 0; padding: .5rem .75rem; border-radius: .625rem; background: var(--warn-soft); font-size: .875rem; } app-agent-form + .demo { margin-top: 1rem; }
     .you { margin: 1.5rem 0 .75rem auto; width: fit-content; max-width: 88%; padding: .5rem .875rem; border-radius: 1rem 1rem .25rem 1rem; background: var(--active); overflow-wrap: anywhere; }
     .agent { --tone: var(--muted); margin: 0 0 1rem; padding-left: .875rem; border-left: 3px solid var(--tone); } .agent.biller { --tone: var(--biller); } .agent.route { --tone: var(--route); } .agent.passthrough { --tone: var(--passthrough); } .agent.template { --tone: var(--template); } .agent.error { --tone: var(--bad); } .reply { margin: 0; overflow-wrap: anywhere; } .error .reply { color: var(--bad); } .agent app-changes { margin-top: .75rem; }
@@ -123,10 +152,10 @@ export type HubView = 'talk' | 'history' | Kind;
     .items { list-style: none; margin: .75rem 0 0; padding: 0; } .items button { width: 100%; text-align: left; padding: .5rem .625rem; border-radius: .625rem; } .items button:hover { background: var(--hover); } .items b { display: block; font-weight: 600; overflow-wrap: anywhere; } .items span { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
     .alert { margin: .75rem 0; padding: .625rem .75rem; border-radius: .625rem; background: var(--bad-soft); overflow-wrap: anywhere; }
     .thinking { display: flex; align-items: center; gap: .625rem; color: var(--soft); } .thinking i { width: .75rem; height: .75rem; background: var(--biller); animation: spin 1.1s ease-in-out infinite; } @keyframes spin { to { rotate: 180deg; } }
-    .past { padding: .75rem 0; border-top: 1px solid var(--line); } .past p { margin: .125rem 0; color: var(--muted); font-size: .875rem; } .past.bad b { color: var(--bad); } .past summary { cursor: pointer; color: var(--soft); font-size: .875rem; } h1 + .past { margin-top: 1.25rem; }
+    .past { padding: .75rem 0; border-top: 1px solid var(--line); animation: rise .25s ease-out both; } @keyframes rise { from { opacity: 0; translate: 0 .375rem; } } .past p { margin: .125rem 0; color: var(--muted); font-size: .875rem; } .past.bad b { color: var(--bad); } .past summary { cursor: pointer; color: var(--soft); font-size: .875rem; } h1 + .past { margin-top: 1.25rem; }
     .ask { display: flex; align-items: center; gap: .375rem; margin: .5rem 1rem 1rem; padding: .375rem; border-radius: 1.125rem; background: var(--side); border: 1px solid var(--line); } .ask:focus-within { border-color: var(--biller); } .ask select { border: 0; background: var(--active); font-weight: 650; border-radius: .75rem; padding: .5rem; } .ask input { flex: 1; border: 0; background: none; outline: none; padding: .5rem; } .send { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none; border-radius: .75rem; background: var(--biller); color: var(--on-bright); }
     @media (max-width: 860px) { :host { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(12rem, 38dvh) minmax(0, 1fr); } app-stage { grid-area: 1 / 1; } .talk { grid-area: 2 / 1; border-right: 0; border-top: 1px solid var(--line); } .scroll { padding: 1.125rem 1rem .5rem; } .ask { margin: .25rem .75rem .75rem; } app-record-panel { width: 100%; } }
-    @media (prefers-reduced-motion: reduce) { app-record-panel, .thinking i { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { app-record-panel, .thinking i, .past, .view { animation: none; } .ideas button:hover { translate: none; } }
   `,
 })
 export class Hub {
@@ -161,6 +190,43 @@ export class Hub {
       const box = this.scroll()?.nativeElement;
       if (box && this.view() !== 'history' && this.store.turns().length) box.scrollTo({ top: box.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     });
+  }
+
+  protected readonly agents = AGENTS;
+  protected readonly icons: Record<Kind, IconName> = { biller: 'biller', route: 'route', passthrough: 'pass', template: 'template' };
+  protected readonly only = signal<Kind | null>(null);
+  protected readonly shownHistory = computed(() => (this.store.history() ?? []).filter((h) => !this.only() || h.kind === this.only()));
+  protected count(items: HistoryItem[], kind: Kind) {
+    return items.filter((h) => h.kind === kind).length;
+  }
+  protected recentFor(kind: Kind) {
+    return this.store.recent().filter((r) => r.kind === kind).slice(0, 6);
+  }
+  protected toneOf(idea: string): Kind | '' {
+    return /\btemplate\b/i.test(idea) ? 'template' : /\bpass-?throughs?\b/i.test(idea) ? 'passthrough' : /\broute\b/i.test(idea) ? 'route' : /\b(biller|categor)/i.test(idea) ? 'biller' : '';
+  }
+  protected reopen(h: HistoryItem) {
+    void this.store.reopen({ kind: h.kind, opco: h.opco, params: h.params });
+  }
+  /** “5 min ago”; the exact time is in the tooltip. */
+  protected ago(at: string | number) {
+    const minutes = Math.round((Date.now() - new Date(at).getTime()) / 60000);
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return `${minutes} min ago`;
+    if (minutes < 1440) return `${Math.round(minutes / 60)} h ago`;
+    return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  }
+
+  /** “/” or Ctrl+K puts the cursor in the ask box from anywhere on this page. */
+  @HostListener('document:keydown', ['$event'])
+  protected keys(event: KeyboardEvent) {
+    const typing = event.target instanceof HTMLElement && (event.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName));
+    if ((event.key === '/' && !typing) || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k')) {
+      const box = this.box()?.nativeElement;
+      if (!box) return;
+      event.preventDefault();
+      box.focus();
+    }
   }
 
   protected readonly noun = (kind: Kind) => agentOf(kind).noun;

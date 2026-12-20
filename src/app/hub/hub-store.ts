@@ -5,9 +5,10 @@ import { Store } from '../core/store';
 import { changed } from './fields';
 import { buildGraph } from './graph';
 import { HubApi } from './hub-api';
-import { agentOf, Answer, Draft, HistoryItem, HubStatus, Json, Kind, Panel, Params, TemplateTest, Turn } from './hub-models';
+import { agentOf, Answer, Draft, HistoryItem, HubStatus, Json, Kind, Panel, Params, Recent, TemplateTest, Turn } from './hub-models';
 
 const KEY = 'biller-ai.opco';
+const RECENT = 'biller-ai.recent';
 export type Place = 'talk' | 'history' | 'studio' | Kind;
 
 /** One conversation with the agents, the record that is open, and what the 3D stage shows. Nothing here is written to browser storage except the country. */
@@ -27,10 +28,15 @@ export class HubStore {
   readonly busy = signal('');
   readonly panel = signal<Panel | null>(null);
   readonly history = signal<HistoryItem[] | null>(null);
+  /** Records this person opened, newest first. Kept in this browser for this AUUID. */
+  readonly recent = signal<Recent[]>([]);
+  /** A short confirmation that disappears by itself. */
+  readonly toast = signal<{ text: string; tone: Kind | 'error' } | null>(null);
+  private toastTimer = 0;
   readonly opcos = computed(() => this.status()?.opcos ?? []);
   readonly country = computed(() => this.name(this.opco()));
   /** The record that “it” refers to. */
-  private readonly context = signal<{ kind: Kind; opco: string; id: string; routeId: string } | null>(null);
+  private readonly context = signal<{ kind: Kind; opco: string; id: string; routeId: string; tenantId?: string } | null>(null);
   private readonly trace = signal<Answer | null>(null);
   readonly graph = computed(() => {
     const trace = this.trace();
@@ -52,6 +58,11 @@ export class HubStore {
 
   async load() {
     this.opco.set(this.session.read(KEY) || 'TZ');
+    try {
+      this.recent.set(JSON.parse(this.session.read(RECENT) ?? '[]'));
+    } catch {
+      this.recent.set([]);
+    }
     try {
       this.status.set(await this.api.status());
       this.problem.set('');
@@ -108,6 +119,34 @@ export class HubStore {
   }
   view(kind: Kind, opco: string, params: Params, record: Json, tests: TemplateTest[] | null = null) {
     this.panel.set({ mode: 'view', kind, opco, params, record, body: record, draft: null, tests });
+    this.remember(kind, opco, params, String(record['name'] && kind !== 'template' ? record['name'] : params.id));
+  }
+
+  /** Open a record again from the recent list or the changes. Billers show their whole payment path. */
+  reopen(item: { kind: Kind; opco: string; params: Params }) {
+    if (item.opco !== this.opco()) this.choose(item.opco);
+    return this.open(item.kind, item.opco, item.params);
+  }
+  forget(item: Recent) {
+    this.recent.update((all) => all.filter((r) => r !== item));
+    this.saveRecent();
+  }
+  notify(text: string, tone: Kind | 'error') {
+    clearTimeout(this.toastTimer);
+    this.toast.set({ text, tone });
+    this.toastTimer = window.setTimeout(() => this.toast.set(null), tone === 'error' ? 8000 : 4500);
+  }
+  private remember(kind: Kind, opco: string, params: Params, title: string) {
+    const same = (r: Recent) => r.kind === kind && r.opco === opco && r.params.id === params.id && (r.params.tenantId ?? '') === (params.tenantId ?? '') && (r.params.routeId ?? '') === (params.routeId ?? '');
+    this.recent.update((all) => [{ kind, opco, params, title: title || params.id, at: Date.now() }, ...all.filter((r) => !same(r))].slice(0, 20));
+    this.saveRecent();
+  }
+  private saveRecent() {
+    try {
+      this.session.write(RECENT, JSON.stringify(this.recent()));
+    } catch {
+      // The list simply lasts for this visit.
+    }
   }
 
   /** Render the template in the editor with its own samples, edits included. Nothing is saved. */
@@ -173,6 +212,7 @@ export class HubStore {
       this.settle();
       this.panel.set(null);
       this.receive(answer, false);
+      this.notify(answer.reply, draft.kind);
       this.history.set(null);
       // Show the new state of a biller that is on the stage.
       const shown = this.trace();
@@ -256,8 +296,9 @@ export class HubStore {
 
   private receive(answer: Answer, open = true, speak = true) {
     const { kind, agent, opco, params } = answer;
-    if (agent && opco && params && (kind === 'trace' || kind === 'record' || kind === 'saved')) this.context.set({ kind: agent, opco, id: params.id, routeId: params.routeId ?? '' });
-    if (answer.draft?.action === 'update') this.context.set({ kind: answer.draft.kind, opco: answer.draft.opco, id: answer.draft.params.id, routeId: answer.draft.params.routeId ?? '' });
+    if (agent && opco && params && (kind === 'trace' || kind === 'record' || kind === 'saved')) this.context.set({ kind: agent, opco, id: params.id, routeId: params.routeId ?? '', tenantId: params.tenantId ?? '' });
+    if (kind === 'trace' && opco && params && answer.biller) this.remember('biller', opco, params, String(answer.biller['name'] || params.id));
+    if (answer.draft?.action === 'update') this.context.set({ kind: answer.draft.kind, opco: answer.draft.opco, id: answer.draft.params.id, routeId: answer.draft.params.routeId ?? '', tenantId: answer.draft.params.tenantId ?? '' });
     // The map and the next question follow the country that was just used.
     if (opco && opco !== this.opco()) this.choose(opco);
     if (kind === 'trace') this.trace.set(answer);

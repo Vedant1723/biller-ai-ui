@@ -29,6 +29,16 @@ export interface Change {
 export interface Params {
   id: string;
   routeId?: string;
+  /** Templates only, when the tenant is not the country. */
+  tenantId?: string;
+}
+/** A record this person opened, to open again in one click. */
+export interface Recent {
+  kind: Kind;
+  opco: string;
+  params: Params;
+  title: string;
+  at: number;
 }
 export interface Draft {
   action: 'create' | 'update';

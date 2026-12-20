@@ -1,4 +1,4 @@
-import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { Component, computed, HostListener, inject, linkedSignal, signal } from '@angular/core';
 import { Icon } from '../ui/icon';
 import { Changes } from './changes';
 import { TemplateTests } from './template-tests';
@@ -213,6 +213,10 @@ export class RecordPanel {
   }
   protected async confirm() {
     this.error.set(await this.store.confirm(this.panel().draft!));
+  }
+  @HostListener('document:keydown.escape')
+  protected escape() {
+    if (!this.store.busy()) this.close();
   }
   protected close() {
     const { mode, record, body } = this.panel();

@@ -19,7 +19,7 @@ export class HubApi {
     return this.api.call<Answer>('biller-ai/ask', { prompt, opco, context: context ?? null, pending: pending ?? null });
   }
   read(kind: Kind, opco: string, params: Params) {
-    return this.api.call<Answer>('biller-ai/read', { kind, opco, id: params.id, routeId: params.routeId ?? '' });
+    return this.api.call<Answer>('biller-ai/read', { kind, opco, id: params.id, routeId: params.routeId ?? '', tenantId: params.tenantId ?? '' });
   }
   create(kind: Kind, opco: string, values: Json) {
     return this.api.call<Draft>('biller-ai/new', { kind, opco, values });

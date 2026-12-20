@@ -22,7 +22,12 @@ import { Studio } from './ui/studio';
       <div class="who"><span [title]="session.auuid()">{{ session.auuid() }}</span><button [attr.aria-label]="'Sign out ' + session.auuid()" (click)="leave()"><app-icon name="exit" /><span>Sign out</span></button></div>
       <main>
         @if (store.online() === false) { <p class="offline" role="alert">The backend is not reachable. Check that it is running.</p> }
-        @if (hubView(); as view) { <app-hub [view]="view" /> } @else { <app-studio /> }
+        @for (p of [hubView() ? 'hub' : 'studio']; track p) {
+          <div class="place">@if (hubView(); as view) { <app-hub [view]="view" /> } @else { <app-studio /> }</div>
+        }
+        @if (hub.toast(); as t) {
+          <div class="toast" [class]="t.tone" role="status"><app-icon [name]="t.tone === 'error' ? 'alert' : 'check'" /><span>{{ t.text }}</span><button class="icon" aria-label="Dismiss" (click)="hub.toast.set(null)"><app-icon name="close" /></button></div>
+        }
       </main>
     } @else { <app-sign-in /> }
   `,
@@ -32,14 +37,16 @@ import { Studio } from './ui/studio';
     .biller { --tone: var(--biller) !important; } .route { --tone: var(--route) !important; } .passthrough { --tone: var(--passthrough) !important; } .template { --tone: var(--template) !important; }
     .mark { margin-bottom: .5rem; } .mark svg { width: 2.25rem; height: 2.25rem; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; } .mark .in { fill: var(--biller); stroke: none; }
     app-sign-in { grid-column: 1 / -1; grid-row: 1 / -1; } .who { padding: .5rem .375rem .75rem; display: grid; gap: .125rem; background: var(--rail); } .who button { display: grid; justify-items: center; gap: .25rem; padding: .5rem .125rem; border-radius: .75rem; color: var(--muted); font-size: .75rem; font-weight: 550; } .who button:hover { color: var(--ink); background: var(--side); } .who app-icon { width: 1.375rem; height: 1.375rem; } .who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: .75rem; color: var(--soft); }
-    main { grid-area: 1 / 2 / span 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; } app-hub, app-studio { flex: 1; min-height: 0; } .offline { margin: 0; padding: .5rem 1rem; background: var(--bad-soft); color: var(--ink); text-align: center; }
-    @media (max-width: 860px) { :host { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; } main { grid-area: 2 / 1; } nav { grid-area: 3 / 1; } nav { flex-direction: row; justify-content: space-around; padding: .25rem; overflow-x: auto; } nav button { padding: .375rem .25rem; flex: 1; font-size: .6875rem; min-width: 3.25rem; } nav .mark { display: none; } .who { grid-area: 1 / 1; display: flex; justify-content: space-between; align-items: center; padding: .125rem 1rem; } .who button { display: flex; align-items: center; padding: .5rem 0; } .who app-icon { width: 1rem; height: 1rem; } }
+    main { grid-area: 1 / 2 / span 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; } .place { flex: 1; min-height: 0; display: flex; flex-direction: column; animation: fade .2s ease-out; } @keyframes fade { from { opacity: 0; } } app-hub, app-studio { flex: 1; min-height: 0; }
+    .toast { --tone: var(--biller); position: absolute; right: 1.25rem; bottom: 1.25rem; z-index: 10; display: flex; align-items: center; gap: .625rem; max-width: min(28rem, calc(100% - 2.5rem)); padding: .75rem .75rem .75rem 1rem; border-radius: .875rem; background: var(--side); border: 1px solid var(--line); border-left: 4px solid var(--tone); box-shadow: 0 1rem 3rem rgb(0 0 0 / .45); animation: pop .25s cubic-bezier(.2, .9, .3, 1.2); } .toast > app-icon { color: var(--tone); flex: none; } .toast span { flex: 1; font-size: .9375rem; } .toast.route { --tone: var(--route); } .toast.passthrough { --tone: var(--passthrough); } .toast.template { --tone: var(--template); } .toast.error { --tone: var(--bad); } @keyframes pop { from { opacity: 0; translate: 0 1rem; scale: .97; } }
+    @media (prefers-reduced-motion: reduce) { .place, .toast { animation: none; } } .offline { margin: 0; padding: .5rem 1rem; background: var(--bad-soft); color: var(--ink); text-align: center; }
+    @media (max-width: 860px) { .toast { right: .75rem; left: .75rem; bottom: .75rem; max-width: none; } :host { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; } main { grid-area: 2 / 1; } nav { grid-area: 3 / 1; } nav { flex-direction: row; justify-content: space-around; padding: .25rem; overflow-x: auto; } nav button { padding: .375rem .25rem; flex: 1; font-size: .6875rem; min-width: 3.25rem; } nav .mark { display: none; } .who { grid-area: 1 / 1; display: flex; justify-content: space-between; align-items: center; padding: .125rem 1rem; } .who button { display: flex; align-items: center; padding: .5rem 0; } .who app-icon { width: 1rem; height: 1rem; } }
   `,
 })
 export class App {
   protected readonly session = inject(Session);
   protected readonly store = inject(Store);
-  private readonly hub = inject(HubStore);
+  protected readonly hub = inject(HubStore);
   protected readonly place = this.hub.place;
   protected readonly hubView = computed(() => (this.place() === 'studio' ? null : (this.place() as HubView)));
   private readonly icons: Record<string, IconName> = { biller: 'biller', route: 'route', passthrough: 'pass', template: 'template' };
