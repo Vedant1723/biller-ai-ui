@@ -287,7 +287,7 @@ export class Store {
    * A live Sculpt template as a transformation. The live template becomes a version as it is, with what it maps and how it tested,
    * so nothing is regenerated until the person asks for a change. Opening the same flow again adds a version only when it changed.
    */
-  importTemplate(link: { opco: string; flowName: string }, sides: OpenedSide[], country: string) {
+  importTemplate(link: { opco: string; flowName: string; tenantId?: string }, sides: OpenedSide[], country: string) {
     const linked = this.chats().filter((c) => c.sculpt?.opco === link.opco && c.sculpt.flowName === link.flowName);
     const pairId = linked[0]?.pairId ?? id();
     let first = '';
@@ -321,12 +321,13 @@ export class Store {
     }
     if (first) {
       this.open(first);
-      this.tab.set('template');
+      // What it maps is what people look at first; the template text is one tab away.
+      this.tab.set('mapping');
     }
   }
 
   /** Remember which Sculpt flow these transformations were saved to. */
-  link(chatIds: string[], sculpt: { opco: string; flowName: string }) {
+  link(chatIds: string[], sculpt: { opco: string; flowName: string; tenantId?: string }) {
     for (const chatId of chatIds) this.patch(chatId, (c) => ({ ...c, sculpt }));
   }
 

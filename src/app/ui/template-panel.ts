@@ -20,6 +20,7 @@ const SETUP = /^(?:(?:<#setting |<#assign body |<#-- control-room|<#if !\(body\.
         <button class="quiet" (click)="copy()"><app-icon [name]="copied() ? 'check' : 'copy'" />{{ copied() ? 'Copied' : 'Copy' }}</button>
         <button class="quiet" (click)="download()"><app-icon name="download" />Download</button>
         <button class="quiet" (click)="editing.set(true)"><app-icon name="edit" />Edit</button>
+        @if (linked(); as l) { <button class="quiet" [disabled]="!!hub.busy()" (click)="hub.editTemplate(l)" title="Address, method, tenant and status of this flow"><app-icon name="edit" />Settings in Sculpt</button> }
         <button class="chip strong" [attr.aria-expanded]="sending()" (click)="sending.set(!sending())"><app-icon name="template" />Send to Sculpt</button>
       }
     </div>

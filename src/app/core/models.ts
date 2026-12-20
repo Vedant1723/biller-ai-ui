@@ -149,7 +149,7 @@ export interface Conversation {
   pairId?: string;
   side?: Side;
   /** The Sculpt template this was opened from, or last saved to. */
-  sculpt?: { opco: string; flowName: string };
+  sculpt?: { opco: string; flowName: string; tenantId?: string };
 }
 
 export interface FeedbackResult {
