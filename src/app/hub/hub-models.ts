@@ -40,6 +40,32 @@ export interface Draft {
   fingerprint: string;
   missing: string[];
   warnings: string[];
+  tests?: TemplateTest[];
+}
+/** A Sculpt template rendered with its own samples. */
+export interface TemplateTest {
+  side: 'request' | 'response';
+  type: string;
+  status: 'passed' | 'different' | 'failed' | 'untested';
+  note: string;
+  error: string;
+  input: string;
+  output: string;
+  expected: string;
+  differences: string[];
+}
+/** One side of a template, ready for the transformation workbench. */
+export interface OpenedSide {
+  side: 'request' | 'response';
+  template: string;
+  source: string;
+  target: string;
+  sourceFormat: 'JSON' | 'XML' | 'ISO';
+  targetFormat: 'JSON' | 'XML' | 'ISO';
+  rows: { target_field: string; source_field: string; confidence: number; reason: string }[];
+  sourceFields: string[];
+  targetFields: string[];
+  test: TemplateTest;
 }
 export interface Trace {
   biller: Json;
@@ -68,6 +94,9 @@ export interface Answer extends Partial<Trace> {
   pending?: unknown;
   unsaved?: string[];
   note?: string;
+  tests?: TemplateTest[];
+  /** The person asked to open this template in Transform. */
+  open?: 'studio';
 }
 export interface Turn {
   id: number;
@@ -96,6 +125,8 @@ export interface Panel {
   record: Json;
   body: Json;
   draft: Draft | null;
+  /** Templates only: how it rendered with its own samples. */
+  tests?: TemplateTest[] | null;
 }
 
 export const AGENTS: { kind: Kind; name: string; noun: string; plural: string; key: string; about: string }[] = [

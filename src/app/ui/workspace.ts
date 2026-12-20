@@ -12,7 +12,7 @@ import { MappingPanel } from './mapping-panel';
   template: `
     <header>
       <select aria-label="Version" (change)="store.select(+$any($event.target).value)">
-        @for (v of store.chat()!.versions; track v.number) { <option [value]="v.number" [selected]="v.number === store.version()!.number">Version {{ v.number }}{{ v.approved ? ', approved' : v.edited ? ', edited' : '' }}</option> }
+        @for (v of store.chat()!.versions; track v.number) { <option [value]="v.number" [selected]="v.number === store.version()!.number">Version {{ v.number }}{{ v.approved ? ', approved' : v.fromSculpt ? ', live in Sculpt' : v.edited ? ', edited' : '' }}</option> }
       </select>
       <span class="grow"></span>
       @if (store.version()!.approved) { <span class="done"><app-icon name="check" />Approved</span> }

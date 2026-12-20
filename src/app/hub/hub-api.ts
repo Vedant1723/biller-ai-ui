@@ -1,11 +1,17 @@
 import { inject, Injectable } from '@angular/core';
 import { Api } from '../core/api';
-import { Answer, Draft, HistoryItem, HubStatus, Json, Kind, Params } from './hub-models';
+import { Answer, Draft, HistoryItem, HubStatus, Json, Kind, OpenedSide, Params, TemplateTest } from './hub-models';
 
 @Injectable({ providedIn: 'root' })
 export class HubApi {
   private readonly api = inject(Api);
 
+  async templateTest(body: Json) {
+    return (await this.api.call<{ tests: TemplateTest[] }>('biller-ai/template-test', { body })).tests;
+  }
+  async templateOpen(body: Json) {
+    return (await this.api.call<{ sides: OpenedSide[] }>('biller-ai/template-open', { body })).sides;
+  }
   status() {
     return this.api.call<HubStatus>('biller-ai/status');
   }

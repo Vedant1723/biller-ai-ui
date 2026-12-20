@@ -1,6 +1,7 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { Icon } from '../ui/icon';
 import { Changes } from './changes';
+import { TemplateTests } from './template-tests';
 import { changed, Field, getAt, groups, HIDDEN, parse, setAt, show } from './fields';
 import { agentOf, Json } from './hub-models';
 import { HubStore } from './hub-store';
@@ -15,7 +16,7 @@ const FIRST: Record<string, string[]> = {
 /** One record: read it, change it, check the differences, save it. */
 @Component({
   selector: 'app-record-panel',
-  imports: [Icon, Changes],
+  imports: [Icon, Changes, TemplateTests],
   host: { '[class]': 'panel().kind' },
   template: `
     <header>
@@ -29,6 +30,7 @@ const FIRST: Record<string, string[]> = {
           <div class="note bad" role="alert"><b>Before this can be saved</b><ul>@for (m of d.missing; track m) { <li>{{ m }}</li> }</ul></div>
         }
         @for (w of d.warnings; track w) { <p class="note"><app-icon name="alert" />{{ w }}</p> }
+        @if (d.tests) { <h3>Tested with its samples</h3><app-template-tests [tests]="d.tests" /> }
         @if (d.action === 'update') {
           @if (d.changes.length) { <app-changes [changes]="d.changes" /> } @else { <p>Nothing is different from the live record.</p> }
         } @else {
@@ -51,6 +53,15 @@ const FIRST: Record<string, string[]> = {
         @if (!json() && count() > 12) { <input type="search" placeholder="Find a field" aria-label="Find a field" [value]="query()" (input)="query.set($any($event.target).value)" /> }
       </div>
       <div class="body">
+        @if (panel().kind === 'template') {
+          <div class="sculpt">
+            @if (panel().tests; as tests) { <app-template-tests [tests]="tests" /> } @else if (!creating()) { <p class="hint">{{ edited() ? 'You changed it since the last test.' : 'Not tested yet.' }}</p> }
+            <div class="acts">
+              <button class="chip" [disabled]="!!store.busy()" (click)="retest()"><app-icon name="check" />{{ panel().tests ? 'Test again' : 'Test it' }}</button>
+              <button class="chip" [disabled]="!!store.busy()" (click)="studio()"><app-icon name="transform" />{{ creating() ? 'Build it in Transform' : 'Review or change in Transform' }}</button>
+            </div>
+          </div>
+        }
         @if (json()) {
           <textarea class="raw" aria-label="Record as JSON" spellcheck="false" [value]="text()" (change)="raw($any($event.target).value)"></textarea>
           @if (problems()['json']) { <p class="error" role="alert">{{ problems()['json'] }}</p> }
@@ -98,6 +109,7 @@ const FIRST: Record<string, string[]> = {
     [role='switch'] { display: inline-flex; align-items: center; gap: .5rem; justify-self: start; padding: .3125rem 0; } [role='switch'] i { width: 2.25rem; height: 1.25rem; border-radius: 1rem; background: var(--active); position: relative; transition: background .15s; } [role='switch'] i::after { content: ''; position: absolute; width: .875rem; height: .875rem; border-radius: 50%; top: .1875rem; left: .1875rem; background: var(--soft); transition: translate .15s; } [role='switch'][aria-checked='true'] i { background: var(--tone); } [role='switch'][aria-checked='true'] i::after { translate: 1rem; background: var(--on-bright); }
     .raw { width: 100%; height: 100%; min-height: 20rem; font: var(--code); resize: none; }
     footer { display: flex; align-items: center; gap: .625rem; flex-wrap: wrap; padding: .75rem 1.25rem; border-top: 1px solid var(--line); } footer > p { flex: 1; margin: 0; color: var(--soft); font-size: .875rem; } footer .error { flex-basis: 100%; } .primary { margin-left: auto; }
+    .sculpt { margin-bottom: .75rem; } .sculpt .acts { display: flex; gap: .5rem; flex-wrap: wrap; } .hint { margin: 0 0 .5rem; color: var(--soft); font-size: .875rem; } h3 { margin: 1rem 0 .5rem; font-size: .9375rem; }
     .error { margin: 0; color: var(--bad); font-size: .875rem; overflow-wrap: anywhere; }
     .note { display: flex; gap: .5rem; margin: 0 0 .75rem; padding: .625rem .75rem; border-radius: .625rem; background: var(--warn-soft); } .note app-icon { color: var(--warn); margin-top: .125rem; } .note.bad { display: block; background: var(--bad-soft); } .note ul { margin: .25rem 0 0; padding-left: 1.125rem; } .lead { margin: 0 0 1rem; color: var(--soft); }
     @media (max-width: 480px) { .field { grid-template-columns: minmax(0, 1fr); } .field .error { grid-column: 1; } }
@@ -185,6 +197,19 @@ export class RecordPanel {
   }
   protected async review() {
     this.error.set(await this.store.review());
+  }
+  protected async retest() {
+    this.error.set(await this.store.retest());
+  }
+  protected async studio() {
+    if (this.creating()) {
+      // Nothing to open yet: build it from samples, then send it to this flow.
+      this.store.panel.set(null);
+      this.store.place.set('studio');
+      return;
+    }
+    if (this.edited() && !confirm('Open the live template in Transform? Your changes here are not included.')) return;
+    this.error.set(await this.store.toStudio());
   }
   protected async confirm() {
     this.error.set(await this.store.confirm(this.panel().draft!));

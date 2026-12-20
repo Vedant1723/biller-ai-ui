@@ -16,7 +16,7 @@ const SETUP = /^(?:(?:<#setting |<#assign body |<#-- control-room|<#if !\(body\.
         <button class="quiet" (click)="editing.set(false)">Cancel</button>
         <button class="chip strong" [disabled]="text() === version().template || !text().trim()" (click)="save()">Save as new version</button>
       } @else {
-        <span>{{ version().edited ? 'Edited by hand' : 'FreeMarker template' }}</span>
+        <span>{{ version().fromSculpt ? 'Live template from Sculpt' : version().edited ? 'Edited by hand' : 'FreeMarker template' }}</span>
         <button class="quiet" (click)="copy()"><app-icon [name]="copied() ? 'check' : 'copy'" />{{ copied() ? 'Copied' : 'Copy' }}</button>
         <button class="quiet" (click)="download()"><app-icon name="download" />Download</button>
         <button class="quiet" (click)="editing.set(true)"><app-icon name="edit" />Edit</button>
@@ -25,10 +25,10 @@ const SETUP = /^(?:(?:<#setting |<#assign body |<#-- control-room|<#if !\(body\.
     </div>
     @if (sending() && !editing()) {
       <form class="send" (submit)="$event.preventDefault(); send(flow.value, country.value)">
-        <label>Flow name<input #flow required maxlength="120" pattern="[A-Za-z0-9._\\-]+" placeholder="acme-tz-ProcessTxn" autocomplete="off" spellcheck="false" /></label>
-        <label>Country<select #country>@for (o of hub.opcos(); track o.code) { <option [value]="o.code" [selected]="o.code === hub.opco()">{{ o.name }}</option> }</select></label>
+        <label>Flow name<input #flow required maxlength="120" pattern="[A-Za-z0-9._\\-]+" placeholder="acme-tz-ProcessTxn" autocomplete="off" spellcheck="false" [value]="linked()?.flowName ?? ''" /></label>
+        <label>Country<select #country>@for (o of hub.opcos(); track o.code) { <option [value]="o.code" [selected]="o.code === (linked()?.opco ?? hub.opco())">{{ o.name }}</option> }</select></label>
         <button class="primary" [disabled]="!!hub.busy()">{{ hub.busy() || 'Prepare' }}</button>
-        <p>{{ contents() }} You check it before anything is saved.</p>
+        <p>{{ contents() }} {{ linked() ? 'It came from this flow, so it updates it.' : 'If the flow exists, it is updated; otherwise it is created.' }} Both templates are tested, and you see the differences before anything is saved.</p>
         @if (problem()) { <p class="bad" role="alert">{{ problem() }}</p> }
       </form>
     }
@@ -66,6 +66,7 @@ export class TemplatePanel {
   protected readonly hub = inject(HubStore);
   protected readonly sending = linkedSignal({ source: () => this.store.activeId(), computation: () => false });
   protected readonly problem = signal('');
+  protected readonly linked = computed(() => this.store.chat()?.sculpt ?? null);
   private readonly both = computed(() => {
     const current = (side: 'request' | 'response') => {
       const chat = this.store.sides()[side];
@@ -83,10 +84,12 @@ export class TemplatePanel {
     const { request, response } = this.both();
     this.problem.set(
       await this.hub.publish(flowName.trim(), opco, {
-        ...(request ? { requestTransformationType: `${request.payloads.sourceFormat}TO${request.payloads.targetFormat}`, requestTemplate: request.template, requestInput: request.payloads.source } : {}),
-        ...(response ? { responseTransformationType: `${response.payloads.sourceFormat}TO${response.payloads.targetFormat}`, responseTemplate: response.template, responsePayload: response.payloads.source } : {}),
+        ...(request ? { requestTransformationType: `${request.payloads.sourceFormat}TO${request.payloads.targetFormat}`, requestTemplate: request.template, requestInput: request.payloads.source, idealRequestOutput: request.payloads.target } : {}),
+        ...(response ? { responseTransformationType: `${response.payloads.sourceFormat}TO${response.payloads.targetFormat}`, responseTemplate: response.template, responsePayload: response.payloads.source, responseIdealResponse: response.payloads.target } : {}),
       }),
     );
+    // Opening Transform again later prepares a change to the same flow.
+    if (!this.problem()) this.store.link(Object.values(this.store.sides()).filter((c) => !!c).map((c) => c!.id), { opco, flowName: flowName.trim() });
   }
 
   protected save() {

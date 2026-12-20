@@ -1,6 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Api, EMPTY } from './api';
 import { interpret } from './instructions';
+import type { OpenedSide } from '../hub/hub-models';
 import { BuiltSide, Conversation, GenerateResult, MappingRow, Message, Operation, Partner, Payloads, Preset, Rules, Scalar, Side, Suggestion, TestInput, TestRun, Version } from './models';
 import { Session } from './session';
 import { asText, inputName, pretty, shortLabels, sideOf, xmlRoot } from './payload';
@@ -282,6 +283,53 @@ export class Store {
     for (const [index, payloads] of sides.entries()) await this.begin(chats[index].id, payloads);
   }
 
+  /**
+   * A live Sculpt template as a transformation. The live template becomes a version as it is, with what it maps and how it tested,
+   * so nothing is regenerated until the person asks for a change. Opening the same flow again adds a version only when it changed.
+   */
+  importTemplate(link: { opco: string; flowName: string }, sides: OpenedSide[], country: string) {
+    const linked = this.chats().filter((c) => c.sculpt?.opco === link.opco && c.sculpt.flowName === link.flowName);
+    const pairId = linked[0]?.pairId ?? id();
+    let first = '';
+    for (const part of sides) {
+      let chat = linked.find((c) => sideOf(c) === part.side);
+      if (!chat) {
+        chat = { id: id(), pairId, side: part.side, title: link.flowName, sculpt: link, updated: Date.now(), messages: [], versions: [], current: 0 };
+        this.chats.update((all) => [chat!, ...all]);
+      }
+      first ||= chat.id;
+      const latest = chat.versions.find((v) => v.number === chat!.current);
+      const test = part.test;
+      const said = { passed: 'It works with the sample saved in Sculpt.', different: `It renders, but ${test.differences.length} field${test.differences.length === 1 ? ' differs' : 's differ'} from the expected output: ${test.differences.slice(0, 5).join(', ')}.`, failed: `It fails: ${explain(test.error)}`, untested: test.note || 'It was not tested.' }[test.status];
+      if (latest?.template === part.template) {
+        this.say(chat.id, { role: 'agent', kind: 'text', text: `The live ${part.side} template in ${country} has not changed since you opened it. ${said}` });
+        continue;
+      }
+      const payloads: Payloads = { direction: part.side === 'request' ? 'REQUEST' : 'RESPONSE', sourceFormat: part.sourceFormat, targetFormat: part.targetFormat, source: part.source, target: part.target, headers: '', properties: '', useLearned: true };
+      const number = Math.max(0, ...chat.versions.map((v) => v.number)) + 1;
+      const run: TestRun = {
+        id: id(), name: 'Sample saved in Sculpt', input: part.source, expected: 'render', ok: test.status === 'passed',
+        result: { passed: test.status === 'passed' || test.status === 'different', stage: test.status === 'failed' ? 'runtime' : 'passed', error: test.error, output: test.output, suggestions: [], findings: [], guidance: test.note },
+      };
+      const version: Version = {
+        number, template: part.template, payloads, rows: part.rows,
+        rules: { mappings: Object.fromEntries(part.rows.filter((r) => r.source_field).map((r) => [r.target_field, r.source_field])), validations: [], conditions: [], filters: [] },
+        sourceFields: part.sourceFields, targetFields: part.targetFields, warnings: [], learned: 'none', learnedCount: 0, edited: true, fromSculpt: true, approved: false, runs: test.status === 'untested' ? [] : [run],
+      };
+      this.patch(chat.id, (c) => ({ ...c, sculpt: link, versions: [...c.versions, version], current: number }));
+      this.say(chat.id, { role: 'agent', kind: 'version', version: number, text: `Opened the live ${part.side} template of ${link.flowName} in ${country} as version ${number}. ${said}` });
+    }
+    if (first) {
+      this.open(first);
+      this.tab.set('template');
+    }
+  }
+
+  /** Remember which Sculpt flow these transformations were saved to. */
+  link(chatIds: string[], sculpt: { opco: string; flowName: string }) {
+    for (const chatId of chatIds) this.patch(chatId, (c) => ({ ...c, sculpt }));
+  }
+
   /** The first generation of one side, or a new one after its payloads changed. */
   async submit(payloads: Payloads) {
     const chat = this.chat();
@@ -378,7 +426,7 @@ export class Store {
     const version = this.version();
     if (!chat || !version || template === version.template) return;
     const number = Math.max(...chat.versions.map((v) => v.number)) + 1;
-    const next: Version = { ...clone(version), number, template, edited: true, approved: false, runs: [] };
+    const next: Version = { ...clone(version), number, template, edited: true, fromSculpt: false, approved: false, runs: [] };
     this.draft.set(null);
     this.patch(chat.id, (c) => ({ ...c, versions: [...c.versions, next], current: number }));
     this.say(chat.id, { role: 'agent', kind: 'version', version: number, text: note });

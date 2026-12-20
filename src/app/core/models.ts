@@ -120,6 +120,8 @@ export interface Version {
   learnedCount: number;
   modelCount?: number;
   edited: boolean;
+  /** Set when this is a live template opened from Sculpt. */
+  fromSculpt?: boolean;
   approved: boolean;
   runs: TestRun[];
 }
@@ -146,6 +148,8 @@ export interface Conversation {
   /** The request and the response of one transformation share this. */
   pairId?: string;
   side?: Side;
+  /** The Sculpt template this was opened from, or last saved to. */
+  sculpt?: { opco: string; flowName: string };
 }
 
 export interface FeedbackResult {

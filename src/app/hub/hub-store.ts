@@ -1,10 +1,11 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { ApiError } from '../core/api';
 import { Session } from '../core/session';
+import { Store } from '../core/store';
 import { changed } from './fields';
 import { buildGraph } from './graph';
 import { HubApi } from './hub-api';
-import { agentOf, Answer, Draft, HistoryItem, HubStatus, Json, Kind, Panel, Params, Turn } from './hub-models';
+import { agentOf, Answer, Draft, HistoryItem, HubStatus, Json, Kind, Panel, Params, TemplateTest, Turn } from './hub-models';
 
 const KEY = 'biller-ai.opco';
 export type Place = 'talk' | 'history' | 'studio' | Kind;
@@ -14,6 +15,7 @@ export type Place = 'talk' | 'history' | 'studio' | Kind;
 export class HubStore {
   private readonly api = inject(HubApi);
   private readonly session = inject(Session);
+  private readonly studio = inject(Store);
   private next = 1;
 
   /** The open section of the app. */
@@ -104,11 +106,46 @@ export class HubStore {
   edit(draft: Draft, record?: Json | null) {
     this.panel.set({ mode: draft.action === 'create' ? 'create' : 'view', kind: draft.kind, opco: draft.opco, params: draft.params, record: record ?? draft.body, body: draft.body, draft: null });
   }
-  view(kind: Kind, opco: string, params: Params, record: Json) {
-    this.panel.set({ mode: 'view', kind, opco, params, record, body: record, draft: null });
+  view(kind: Kind, opco: string, params: Params, record: Json, tests: TemplateTest[] | null = null) {
+    this.panel.set({ mode: 'view', kind, opco, params, record, body: record, draft: null, tests });
+  }
+
+  /** Render the template in the editor with its own samples, edits included. Nothing is saved. */
+  async retest() {
+    const panel = this.panel();
+    if (!panel || panel.kind !== 'template' || this.busy()) return '';
+    this.busy.set('Testing');
+    try {
+      const tests = await this.api.templateTest(panel.body);
+      this.panel.update((p) => p && { ...p, tests });
+      return '';
+    } catch (error) {
+      return (error as Error).message;
+    } finally {
+      this.busy.set('');
+    }
+  }
+
+  /** Open the template in the editor in Transform, to review or change it there. */
+  async toStudio(): Promise<string> {
+    const panel = this.panel();
+    if (!panel || panel.kind !== 'template' || this.busy()) return '';
+    const flowName = String(panel.body['flowName'] || panel.params.id || '');
+    this.busy.set('Opening in Transform');
+    try {
+      const sides = await this.api.templateOpen(panel.record);
+      if (!sides.length) return 'This template has no request or response template to open yet. Build one in Transform, then send it to Sculpt.';
+      this.studio.importTemplate({ opco: panel.opco, flowName }, sides, this.name(panel.opco));
+      this.place.set('studio');
+      return '';
+    } catch (error) {
+      return (error as Error).message;
+    } finally {
+      this.busy.set('');
+    }
   }
   change(body: Json) {
-    this.panel.update((p) => p && { ...p, body, draft: null });
+    this.panel.update((p) => p && { ...p, body, draft: null, tests: p.kind === 'template' && p.tests ? null : p.tests });
   }
 
   /** Ask the backend what would change. Returns a message when it cannot say. */
@@ -166,12 +203,13 @@ export class HubStore {
       else this.edit(await this.api.create('template', opco, { ...values, flowName }));
       this.choose(opco);
       this.place.set('template');
-      return '';
     } catch (error) {
       return (error as Error).message;
     } finally {
       this.busy.set('');
     }
+    // Straight to the differences and the test results; nothing is saved until the person confirms.
+    return this.review();
   }
 
   async loadHistory() {
@@ -201,6 +239,13 @@ export class HubStore {
     }
   }
 
+  /** Run once the current step has finished. */
+  private async whenFree(run: () => Promise<string>) {
+    while (this.busy()) await new Promise((done) => setTimeout(done, 50));
+    const problem = await run();
+    if (problem) this.add({ answer: { kind: 'error', reply: problem } });
+  }
+
   private async guard(label: string, run: () => Promise<void>) {
     if (this.busy()) return;
     await this.work(label, async () => {
@@ -216,9 +261,10 @@ export class HubStore {
     // The map and the next question follow the country that was just used.
     if (opco && opco !== this.opco()) this.choose(opco);
     if (kind === 'trace') this.trace.set(answer);
-    if (open && kind === 'record' && answer.record && agent) this.view(agent, opco!, params!, answer.record);
+    if (open && kind === 'record' && answer.record && agent) this.view(agent, opco!, params!, answer.record, answer.tests ?? null);
     if (open && kind === 'draft' && answer.draft?.action === 'create') this.edit(answer.draft);
     if (answer.reply && (speak || kind === 'trace')) this.add({ answer });
+    if (answer.open === 'studio' && kind === 'record' && agent === 'template') void this.whenFree(() => this.toStudio());
   }
 
   private add(turn: Omit<Turn, 'id'>) {

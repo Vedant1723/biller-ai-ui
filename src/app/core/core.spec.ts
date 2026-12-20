@@ -1,3 +1,5 @@
+import { TestBed } from '@angular/core/testing';
+import { Store } from './store';
 import { cleanAuuid, Session } from './session';
 import { describe, expect, it } from 'vitest';
 import { findField, interpret, Outcome } from './instructions';
@@ -196,5 +198,29 @@ describe('each person has their own work', () => {
     expect(two.read('chats')).toBeNull();
     two.write('chats', 'mine');
     expect([as('B001').read('chats'), as('B002').read('chats')]).toEqual(['earlier', 'mine']);
+  });
+});
+
+describe('Sculpt templates in Transform', () => {
+  const side = (template: string) => ({
+    side: 'request' as const, template, source: '{"msisdn":"1"}', target: '{"phone":"1"}', sourceFormat: 'JSON' as const, targetFormat: 'JSON' as const,
+    rows: [{ target_field: 'phone', source_field: 'msisdn', confidence: 1, reason: 'In the live template' }], sourceFields: ['msisdn'], targetFields: ['phone'],
+    test: { side: 'request' as const, type: 'JSONTOJSON', status: 'passed' as const, note: '', error: '', input: '{"msisdn":"1"}', output: '{"phone":"1"}', expected: '{"phone":"1"}', differences: [] },
+  });
+  it('opens the live template as a version, linked to its flow, and adds a version only when it changed', () => {
+    localStorage.clear();
+    TestBed.configureTestingModule({});
+    const session = TestBed.inject(Session);
+    session.signIn('b001');
+    const store = TestBed.inject(Store);
+    const link = { opco: 'TZ', flowName: 'acme-Pay' };
+    store.importTemplate(link, [side('{"phone":"${body.request.msisdn}"}')], 'Tanzania');
+    const chat = store.chat()!;
+    expect([chat.title, chat.sculpt, chat.versions.length, store.version()!.rules.mappings, store.version()!.runs[0].result.passed, store.tab()]).toEqual(['acme-Pay', link, 1, { phone: 'msisdn' }, true, 'template']);
+    store.importTemplate(link, [side('{"phone":"${body.request.msisdn}"}')], 'Tanzania');
+    expect(store.chats().length).toBe(1);
+    expect(store.chat()!.versions.length).toBe(1);
+    store.importTemplate(link, [side('{"phone":"0${body.request.msisdn}"}')], 'Tanzania');
+    expect([store.chats().length, store.chat()!.versions.length, store.version()!.number]).toEqual([1, 2, 2]);
   });
 });
