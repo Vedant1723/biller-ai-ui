@@ -1,6 +1,7 @@
 import { Component, computed, input, model, signal } from '@angular/core';
 import { Format, Payloads } from '../core/models';
 import { detect, extraProblem, pretty, problem, progress, sideNames } from '../core/payload';
+import { ContractBar } from './contract-bar';
 import { Icon } from './icon';
 
 type Pane = 'source' | 'target';
@@ -9,7 +10,7 @@ type Extra = 'headers' | 'properties' | 'failure';
 /** Everything one side of a transformation needs: the request or the response, never both. */
 @Component({
   selector: 'app-side-form',
-  imports: [Icon],
+  imports: [ContractBar, Icon],
   template: `
     <div class="panes">
       @for (pane of panes(); track pane.key) {
@@ -28,6 +29,7 @@ type Extra = 'headers' | 'properties' | 'failure';
         </div>
       }
     </div>
+    <app-contract-bar [(p)]="p" />
     <div class="extras">
       @for (x of extras(); track x.key) {
         <div>

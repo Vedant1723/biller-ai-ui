@@ -70,6 +70,29 @@ export interface GenerateResult {
   learned_mapping_count?: number;
   model_mapping_count?: number;
   unmapped_fields?: string[];
+  contract?: Contract;
+}
+
+/** Which organisation contract a payload is. Worked out by the service from what its fields mean. */
+export type ContractKind = 'lookup' | 'payment' | 'other';
+export interface Contract {
+  kind: ContractKind;
+  label: string;
+  confidence: number;
+  signals: string[];
+  /** customerParameters for a lookup, orderDetails for a process transaction. */
+  bag: { name: string; present: boolean; path: string; fields: string[] } | null;
+}
+/** Fields to add into a contract's customerParameters or orderDetails. */
+export interface FieldPreset {
+  id: string;
+  name: string;
+  kind: Exclude<ContractKind, 'other'>;
+  fields: Record<string, unknown>;
+  custom?: boolean;
+  /** Seen together in the person's own transformations. */
+  learned?: boolean;
+  uses?: number;
 }
 
 export interface Suggestion {
@@ -150,6 +173,8 @@ export interface Conversation {
   side?: Side;
   /** The Sculpt template this was opened from, or last saved to. */
   sculpt?: { opco: string; flowName: string; tenantId?: string };
+  /** Lookup, process transaction or other, from the organisation's side of the payloads. */
+  contract?: { kind: ContractKind; label: string };
 }
 
 export interface FeedbackResult {

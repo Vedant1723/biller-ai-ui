@@ -2,7 +2,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { Api, EMPTY } from './api';
 import { interpret } from './instructions';
 import type { OpenedSide } from '../hub/hub-models';
-import { BuiltSide, Conversation, GenerateResult, MappingRow, Message, Operation, Partner, Payloads, Preset, Rules, Scalar, Side, Suggestion, TestInput, TestRun, Version } from './models';
+import { BuiltSide, Conversation, FieldPreset, GenerateResult, MappingRow, Message, Operation, Partner, Payloads, Preset, Rules, Scalar, Side, Suggestion, TestInput, TestRun, Version } from './models';
 import { Session } from './session';
 import { asText, inputName, pretty, shortLabels, sideOf, xmlRoot } from './payload';
 
@@ -41,6 +41,8 @@ export class Store {
   readonly partnerId = signal<string | null>(null);
   readonly page = signal<Page>('home');
   readonly presets = signal<Preset[]>([]);
+  /** customerParameters and orderDetails presets: built in, learned, and the person's own. */
+  readonly fieldPresets = signal<FieldPreset[]>([]);
   readonly partner = computed(() => this.partners().find((p) => p.id === this.partnerId()) ?? null);
   readonly activeId = signal<string | null>(null);
   readonly busy = signal<string>('');
@@ -96,6 +98,8 @@ export class Store {
     const check = async () => this.online.set(await this.api.ready());
     void check();
     void this.loadPresets().catch(() => undefined);
+    void this.loadFieldPresets().catch(() => undefined);
+    void this.classifyOld();
     setInterval(() => document.visibilityState === 'visible' && void check(), 30_000);
   }
 
@@ -109,6 +113,34 @@ export class Store {
     this.activeId.set(null);
     this.partnerId.set(partnerId);
     this.page.set(page);
+  }
+
+  async loadFieldPresets() {
+    this.fieldPresets.set((await this.api.fieldPresets()).presets);
+  }
+
+  async saveFieldPreset(change: Parameters<Api['saveFieldPreset']>[0]) {
+    this.fieldPresets.set((await this.api.saveFieldPreset(change)).presets);
+  }
+
+  /** Chats saved before contracts were recognised get their category, a hundred at a time. */
+  private async classifyOld() {
+    const todo = this.chats().filter((c) => !c.contract && c.versions.length).slice(0, 300);
+    for (let i = 0; i < todo.length; i += 100) {
+      const items = todo.slice(i, i + 100).map((c) => {
+        const p = c.versions.find((v) => v.number === c.current)?.payloads ?? c.versions[0].payloads;
+        const ours = p.direction === 'REQUEST';
+        return { id: c.id, payload: ours ? p.source : p.target, format: ours ? p.sourceFormat : p.targetFormat };
+      }).filter((item) => item.payload.trim());
+      if (!items.length) continue;
+      try {
+        const found = new Map((await this.api.classify(items)).items.map((r) => [r.id, r]));
+        this.chats.update((all) => all.map((c) => (found.has(c.id) && !c.contract ? { ...c, contract: { kind: found.get(c.id)!.kind, label: found.get(c.id)!.label } } : c)));
+        this.persist();
+      } catch {
+        return; // An older backend: the chats stay uncategorised.
+      }
+    }
   }
 
   async loadPresets() {
@@ -324,6 +356,7 @@ export class Store {
       // What it maps is what people look at first; the template text is one tab away.
       this.tab.set('mapping');
     }
+    void this.classifyOld();
   }
 
   /** Remember which Sculpt flow these transformations were saved to. */
@@ -571,7 +604,8 @@ export class Store {
       approved: false,
       runs: [],
     };
-    this.patch(chatId, (c) => ({ ...c, versions: [...c.versions, version], current: number }));
+    const contract = result.contract ? { kind: result.contract.kind, label: result.contract.label } : undefined;
+    this.patch(chatId, (c) => ({ ...c, versions: [...c.versions, version], current: number, contract: contract ?? c.contract }));
     if (!previous) this.tab.set('mapping');
     this.say(chatId, { role: 'agent', kind: 'version', version: number, text: this.summary(version, !!previous, said) });
   }

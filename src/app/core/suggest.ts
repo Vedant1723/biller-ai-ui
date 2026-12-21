@@ -26,6 +26,16 @@ const ALIKE = [
   ['quantity', 'qty', 'count', 'units'],
   ['product', 'service', 'item', 'package'],
 ];
+/** Opposite parties of one payment: their names are a letter apart, but they are never the same field. */
+const OPPOSITE: Record<string, string> = { payer: 'payee', payee: 'payer', sender: 'receiver', receiver: 'sender', debit: 'credit', credit: 'debit', debtor: 'creditor', creditor: 'debtor', source: 'destination', destination: 'source' };
+function roles(field: string): Set<string> {
+  return new Set(fieldLabel(field).split('.').map((p) => p.replace(/[^a-z]/gi, '').toLowerCase()).filter((p) => p in OPPOSITE));
+}
+/** True when the target belongs to one party and the source to the other, such as payer and payee. */
+export function opposite(target: string, source: string): boolean {
+  const theirs = roles(source);
+  return [...roles(target)].some((role) => theirs.has(OPPOSITE[role]) && !theirs.has(role));
+}
 const WEAK = new Set(['id', 'number', 'no', 'num', 'code', 'key', 'type', 'data', 'info', 'field']);
 
 function words(text: string): string[] {
@@ -77,6 +87,7 @@ export function rank(target: string, sources: string[], p: Payloads, used: Reado
   const value = valueAt(p.target, p.targetFormat, target);
   const weigh = (word: string) => (WEAK.has(word) ? 0.3 : 1);
   return sources
+    .filter((field) => !opposite(target, field))
     .map((field) => {
       const have = words(name(field, p.sourceFormat));
       const cover = (from: string[], to: string[]) => {

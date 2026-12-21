@@ -1,5 +1,5 @@
 import { Component, computed, inject, output, signal } from '@angular/core';
-import { Conversation } from '../core/models';
+import { ContractKind, Conversation } from '../core/models';
 import { sideOf } from '../core/payload';
 import { Store } from '../core/store';
 import { Icon } from './icon';
@@ -18,6 +18,17 @@ import { Icon } from './icon';
       <button [class.on]="here('learning')" (click)="store.go('learning'); closed.emit()"><app-icon name="learn" />What it has learned</button>
     </div>
 
+    @if (all().length > 1) {
+      <div class="find">
+        <input type="search" placeholder="Search transformations" aria-label="Search transformations" [value]="query()" (input)="query.set($any($event.target).value)" />
+        <div class="cats" role="group" aria-label="Show">
+          @for (c of categories(); track c.kind) {
+            <button [class.on]="category() === c.kind" [attr.aria-pressed]="category() === c.kind" (click)="category.set(c.kind)">{{ c.name }} <span>{{ c.count }}</span></button>
+          }
+        </div>
+      </div>
+    }
+
     <nav aria-label="Saved chats">
       @if (store.partners().length) {
         <h2>Partners</h2>
@@ -32,14 +43,16 @@ import { Icon } from './icon';
             @if (renaming() === chat.id) {
               <input #name [value]="chat.title" aria-label="Chat name" maxlength="80" (keydown.enter)="rename(chat.id, name.value)" (keydown.escape)="renaming.set('')" (blur)="rename(chat.id, name.value)" />
             } @else {
-              <button class="open" [attr.aria-current]="active(chat) || null" (click)="store.open(chat.id); closed.emit()">{{ chat.title }}</button>
+              <button class="open" [attr.aria-current]="active(chat) || null" (click)="store.open(chat.id); closed.emit()"><span class="title">{{ chat.title }}</span>@if (category() === 'all' && chat.contract && chat.contract.kind !== 'other') {<span class="tag">{{ chat.contract.kind === 'lookup' ? 'Lookup' : 'Payment' }}</span>}</button>
               <button class="icon small" [attr.aria-label]="'Rename ' + chat.title" (click)="renaming.set(chat.id)"><app-icon name="edit" /></button>
               <button class="icon small" [attr.aria-label]="'Delete ' + chat.title" (click)="remove(chat.id, chat.title)"><app-icon name="trash" /></button>
             }
           </div>
         }
       }
-      @if (!store.partners().length && !groups().length) { <p class="none">Your partners and transformations will be listed here.</p> }
+      @if (!store.partners().length && !groups().length) {
+        <p class="none">{{ all().length ? 'No transformation matches. Try another word or show All.' : 'Your partners and transformations will be listed here.' }}</p>
+      }
     </nav>
 
     <footer>
@@ -68,7 +81,8 @@ import { Icon } from './icon';
     h2 { margin: .75rem .5rem .25rem; font-size: .8125rem; font-weight: 500; color: var(--muted); }
     .row { display: flex; align-items: center; border-radius: .625rem; padding-right: .25rem; }
     .row:hover, .row:focus-within { background: var(--hover); } .row.on { background: var(--active); }
-    .open { flex: 1; min-width: 0; text-align: left; padding: .5rem .5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .open { flex: 1; min-width: 0; display: flex; align-items: center; text-align: left; padding: .5rem .5rem; white-space: nowrap; }
+    .open .title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .row .icon { opacity: 0; } .row:hover .icon, .row:focus-within .icon, .row.on .icon { opacity: 1; }
     @media (hover: none) { .row .icon { opacity: 1; } }
     .row input { flex: 1; min-width: 0; margin: .1875rem; padding: .3125rem .375rem; }
@@ -78,26 +92,57 @@ import { Icon } from './icon';
     .state { display: flex; align-items: center; gap: .5rem; color: var(--soft); }
     .state i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--good); } .state.off i { background: var(--bad); } .state.off { color: var(--bad); }
     .tools { display: flex; gap: .25rem; }
+    .find { margin-top: .75rem; display: grid; gap: .5rem; } .find input { width: 100%; padding: .4375rem .625rem; }
+    .cats { display: flex; flex-wrap: wrap; gap: .25rem; }
+    .cats button { padding: .1875rem .5rem; border-radius: 999px; font-size: .8125rem; color: var(--soft); border: 1px solid var(--line); }
+    .cats button span { color: var(--muted); } .cats button.on { background: var(--active); color: var(--ink); border-color: transparent; }
+    .tag { flex: none; margin-left: .375rem; font-size: .6875rem; color: var(--muted); border: 1px solid var(--line); border-radius: .3125rem; padding: 0 .25rem; vertical-align: 1px; }
   `,
 })
 export class Sidebar {
   protected readonly store = inject(Store);
   readonly closed = output<void>();
   protected readonly renaming = signal('');
+  protected readonly query = signal('');
+  protected readonly category = signal<'all' | ContractKind>('all');
+
+  /** One entry per transformation: a request and its response are opened on the request. */
+  protected readonly all = computed(() =>
+    this.store.chats().filter((c) => !c.partnerId).sort((a, b) => b.updated - a.updated)
+      .filter((c, i, all) => !c.pairId || all.findIndex((o) => o.pairId === c.pairId) === i)
+      .map((c) => this.store.chats().find((o) => c.pairId && o.pairId === c.pairId && sideOf(o) === 'request') ?? c),
+  );
+  protected readonly categories = computed(() => {
+    const count = (kind: ContractKind) => this.all().filter((c) => (c.contract?.kind ?? 'other') === kind).length;
+    return [
+      { kind: 'all' as const, name: 'All', count: this.all().length },
+      { kind: 'lookup' as const, name: 'Lookup', count: count('lookup') },
+      { kind: 'payment' as const, name: 'Process transaction', count: count('payment') },
+      { kind: 'other' as const, name: 'Other', count: count('other') },
+    ].filter((c) => c.kind === 'all' || c.count);
+  });
 
   protected readonly groups = computed(() => {
     const today = new Date().setHours(0, 0, 0, 0);
     const day = 86_400_000;
-    const sorted = this.store.chats().filter((c) => !c.partnerId).sort((a, b) => b.updated - a.updated)
-      // A request and its response are one entry, opened on the request.
-      .filter((c, i, all) => !c.pairId || all.findIndex((o) => o.pairId === c.pairId) === i)
-      .map((c) => this.store.chats().find((o) => c.pairId && o.pairId === c.pairId && sideOf(o) === 'request') ?? c);
+    const words = this.query().trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const category = this.category();
+    const sorted = this.all()
+      .filter((c) => category === 'all' || (c.contract?.kind ?? 'other') === category)
+      .filter((c) => !words.length || words.every((w) => this.haystack(c).includes(w)));
     return [
       { name: 'Today', chats: sorted.filter((c) => c.updated >= today) },
       { name: 'Previous 7 days', chats: sorted.filter((c) => c.updated < today && c.updated >= today - 7 * day) },
       { name: 'Older', chats: sorted.filter((c) => c.updated < today - 7 * day) },
     ].filter((g) => g.chats.length);
   });
+
+  /** Title, contract type, Sculpt flow and field names: what people remember a transformation by. */
+  private haystack(chat: Conversation) {
+    const v = chat.versions.find((x) => x.number === chat.current);
+    return [chat.title, chat.contract?.label, chat.sculpt?.flowName, chat.sculpt?.tenantId, ...(v?.sourceFields ?? []), ...(v?.targetFields ?? [])]
+      .filter(Boolean).join(' ').toLowerCase();
+  }
 
   protected active(chat: Conversation) {
     const open = this.store.chat();

@@ -162,6 +162,12 @@ describe('suggestions', () => {
   it.each([['referenceId', 'txnRef'], ['msisdn', 'cust.mobile'], ['amount', 'paidAmt'], ['currency', 'ccy'], ['code', 'resultCode']])('puts the right field first for %s', (target, source) =>
     expect(rank(target, sources, p)[0].field).toBe(source));
   it('suggests nothing strong for an unrelated field', () => expect(rank('favouriteColour', sources, p)[0].score).toBeLessThan(0.35));
+  it('never offers the payee for the payer, or the other way round', () => {
+    const pay = { ...emptyPayloads('REQUEST'), source: '{"payer":{"msisdn":"1"},"payee":{"name":"biller","code":"B"}}', target: '{"payer":{"name":"","mobileNumber":""}}' };
+    const found = rank('payer.name', ['payer.msisdn', 'payee.name', 'payee.code'], pay).map((s) => s.field);
+    expect(found).not.toContain('payee.name');
+    expect(rank('payee.code', ['payee.code', 'payer.msisdn'], pay)[0].field).toBe('payee.code');
+  });
   it('knows ISO field numbers', () => {
     const iso = { ...p, sourceFormat: 'ISO' as const, source: '4=1250\n11=004512\n39=00', target: '{"stan":"","status":""}' };
     expect(rank('stan', ['4', '11', '39'], iso)[0].field).toBe('11');
@@ -230,5 +236,22 @@ describe('request samples for Sculpt', () => {
     const { sculptInput } = await import('../ui/template-panel');
     expect(JSON.parse(sculptInput({ source: '{"msisdn":"1"}', headers: '{"x-id":"7"}', properties: '', sourceFormat: 'JSON' }))).toEqual({ inputRequest: { msisdn: '1' }, inputHeaders: { 'x-id': '7' }, additionalProperties: {} });
     expect(JSON.parse(sculptInput({ source: '<a/>', headers: 'not json', properties: '{"p":1}', sourceFormat: 'XML' }))).toEqual({ inputRequest: '<a/>', inputHeaders: {}, additionalProperties: { p: 1 } });
+  });
+});
+
+describe('contracts', () => {
+  it('keeps the contract a generation reports, and keeps it when a later version has none', async () => {
+    TestBed.configureTestingModule({});
+    TestBed.inject(Session).signIn('B0000001');
+    const store = TestBed.inject(Store);
+    const chat = { id: 'c1', title: 'x', updated: 1, messages: [], versions: [], current: 0 };
+    store.chats.set([chat]);
+    const result = { template: 't', mappings: [], validations: [], conditions: [], filters: [], source_fields: [], target_fields: [], warnings: [],
+      contract: { kind: 'lookup' as const, label: 'Lookup', confidence: 1, signals: [], bag: null } };
+    const add = (store as unknown as { add: (id: string, p: unknown, r: unknown) => void }).add.bind(store);
+    add('c1', emptyPayloads('REQUEST'), result);
+    expect(store.chats()[0].contract).toEqual({ kind: 'lookup', label: 'Lookup' });
+    add('c1', emptyPayloads('REQUEST'), { ...result, contract: undefined });
+    expect(store.chats()[0].contract?.kind).toBe('lookup');
   });
 });
