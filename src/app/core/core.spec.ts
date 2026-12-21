@@ -255,3 +255,22 @@ describe('contracts', () => {
     expect(store.chats()[0].contract?.kind).toBe('lookup');
   });
 });
+
+describe('theme', () => {
+  it('starts dark, switches, remembers the choice and marks the page', async () => {
+    localStorage.removeItem('biller-ai.theme');
+    const { Theme } = await import('./theme');
+    TestBed.resetTestingModule();
+    const theme = TestBed.inject(Theme);
+    expect(theme.name()).toBe('dark');
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    theme.toggle();
+    expect(theme.name()).toBe('light');
+    expect(document.documentElement.dataset['theme']).toBe('light');
+    expect(localStorage.getItem('biller-ai.theme')).toBe('light');
+    expect(document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content).toBe('#ffffff');
+    TestBed.resetTestingModule();
+    expect(TestBed.inject(Theme).name()).toBe('light');
+    theme.set('dark');
+  });
+});

@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, DirectionalLight, EdgesGeometry, Fog, Group, HemisphereLight, InstancedMesh, LineBasicMaterial, LineSegments, Line, Matrix4, Mesh,
+  AdditiveBlending, NormalBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, DirectionalLight, EdgesGeometry, Fog, Group, HemisphereLight, InstancedMesh, LineBasicMaterial, LineSegments, Line, Matrix4, Mesh,
   MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Points, QuadraticBezierCurve3, Raycaster, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { Graph, Node3D } from './graph';
@@ -8,7 +8,20 @@ import { LAND, LAND_CODES } from './land';
 export const PLACES: Record<string, [number, number]> = {
   CD: [-3, 23.5], CG: [-0.5, 14.8], GA: [-1.8, 10.2], KE: [0.5, 38.5], MG: [-19, 46.8], MW: [-14.6, 35], NE: [17.5, 9.5], NG: [9.5, 7.6], RW: [-2.4, 28.6], SC: [-5, 55.5], TD: [15.5, 18.7], TZ: [-6.8, 35.2], UG: [2.2, 32.2], ZM: [-14.2, 26.5],
 };
-const COLORS = { biller: 0xffb454, route: 0x5cc8ff, passthrough: 0xff8fab, template: 0x6fe0b4, partner: 0xd5e4e8 };
+/** The scene's colours for each theme. They match the agent colours in styles.css. */
+const PALETTES = {
+  dark: {
+    kinds: { biller: 0xffb454, route: 0x5cc8ff, passthrough: 0xff8fab, template: 0x6fe0b4, partner: 0xd5e4e8 },
+    fog: 0x0a1a22, sky: 0xdff3ff, ground: 0x10303c, light: 2.2, core: 0x0d232d, land: 0x2c5163, ours: 0x8fd3de,
+    bad: 0xff6b5e, link: 0x6fa9b8, off: 0x35525e, pulse: 0xfff0d2, glowing: true,
+  },
+  light: {
+    kinds: { biller: 0x975300, route: 0x0b6aa2, passthrough: 0xb2325c, template: 0x0a6e4a, partner: 0x3b5059 },
+    fog: 0xeef4f6, sky: 0xffffff, ground: 0x9fb7c1, light: 2.6, core: 0xdce7eb, land: 0xa7bcc5, ours: 0x0b7f8c,
+    bad: 0xc4362c, link: 0x5d8c99, off: 0xb5c6cd, pulse: 0x975300, glowing: false,
+  },
+};
+type Palette = (typeof PALETTES)['dark'];
 const RADIUS = 5;
 const at = (lat: number, lon: number, radius: number) => {
   const [a, b] = [(lat * Math.PI) / 180, (lon * Math.PI) / 180];
@@ -36,6 +49,10 @@ export class StageScene {
   private curves: { curve: QuadraticBezierCurve3; offset: number }[] = [];
   private pulses: InstancedMesh | null = null;
   private code = '';
+  private colors: Palette = PALETTES.dark;
+  private graph: Graph | null = null;
+  private readonly sky = new HemisphereLight(PALETTES.dark.sky, PALETTES.dark.ground, PALETTES.dark.light);
+  private core!: Mesh<SphereGeometry, MeshLambertMaterial>;
   private lift = 0;
   private morph = 0;
   private turn = new Vector2();
@@ -55,8 +72,8 @@ export class StageScene {
   ) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    this.scene.fog = new Fog(0x0a1a22, 14, 34);
-    this.scene.add(new HemisphereLight(0xdff3ff, 0x10303c, 2.2), this.globe, this.flow);
+    this.scene.fog = new Fog(PALETTES.dark.fog, 14, 34);
+    this.scene.add(this.sky, this.globe, this.flow);
     const sun = new DirectionalLight(0xffffff, 1.6);
     sun.position.set(-4, 6, 9);
     this.scene.add(sun);
@@ -81,7 +98,7 @@ export class StageScene {
     const material = new ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { chosen: { value: 0 }, lift: { value: 0 }, fade: { value: 1 }, size: { value: 1 }, warm: { value: new Color(COLORS.biller) }, ours: { value: new Color(0x8fd3de) }, land: { value: new Color(0x2c5163) } },
+      uniforms: { chosen: { value: 0 }, lift: { value: 0 }, fade: { value: 1 }, size: { value: 1 }, warm: { value: new Color(PALETTES.dark.kinds.biller) }, ours: { value: new Color(PALETTES.dark.ours) }, land: { value: new Color(PALETTES.dark.land) } },
       vertexShader: `
         attribute float country; uniform float chosen, lift, size; varying vec3 tint; varying float seen; uniform vec3 warm, ours, land;
         void main() {
@@ -102,8 +119,9 @@ export class StageScene {
     });
     const dots = new Points(geometry, material);
     // A dark core hides the far side, and catches clicks.
-    const core = new Mesh(new SphereGeometry(RADIUS * 0.985, 48, 32), new MeshLambertMaterial({ color: 0x0d232d, transparent: true, opacity: 0.94 }));
+    const core = new Mesh(new SphereGeometry(RADIUS * 0.985, 48, 32), new MeshLambertMaterial({ color: PALETTES.dark.core, transparent: true, opacity: 0.94 }));
     core.name = 'core';
+    this.core = core;
     this.globe.add(core, dots);
     return dots;
   }
@@ -119,7 +137,25 @@ export class StageScene {
     if (this.still) this.turn.copy(this.target);
   }
 
+  /** Repaints the map and the payment path in the colours of the theme. */
+  setTheme(name: 'light' | 'dark') {
+    const colors = PALETTES[name];
+    if (colors === this.colors) return;
+    this.colors = colors;
+    (this.scene.fog as Fog).color.set(colors.fog);
+    this.sky.color.set(colors.sky);
+    this.sky.groundColor.set(colors.ground);
+    this.sky.intensity = colors.light;
+    this.core.material.color.set(colors.core);
+    const uniforms = this.dots.material.uniforms;
+    uniforms['warm'].value.set(colors.kinds.biller);
+    uniforms['ours'].value.set(colors.ours);
+    uniforms['land'].value.set(colors.land);
+    if (this.graph) this.setGraph(this.graph);
+  }
+
   setGraph(graph: Graph | null) {
+    this.graph = graph;
     this.clearFlow();
     if (!graph) {
       this.target.set(0, 0);
@@ -130,10 +166,13 @@ export class StageScene {
     }
     const places = new Map(graph.nodes.map((n) => [n.id, new Vector3(n.x, n.y, n.z)]));
     for (const node of graph.nodes) {
-      const color = node.state === 'bad' ? 0xff6b5e : COLORS[node.kind];
+      const colors = this.colors;
+      const color = node.state === 'bad' ? colors.bad : colors.kinds[node.kind];
       const main = node.kind !== 'passthrough' && node.kind !== 'template';
       const box = new BoxGeometry(main ? 2.7 : 2.35, main ? 1.25 : 0.78, 0.16);
-      const mesh = new Mesh(box, new MeshLambertMaterial({ color: new Color(color).multiplyScalar(node.state === 'off' ? 0.12 : 0.24), transparent: true, opacity: 0.96 }));
+      // Dark boxes with bright edges at night; pale boxes with deep edges in daylight.
+      const fill = colors.glowing ? new Color(color).multiplyScalar(node.state === 'off' ? 0.12 : 0.24) : new Color(color).lerp(new Color(0xffffff), node.state === 'off' ? 0.94 : 0.86);
+      const mesh = new Mesh(box, new MeshLambertMaterial({ color: fill, transparent: true, opacity: 0.96 }));
       mesh.add(new LineSegments(new EdgesGeometry(box), new LineBasicMaterial({ color, transparent: true, opacity: node.state === 'off' ? 0.35 : 1 })));
       mesh.position.copy(places.get(node.id)!);
       this.flow.add(mesh);
@@ -146,11 +185,11 @@ export class StageScene {
       const middle = from.clone().lerp(to, 0.5);
       middle.z -= 0.9;
       const curve = new QuadraticBezierCurve3(from, middle, to);
-      const color = link.state === 'bad' ? 0xff6b5e : link.state === 'off' ? 0x35525e : 0x6fa9b8;
+      const color = link.state === 'bad' ? this.colors.bad : link.state === 'off' ? this.colors.off : this.colors.link;
       this.flow.add(new Line(new BufferGeometry().setFromPoints(curve.getPoints(24)), new LineBasicMaterial({ color, transparent: true, opacity: link.state === 'ok' ? 0.6 : 0.8 })));
       if (link.state === 'ok') this.curves.push({ curve, offset: (this.curves.length * 0.37) % 1 });
     }
-    this.pulses = new InstancedMesh(new SphereGeometry(0.055, 8, 8), new MeshBasicMaterial({ color: 0xfff0d2, blending: AdditiveBlending, transparent: true }), Math.max(this.curves.length, 1));
+    this.pulses = new InstancedMesh(new SphereGeometry(0.055, 8, 8), new MeshBasicMaterial({ color: this.colors.pulse, blending: this.colors.glowing ? AdditiveBlending : NormalBlending, transparent: true }), Math.max(this.curves.length, 1));
     this.pulses.count = this.still ? 0 : this.curves.length;
     this.flow.add(this.pulses);
     this.flow.visible = true;

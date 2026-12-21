@@ -24,7 +24,7 @@ import { Icon } from './icon';
     </dialog>
   `,
   styles: `
-    dialog { border: 1px solid var(--line); border-radius: 1.25rem; padding: 1.25rem 1.5rem 1.5rem; width: min(36rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); background: var(--paper); color: var(--ink); box-shadow: 0 1.5rem 4rem rgb(8 28 36 / .25); } dialog::backdrop { background: rgb(8 24 30 / .45); }
+    dialog { border: 1px solid var(--line); border-radius: 1.25rem; padding: 1.25rem 1.5rem 1.5rem; width: min(36rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); background: var(--paper); color: var(--ink); box-shadow: var(--float); } dialog::backdrop { background: var(--backdrop); }
     header { display: flex; justify-content: space-between; align-items: center; } h2 { margin: 0; font-size: 1.25rem; letter-spacing: -.01em; } p { margin: .5rem 0 1rem; color: var(--soft); line-height: 1.5; }
     label { font-weight: 600; display: block; margin-bottom: .375rem; } textarea { width: 100%; min-height: 11rem; font: var(--code); padding: .75rem; border-radius: .75rem; resize: vertical; } #comment { width: 100%; }
     .note, .bad { font-size: .875rem; margin: .25rem 0 .875rem; } .bad { color: var(--bad); } .bad:empty { display: none; } .warn { display: flex; gap: .5rem; } .warn app-icon { color: var(--warn); }

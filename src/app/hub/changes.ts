@@ -33,7 +33,7 @@ import { Change } from './hub-models';
     tbody th { font-weight: 600; min-width: 7rem; } td { min-width: 5rem; max-width: 18rem; white-space: pre-wrap; } .old { color: var(--muted); } .new { color: var(--good); font-weight: 600; } p { color: var(--muted); font-size: .875rem; }
     table:not(:has(tbody tr)) { display: none; }
     .long { margin-top: 1rem; } h4 { margin: 0 0 .5rem; font-size: .875rem; } .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .75rem; } .pair span { display: block; color: var(--muted); font-size: .8125rem; margin-bottom: .25rem; }
-    pre { margin: 0; padding: .625rem .75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--rail); font: var(--code); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; } pre i { display: block; min-height: 1.65em; font-style: normal; } .out { background: var(--bad-soft); color: var(--bad); } .in { background: #17382a; color: var(--good); }
+    pre { margin: 0; padding: .625rem .75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--rail); font: var(--code); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; } pre i { display: block; min-height: 1.65em; font-style: normal; } .out { background: var(--bad-soft); color: var(--bad); } .in { background: var(--good-soft); color: var(--good); }
   `,
 })
 export class Changes {
