@@ -300,7 +300,7 @@ export class Store {
       first ||= chat.id;
       const latest = chat.versions.find((v) => v.number === chat!.current);
       const test = part.test;
-      const said = { passed: 'It works with the sample saved in Sculpt.', different: `It renders, but ${test.differences.length} field${test.differences.length === 1 ? ' differs' : 's differ'} from the expected output: ${test.differences.slice(0, 5).join(', ')}.`, failed: `It fails: ${explain(test.error)}`, untested: test.note || 'It was not tested.' }[test.status];
+      const said = { passed: 'It works with the sample saved in Sculpt.', different: `It renders, but its fields differ from the expected output: ${test.differences.slice(0, 5).join(', ')}${test.differences.length > 5 ? ', and more' : ''}.`, failed: `It fails: ${explain(test.error)}`, untested: test.note || 'It was not tested.' }[test.status];
       if (latest?.template === part.template) {
         this.say(chat.id, { role: 'agent', kind: 'text', text: `The live ${part.side} template in ${country} has not changed since you opened it. ${said}` });
         continue;

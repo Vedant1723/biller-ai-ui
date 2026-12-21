@@ -13,7 +13,7 @@ const FORMATS = ['JSON', 'XML', 'ISO'];
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 /** Fields this editor shows itself; everything else is under “More settings”. */
 export const TEMPLATE_FIELDS = new Set(['httpMethod', 'url', 'tenantId', 'status', ...Object.values(FIELDS).flatMap((f) => Object.values(f))]);
-const SAID: Record<TemplateTest['status'], string> = { passed: 'Works', different: 'Different from expected', failed: 'Fails', untested: 'Not tested' };
+const SAID: Record<TemplateTest['status'], string> = { passed: 'Works', different: 'Fields differ', failed: 'Fails', untested: 'Not tested' };
 
 /** A Sculpt template as something to edit: the template, its sample, and what it produces, side by side. */
 @Component({
@@ -61,10 +61,10 @@ const SAID: Record<TemplateTest['status'], string> = { passed: 'Works', differen
           @if (testOf(side()); as t) {
             @if (t.error) { <p class="error">{{ t.error }}</p> }
             @if (t.output) { <pre>{{ t.output }}</pre> } @else if (!t.error) { <p class="note">{{ t.note }}</p> }
-            @if (t.differences.length) { <p class="diff">Different: {{ t.differences.join(', ') }}</p> }
+            @if (t.differences.length) { <ul class="diff">@for (d of t.differences; track d) { <li>{{ d }}</li> }</ul> }
           } @else { <p class="note">Test it to see what it produces.</p> }
         </div>
-        <label>Expected output<textarea spellcheck="false" rows="5" [value]="text(fields(side()).expected)" (input)="set(fields(side()).expected, $any($event.target).value)" placeholder="Optional. The output is compared with this"></textarea></label>
+        <label>Expected output<textarea spellcheck="false" rows="5" [value]="text(fields(side()).expected)" (input)="set(fields(side()).expected, $any($event.target).value)" placeholder="Optional. Only its field names are compared with the output"></textarea></label>
       </div>
     </div>
   `,
@@ -86,7 +86,7 @@ const SAID: Record<TemplateTest['status'], string> = { passed: 'Works', differen
     .result { border: 1px solid var(--line); border-radius: .5rem; padding: .625rem .75rem; } .head { display: flex; align-items: center; gap: .625rem; } .head b { font-size: .8125rem; color: var(--muted); font-weight: 550; } .head .quiet { margin-left: auto; }
     .head span { font-size: .8125rem; font-weight: 600; } .passed { color: var(--good); } .different, .wait { color: var(--warn); } .failed { color: var(--bad); } .untested { color: var(--muted); }
     .result pre { margin: .5rem 0 0; font: var(--code); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14rem; overflow: auto; }
-    .result p { margin: .5rem 0 0; font-size: .875rem; } .error { color: var(--bad); white-space: pre-wrap; overflow-wrap: anywhere; } .note { color: var(--muted); } .diff { color: var(--warn); }
+    .result p { margin: .5rem 0 0; font-size: .875rem; } .error { color: var(--bad); white-space: pre-wrap; overflow-wrap: anywhere; } .note { color: var(--muted); } .diff { margin: .5rem 0 0; padding-left: 1.125rem; color: var(--warn); font-size: .875rem; }
     @media (max-width: 1000px) { .work { grid-template-columns: minmax(0, 1fr); } .check { overflow: visible; } .editor { min-height: 14rem; } .type { padding: .25rem 0; } }
   `,
 })
