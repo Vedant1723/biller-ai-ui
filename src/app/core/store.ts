@@ -2,7 +2,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { Api, EMPTY } from './api';
 import { interpret } from './instructions';
 import type { OpenedSide } from '../hub/hub-models';
-import { BuiltSide, Conversation, FieldPreset, GenerateResult, MappingRow, Message, Operation, Partner, Payloads, Preset, Rules, Scalar, Side, Suggestion, TestInput, TestRun, Version } from './models';
+import { BuiltSide, Conversation, FieldPreset, GenerateResult, ParsedDocument, MappingRow, Message, Operation, Partner, Payloads, Preset, Rules, Scalar, Side, Suggestion, TestInput, TestRun, Version } from './models';
 import { Session } from './session';
 import { asText, inputName, pretty, shortLabels, sideOf, xmlRoot } from './payload';
 
@@ -149,7 +149,8 @@ export class Store {
 
   /** Read a document and open its page. Nothing is built until the person says so. */
   async upload(file: File) {
-    const document = await this.api.document(file);
+    // Each operation carries its own part of the plan, so the whole plan is not kept twice.
+    const { plan: _plan, ...document } = (await this.api.document(file)) as ParsedDocument & { plan?: unknown };
     if (!this.presets().length) await this.loadPresets();
     const partner: Partner = { ...document, id: id(), updated: Date.now(), operations: document.operations.map((o) => ({ ...o, selected: !!o.preset, planPreset: o.plan ? o.preset : null })) };
     this.partners.update((all) => [partner, ...all]);

@@ -248,6 +248,8 @@ export interface ParsedDocument {
   filename: string;
   operations: Operation[];
   warnings: string[];
+  /** Sections that are not about the APIs, such as revision history or contacts. Only API content is used. */
+  leftOut?: string[];
 }
 export interface Partner extends ParsedDocument {
   id: string;
