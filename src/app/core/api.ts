@@ -129,7 +129,9 @@ export class Api {
   onboard(operation: Operation, preset: string, useLearned: boolean) {
     const { request, response, errorResponse } = operation;
     const side = (sample: Operation['request']) => sample && { format: sample.format, payload: sample.payload, fields: sample.fields ?? [] };
-    return this.post<Built>('onboard', { preset, request: side(request), response: side(response), errorResponse: side(errorResponse), use_learned: useLearned });
+    // The plan was made for one standard API; with another one chosen, the service matches fields itself.
+    const plan = operation.plan && operation.planPreset === preset ? operation.plan : undefined;
+    return this.post<Built>('onboard', { preset, request: side(request), response: side(response), errorResponse: side(errorResponse), use_learned: useLearned, ...(plan ? { plan } : {}) });
   }
 
   presets() {

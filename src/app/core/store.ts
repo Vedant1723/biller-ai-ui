@@ -151,7 +151,7 @@ export class Store {
   async upload(file: File) {
     const document = await this.api.document(file);
     if (!this.presets().length) await this.loadPresets();
-    const partner: Partner = { ...document, id: id(), updated: Date.now(), operations: document.operations.map((o) => ({ ...o, selected: !!o.preset })) };
+    const partner: Partner = { ...document, id: id(), updated: Date.now(), operations: document.operations.map((o) => ({ ...o, selected: !!o.preset, planPreset: o.plan ? o.preset : null })) };
     this.partners.update((all) => [partner, ...all]);
     this.persist();
     this.go('partner', partner.id);

@@ -31,6 +31,9 @@ interface Row {
         <button class="icon" [attr.aria-label]="'Delete ' + partner().partner" (click)="remove()"><app-icon name="trash" /></button>
       </header>
       @for (w of partner().warnings; track w) { <p class="warn"><app-icon name="alert" />{{ w }}</p> }
+      @if (questions(); as q) {
+        <p class="tip"><app-icon name="alert" /><span>{{ q }} Nothing in the document answers {{ q.startsWith('1 ') ? 'it' : 'them' }}, so those fields are left for you to pick instead of being guessed.</span></p>
+      }
       @if (examples()) {
         <p class="tip"><app-icon name="book" /><span>Your standard APIs still use example formats, so these results will not match your real payloads. <button class="link" (click)="store.go('presets')">Add your real formats</button> once, and every partner uses them.</span></p>
       }
@@ -54,6 +57,17 @@ interface Row {
               <button class="icon small" [attr.aria-expanded]="open() === o.id" [attr.aria-label]="'Show samples of ' + o.name" (click)="open.set(open() === o.id ? '' : o.id)"><app-icon name="chevron" [style.rotate]="open() === o.id ? '180deg' : '0deg'" /></button>
             </div>
 
+            @if (o.plan; as plan) {
+              <p class="why"><span class="kind">{{ plan.category === 'LOOKUP' ? 'Lookup' : 'Process transaction' }}</span><q>{{ plan.evidence }}</q></p>
+              @if (o.planPreset && o.preset !== o.planPreset) { <p class="note">You chose another standard API, so fields are matched again instead of following the plan.</p> }
+            } @else if (o.skipped; as s) {
+              <p class="why skipped"><span class="kind">{{ s.category === 'OTHER' ? 'Other' : 'Uncertain' }}</span>{{ s.reason }} Choose one of your APIs to build it anyway.</p>
+            }
+            @if (o.review?.length) {
+              <ul class="questions" [attr.aria-label]="'Questions about ' + o.name">
+                @for (r of o.review; track $index) { <li [class.must]="r.blocking">@if (r.blocking) {<b>Needs an answer</b>}{{ r.question }}</li> }
+              </ul>
+            }
             @if (o.state === 'working') { <p class="working" role="status"><i></i>Mapping, checking and testing</p> }
             @if (o.error) { <p class="bad">{{ o.error }}</p> }
             @for (r of rows(o); track r.side) {
@@ -123,6 +137,13 @@ interface Row {
     .name { border-color: transparent; background: none; font-size: 1.625rem; font-weight: 620; font-stretch: 112%; letter-spacing: -.025em; padding: 0 .5rem; margin-left: -.5rem; width: 100%; } .name:hover { border-color: var(--line); }
     .tip, .warn { display: flex; gap: .625rem; margin: 1rem 0 0; padding: .75rem .875rem; border-radius: .875rem; background: var(--side); color: var(--soft); } .tip app-icon { color: var(--source); } .warn app-icon { color: var(--warn); } .tip app-icon, .warn app-icon { margin-top: .125rem; }
     ul { list-style: none; margin: 1.25rem 0 0; padding: 0; } li { padding: 1rem 0; border-top: 1px solid var(--line); } li.off .what { opacity: .65; }
+    .why { margin: .5rem 0 0 1.875rem; color: var(--soft); font-size: .9375rem; display: flex; gap: .625rem; align-items: baseline; flex-wrap: wrap; }
+    .why q { font-style: italic; } .why q::before { content: '“'; } .why q::after { content: '”'; }
+    .kind { flex: none; font-size: .75rem; font-weight: 600; padding: .0625rem .4375rem; border-radius: .375rem; background: var(--side); color: var(--ink); border: 1px solid var(--line); }
+    .skipped { color: var(--muted); } .note { margin: .375rem 0 0 1.875rem; color: var(--muted); font-size: .875rem; }
+    .questions { list-style: none; margin: .5rem 0 0 1.875rem; padding: 0; display: grid; gap: .25rem; }
+    .questions li { border: 0; padding: .375rem .625rem; border-radius: .5rem; background: var(--side); color: var(--soft); font-size: .875rem; overflow-wrap: anywhere; }
+    .questions li.must { background: var(--warn-soft); color: var(--ink); } .questions b { display: block; color: var(--warn); font-size: .75rem; font-weight: 650; }
     .top { display: flex; align-items: center; gap: .875rem; } .what { flex: 1; min-width: 0; } .what label { display: block; font-weight: 600; font-size: 1.0625rem; } .what span { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
     .from { display: flex; align-items: center; gap: .5rem; } .from label { color: var(--muted); font-size: .875rem; white-space: nowrap; } .from select { max-width: 13rem; }
     .result { display: flex; align-items: center; gap: .75rem; width: calc(100% - 1.875rem); margin: .625rem 0 0 1.875rem; padding: .625rem .875rem; border-radius: .75rem; background: var(--side); text-align: left; } .result:hover { background: var(--hover); } .result + .result { margin-top: .375rem; }
@@ -136,7 +157,7 @@ interface Row {
     h2:focus { outline: none; } dialog .warn { margin: 0 0 1rem; }
     table { width: 100%; border-collapse: collapse; } th { text-align: left; font-weight: 500; color: var(--muted); font-size: .875rem; } th, td { padding: .375rem .75rem .375rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; vertical-align: top; } .s { color: var(--source); } .t { color: var(--target); }
     dialog label { display: flex; gap: .625rem; align-items: flex-start; margin: 1.25rem 0; } dialog label input { margin-top: .25rem; } footer { display: flex; justify-content: flex-end; gap: .5rem; }
-    @media (max-width: 640px) { th:last-child, td:last-child { display: none; } .top { flex-wrap: wrap; } .what { flex-basis: 60%; } .from { order: 4; width: 100%; padding-left: 1.875rem; } .from select { flex: 1; max-width: none; } .result { flex-wrap: wrap; gap: .25rem .625rem; margin-left: 0; width: 100%; } .side { width: auto; } .facts { flex-basis: 100%; padding-left: 1.75rem; } .go { display: none; } .detail, .bad, .working { margin-left: 0; } .bar .inner { flex-wrap: wrap; } .bar span { flex-basis: 100%; } .big { flex: 1; } }
+    @media (max-width: 640px) { th:last-child, td:last-child { display: none; } .top { flex-wrap: wrap; } .what { flex-basis: 60%; } .from { order: 4; width: 100%; padding-left: 1.875rem; } .from select { flex: 1; max-width: none; } .result { flex-wrap: wrap; gap: .25rem .625rem; margin-left: 0; width: 100%; } .side { width: auto; } .facts { flex-basis: 100%; padding-left: 1.75rem; } .go { display: none; } .detail, .bad, .working, .why, .questions, .note { margin-left: 0; } .bar .inner { flex-wrap: wrap; } .bar span { flex-basis: 100%; } .big { flex: 1; } }
   `,
 })
 export class PartnerPage {
@@ -147,6 +168,10 @@ export class PartnerPage {
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
 
   protected readonly partner = computed(() => this.store.partner()!);
+  protected readonly questions = computed(() => {
+    const count = this.partner().operations.reduce((n, o) => n + (o.review ?? []).filter((r) => r.blocking).length, 0);
+    return count ? `${count} ${count === 1 ? 'question needs' : 'questions need'} an answer.` : '';
+  });
   protected readonly chosen = computed(() => this.partner().operations.filter((o) => o.selected && o.preset));
   protected readonly examples = computed(() => this.partner().operations.filter((o) => o.preset && (o.selected || o.state === 'done')).some((o) => this.store.presets().find((p) => p.id === o.preset)?.custom === false));
   protected readonly all = computed(() => this.partner().operations.flatMap((o) => this.rows(o).map((r) => ({ ...r, api: o.name }))));

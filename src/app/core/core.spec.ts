@@ -274,3 +274,19 @@ describe('theme', () => {
     theme.set('dark');
   });
 });
+
+describe('document plan', () => {
+  it('is sent while the planned standard API is still chosen, and not after another is picked', async () => {
+    const { Api } = await import('./api');
+    TestBed.resetTestingModule();
+    const api = TestBed.inject(Api);
+    const sent: unknown[] = [];
+    (api as unknown as { call: (path: string, body: unknown) => Promise<unknown> }).call = async (_path, body) => (sent.push(body), {});
+    const plan = { category: 'LOOKUP' as const, evidence: 'Validates an account.', authentication: null, encryption: null, request_plan: null, response_plan: null };
+    const operation = { id: 'op1', name: 'Validate', method: '', url: '', page: null, preset: 'LookupDetails', request: null, response: null, errorResponse: null, headers: [], warnings: [], plan, planPreset: 'LookupDetails' };
+    await api.onboard(operation, 'LookupDetails', true);
+    await api.onboard(operation, 'TxnStatus', true);
+    expect((sent[0] as { plan?: unknown }).plan).toEqual(plan);
+    expect('plan' in (sent[1] as object)).toBe(false);
+  });
+});
