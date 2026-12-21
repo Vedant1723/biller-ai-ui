@@ -1,5 +1,6 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { agentOf, Json, Kind } from './hub-models';
+import { TemplateSearch } from './template-search';
 import { HubStore } from './hub-store';
 
 interface Input {
@@ -18,11 +19,13 @@ const NEW: Record<Kind, Input[]> = {
 /** Find or create a record without writing a sentence. */
 @Component({
   selector: 'app-agent-form',
+  imports: [TemplateSearch],
   template: `
     <div class="seg" role="radiogroup" aria-label="What to do">
       <button role="radio" [attr.aria-checked]="!creating()" (click)="creating.set(false)">Find</button>
       <button role="radio" [attr.aria-checked]="creating()" (click)="creating.set(true)">Create</button>
     </div>
+    @if (kind() === 'template' && !creating()) { <app-template-search /> } @else {
     <form (submit)="$event.preventDefault(); submit($any($event.target))">
       <div class="fields" [class.pair]="inputs().length === 2 && inputs()[1].optional">
         @for (f of inputs(); track f.key) {
@@ -34,6 +37,7 @@ const NEW: Record<Kind, Input[]> = {
       <datalist [id]="'known-' + kind()">@for (r of known(); track r) { <option [value]="r"></option> }</datalist>
       <button class="primary" [disabled]="!!store.busy()">{{ creating() ? 'Prepare ' + agent().noun : kind() === 'passthrough' ? 'List them' : 'Find ' + agent().noun }}</button>
     </form>
+    }
     @if (kind() === 'biller' && !creating()) { <button class="link" [disabled]="!!store.busy()" (click)="ask('list categories in ' + store.opco())">Browse categories instead</button> }
   `,
   styles: `

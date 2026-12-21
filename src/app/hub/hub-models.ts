@@ -52,6 +52,21 @@ export interface Draft {
   warnings: string[];
   tests?: TemplateTest[];
 }
+/** One template in search results. Headers and template text are left out. */
+export interface TemplateSummary {
+  flowName: string;
+  tenantId: string;
+  status: string;
+  httpMethod: string;
+  url: string;
+  namespace: string;
+  requestType: string;
+  responseType: string;
+  hasRequest: boolean;
+  hasResponse: boolean;
+  updatedAt: string;
+  updatedBy: string;
+}
 /** A Sculpt template rendered with its own samples. */
 export interface TemplateTest {
   side: 'request' | 'response';
@@ -75,6 +90,9 @@ export interface OpenedSide {
   rows: { target_field: string; source_field: string; confidence: number; reason: string }[];
   sourceFields: string[];
   targetFields: string[];
+  /** Request side only: inputHeaders and additionalProperties from Sculpt's structure, as JSON text. */
+  headers?: string;
+  properties?: string;
   test: TemplateTest;
 }
 export interface Trace {
@@ -107,6 +125,8 @@ export interface Answer extends Partial<Trace> {
   tests?: TemplateTest[];
   /** The person asked to open this template in Transform. */
   open?: 'studio';
+  total?: number;
+  query?: string;
 }
 export interface Turn {
   id: number;

@@ -232,7 +232,7 @@ export class Hub {
       biller: [`Show biller ${demo('demo-power')} in ${name}`, `Copy biller ${demo('demo-power')} from ${name} to ${other}`],
       route: [`Show route ${demo('demo-power')} in ${name}`, `Disable route ${demo('demo-power')} in ${name}`],
       passthrough: [`Show pass-throughs on route ${demo('demo-power')} in ${name}`],
-      template: [`Show template ${this.store.status()?.simulated ? `demo-cards-${code}-CreateAccount` : '…'} in ${name}`],
+      template: [`Find templates in ${name}`],
     };
     return all[this.view()] ?? all['talk'];
   });
@@ -323,15 +323,18 @@ export class Hub {
     this.failed.update((all) => ({ ...all, [turn.id]: problem }));
   }
   protected label(a: Answer, item: Json) {
+    if (a.of === 'template') return show(item['flowName']);
     return show(item['name'] ?? item['categoryName'] ?? item['code'] ?? item['id']);
   }
   protected detail(a: Answer, item: Json) {
     if (a.of === 'passthrough') return [item['method'], item['apiUrl'] ?? item['api_url']].filter(Boolean).map(show).join(' ');
+    if (a.of === 'template') return [item['tenantId'] !== a.opco ? `tenant ${show(item['tenantId'])}` : '', item['hasRequest'] ? 'request' : '', item['hasResponse'] ? 'response' : '', item['status'] === 'DISABLED' ? 'disabled' : ''].filter(Boolean).join(', ');
     return show(item['code'] ?? item['categoryCode']);
   }
   protected choose(a: Answer, item: Json) {
     if (a.of === 'category') return this.ask(`list billers in category "${show(item['code'] ?? item['categoryCode'] ?? item['name'])}" in ${a.opco}`);
     if (a.of === 'biller') return void this.store.open('biller', a.opco!, { id: show(item['code']) });
+    if (a.of === 'template') return void this.store.findTemplate(a.opco!, { id: show(item['flowName']), ...(item['tenantId'] && item['tenantId'] !== a.opco ? { tenantId: show(item['tenantId']) } : {}) });
     this.store.view('passthrough', a.opco!, { id: show(item['id']), routeId: a.routeId }, item);
   }
   protected when(h: HistoryItem) {

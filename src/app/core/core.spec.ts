@@ -224,3 +224,11 @@ describe('Sculpt templates in Transform', () => {
     expect([store.chats().length, store.chat()!.versions.length, store.version()!.number]).toEqual([1, 2, 2]);
   });
 });
+
+describe('request samples for Sculpt', () => {
+  it('are kept as inputRequest, inputHeaders and additionalProperties', async () => {
+    const { sculptInput } = await import('../ui/template-panel');
+    expect(JSON.parse(sculptInput({ source: '{"msisdn":"1"}', headers: '{"x-id":"7"}', properties: '', sourceFormat: 'JSON' }))).toEqual({ inputRequest: { msisdn: '1' }, inputHeaders: { 'x-id': '7' }, additionalProperties: {} });
+    expect(JSON.parse(sculptInput({ source: '<a/>', headers: 'not json', properties: '{"p":1}', sourceFormat: 'XML' }))).toEqual({ inputRequest: '<a/>', inputHeaders: {}, additionalProperties: { p: 1 } });
+  });
+});
