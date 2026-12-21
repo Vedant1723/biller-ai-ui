@@ -31,6 +31,9 @@ interface Row {
         <button class="icon" [attr.aria-label]="'Delete ' + partner().partner" (click)="remove()"><app-icon name="trash" /></button>
       </header>
       @for (w of partner().warnings; track w) { <p class="warn"><app-icon name="alert" />{{ w }}</p> }
+      @if (partner().leftOut?.length) {
+        <p class="left">Not about the APIs, so left out: {{ partner().leftOut!.join(', ') }}.</p>
+      }
       @if (questions(); as q) {
         <p class="tip"><app-icon name="alert" /><span>{{ q }} Nothing in the document answers {{ q.startsWith('1 ') ? 'it' : 'them' }}, so those fields are left for you to pick instead of being guessed.</span></p>
       }
@@ -137,6 +140,7 @@ interface Row {
     .name { border-color: transparent; background: none; font-size: 1.625rem; font-weight: 620; font-stretch: 112%; letter-spacing: -.025em; padding: 0 .5rem; margin-left: -.5rem; width: 100%; } .name:hover { border-color: var(--line); }
     .tip, .warn { display: flex; gap: .625rem; margin: 1rem 0 0; padding: .75rem .875rem; border-radius: .875rem; background: var(--side); color: var(--soft); } .tip app-icon { color: var(--source); } .warn app-icon { color: var(--warn); } .tip app-icon, .warn app-icon { margin-top: .125rem; }
     ul { list-style: none; margin: 1.25rem 0 0; padding: 0; } li { padding: 1rem 0; border-top: 1px solid var(--line); } li.off .what { opacity: .65; }
+    .left { margin: 0 0 1rem; color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
     .why { margin: .5rem 0 0 1.875rem; color: var(--soft); font-size: .9375rem; display: flex; gap: .625rem; align-items: baseline; flex-wrap: wrap; }
     .why q { font-style: italic; } .why q::before { content: '“'; } .why q::after { content: '”'; }
     .kind { flex: none; font-size: .75rem; font-weight: 600; padding: .0625rem .4375rem; border-radius: .375rem; background: var(--side); color: var(--ink); border: 1px solid var(--line); }
