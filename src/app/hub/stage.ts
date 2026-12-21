@@ -1,6 +1,7 @@
 import { Component, computed, effect, ElementRef, inject, input, OnDestroy, signal, viewChild } from '@angular/core';
 import { Node3D } from './graph';
 import { HubStore } from './hub-store';
+import { Theme } from '../core/theme';
 import type { Placed, StageScene } from './scene';
 
 /** Holds the 3D picture and its labels. The labels are real buttons, so everything also works with a keyboard. */
@@ -33,14 +34,14 @@ import type { Placed, StageScene } from './scene';
     canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; } canvas:active { cursor: grabbing; }
     .labels { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .5s; } .labels.ready { opacity: 1; }
     .labels button { position: absolute; left: 0; top: 0; pointer-events: auto; will-change: transform; }
-    .place { font-size: .6875rem; font-weight: 650; padding: .0625rem .3125rem; border-radius: .3125rem; background: rgb(11 22 28 / .78); color: var(--soft); }
+    .place { font-size: .6875rem; font-weight: 650; padding: .0625rem .3125rem; border-radius: .3125rem; background: var(--scrim); color: var(--soft); }
     .place:hover { background: var(--active); } .place.on { font-size: .9375rem; padding: .1875rem .625rem; background: var(--biller); color: var(--on-bright); z-index: 2; }
     .node { display: grid; align-content: center; justify-items: center; width: 8.75rem; text-align: center; line-height: 1.2; color: var(--ink); } .node:disabled { opacity: 1; cursor: default; }
     .node b { font-size: .8125rem; font-weight: 650; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .node span { font-size: .6875rem; color: var(--soft); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .node.biller, .node.route, .node.partner { width: 10rem; } .node.biller b, .node.route b, .node.partner b { font-size: 1rem; } .node.biller span, .node.route span, .node.partner span { font-size: .8125rem; }
     .node.off b { color: var(--muted); } .node.bad span { color: var(--bad); } .node:not(:disabled):hover b { text-decoration: underline; text-underline-offset: .2em; }
     .caption { position: absolute; top: 1rem; left: 1.5rem; right: 1.5rem; display: flex; align-items: center; gap: 1rem; pointer-events: none; } .caption > * { pointer-events: auto; } h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; font-stretch: 110%; letter-spacing: -.01em; }
-    .caption .chip { background: rgb(11 22 28 / .8); }
+    .caption .chip { background: var(--scrim); }
     .key { position: absolute; left: 1.5rem; bottom: 1rem; display: flex; gap: 1rem; margin: 0; padding: 0; list-style: none; font-size: .8125rem; color: var(--soft); flex-wrap: wrap; } .key li::before { content: ''; display: inline-block; width: .625rem; height: .625rem; border-radius: .125rem; background: var(--tone); margin-right: .375rem; }
     .key .biller { --tone: var(--biller); } .key .route { --tone: var(--route); } .key .passthrough { --tone: var(--passthrough); } .key .template { --tone: var(--template); }
     .flat { position: absolute; inset: auto 0 45%; text-align: center; color: var(--soft); }
@@ -49,6 +50,7 @@ import type { Placed, StageScene } from './scene';
 })
 export class Stage implements OnDestroy {
   protected readonly store = inject(HubStore);
+  private readonly theme = inject(Theme);
   /** Width covered by the record panel. */
   readonly covered = input(0);
   /** True while something covers the whole picture. */
@@ -64,6 +66,7 @@ export class Stage implements OnDestroy {
   constructor() {
     void this.load();
     effect(() => this.scene()?.setCountry(this.store.opco()));
+    effect(() => this.scene()?.setTheme(this.theme.name()));
     effect(() => this.scene()?.setGraph(this.store.graph()));
     effect(() => this.scene() && this.fit(this.covered()));
     effect(() => {

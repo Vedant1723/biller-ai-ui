@@ -117,3 +117,15 @@ Before opening it to users:
 npm test -- --watch=false
 npm run build
 ```
+
+## Light and dark themes
+
+The switch is in the left rail, above Sign out, and at the top of the sign-in page. The choice is saved on the device. Dark is the
+default, so nothing changes for people who never switch.
+
+- **Colours** live in one place: the CSS variables at the top of `src/styles.css`, with one set for dark and one for light. Components
+  use only these variables, so a new component gets both themes for free. Every text colour meets the 4.5:1 WCAG contrast
+  minimum on every surface it sits on, in both themes.
+- **`src/app/core/theme.ts`** chooses, saves and applies the theme. The 3D map has its own matching palette in `src/app/hub/scene.ts`.
+- **`public/theme.js`** applies the saved theme before the page draws, so a light page never flashes dark. It is a separate file
+  because the content security policy in `nginx.conf` does not allow inline scripts.

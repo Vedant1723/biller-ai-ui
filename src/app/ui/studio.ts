@@ -59,8 +59,8 @@ import { Workspace } from './workspace';
     .offline { margin: 0 1.25rem .5rem; padding: .625rem .875rem; border-radius: .75rem; background: var(--bad-soft); color: var(--bad); }
     .back { max-width: 40%; overflow: hidden; white-space: nowrap; } .back app-icon { flex: none; }
     .veil { display: none; }
-    @media (max-width: 1100px) { main.split { grid-template-columns: minmax(0, 1fr); } app-workspace { position: fixed; inset: 0 0 0 auto; width: min(38rem, 100vw); z-index: 20; box-shadow: 0 0 3rem rgb(8 28 36 / .25); } }
-    @media (max-width: 860px) { :host { grid-template-columns: minmax(0, 1fr); } app-sidebar { position: fixed; inset: 0 auto 0 0; width: min(19rem, 85vw); z-index: 30; translate: -100%; visibility: hidden; transition: translate .2s, visibility .2s; } app-sidebar.show { translate: 0; visibility: visible; } .veil { display: block; position: fixed; inset: 0; background: rgb(8 24 30 / .45); z-index: 25; } }
+    @media (max-width: 1100px) { main.split { grid-template-columns: minmax(0, 1fr); } app-workspace { position: fixed; inset: 0 0 0 auto; width: min(38rem, 100vw); z-index: 20; box-shadow: var(--drawer); } }
+    @media (max-width: 860px) { :host { grid-template-columns: minmax(0, 1fr); } app-sidebar { position: fixed; inset: 0 auto 0 0; width: min(19rem, 85vw); z-index: 30; translate: -100%; visibility: hidden; transition: translate .2s, visibility .2s; } app-sidebar.show { translate: 0; visibility: visible; } .veil { display: block; position: fixed; inset: 0; background: var(--backdrop); z-index: 25; } }
     @media (prefers-reduced-motion: reduce) { app-sidebar { transition: none; } }
   `,
 })
