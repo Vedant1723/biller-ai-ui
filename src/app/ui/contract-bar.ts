@@ -125,7 +125,7 @@ export class ContractBar {
     const mine = this.store.fieldPresets().filter((p) => p.kind === kind && (!words || (p.name + ' ' + Object.keys(p.fields).join(' ')).toLowerCase().includes(words)));
     return [
       { name: 'From your transformations', items: mine.filter((p) => p.learned) },
-      { name: 'Yours', items: mine.filter((p) => p.custom) },
+      { name: 'Saved', items: mine.filter((p) => p.custom) },
       { name: 'Common', items: mine.filter((p) => !p.learned && !p.custom) },
     ].filter((g) => g.items.length);
   });
@@ -216,7 +216,7 @@ export class ContractBar {
     try {
       await this.store.saveFieldPreset({ name: this.name().trim(), kind: this.kind()!, fields: fields as Record<string, unknown> });
       this.failed.set(false);
-      this.note.set(`Saved “${this.name().trim()}”. It is listed under Yours.`);
+      this.note.set(`Saved “${this.name().trim()}”. It is listed under Saved, for everyone using this service.`);
       this.making.set(false);
     } catch (error) {
       this.failed.set(true);
