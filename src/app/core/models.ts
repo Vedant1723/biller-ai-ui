@@ -218,6 +218,30 @@ export interface Operation {
   error?: string;
   problems?: Partial<Record<Side, string>>;
   chats?: Partial<Record<Side, string>>;
+  /** The document plan for this operation, when the document says what it does. */
+  plan?: OperationPlan | null;
+  /** The standard API the plan chose; the plan is followed only while this is still the one chosen. */
+  planPreset?: string | null;
+  /** Why the plan left this operation out. */
+  skipped?: { category: 'OTHER' | 'UNCERTAIN'; reason: string } | null;
+  review?: ReviewItem[];
+}
+
+export interface OperationPlan {
+  category: 'LOOKUP' | 'PROCESS_TRANSACTION';
+  /** An exact quote from the document. */
+  evidence: string;
+  authentication: string | null;
+  encryption: string | null;
+  request_plan: { mappings: Record<string, string>; unmapped: string[]; optional: string[]; rules: { field: string; type: string; value: unknown; evidence: string }[] } | null;
+  response_plan: { mappings: Record<string, string>; unmapped: string[]; conditions: (Condition & { evidence: string })[] } | null;
+}
+export interface ReviewItem {
+  operation: string;
+  field: string | null;
+  question: string;
+  /** Needs an answer before the transformation is right. */
+  blocking: boolean;
 }
 export interface ParsedDocument {
   partner: string;
