@@ -6,6 +6,23 @@ import { Icon } from './icon';
 
 const SETUP = /^(?:(?:<#setting |<#assign body |<#-- control-room|<#if !\(body\.request\)).*\n)+/;
 
+/** Sculpt keeps a request sample as {inputRequest, inputHeaders, additionalProperties}. */
+export function sculptInput(p: { source: string; headers: string; properties: string; sourceFormat: string }) {
+  const parse = (text: string, fallback: unknown) => {
+    try {
+      return text.trim() ? JSON.parse(text) : fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  const request = p.sourceFormat === 'XML' ? p.source : parse(p.source, p.source);
+  const object = (text: string) => {
+    const value = parse(text, {});
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  };
+  return JSON.stringify({ inputRequest: request, inputHeaders: object(p.headers), additionalProperties: object(p.properties) }, null, 2);
+}
+
 @Component({
   selector: 'app-template-panel',
   imports: [Code, Icon],
@@ -85,7 +102,7 @@ export class TemplatePanel {
     const { request, response } = this.both();
     this.problem.set(
       await this.hub.publish(flowName.trim(), opco, {
-        ...(request ? { requestTransformationType: `${request.payloads.sourceFormat}TO${request.payloads.targetFormat}`, requestTemplate: request.template, requestInput: request.payloads.source, idealRequestOutput: request.payloads.target } : {}),
+        ...(request ? { requestTransformationType: `${request.payloads.sourceFormat}TO${request.payloads.targetFormat}`, requestTemplate: request.template, requestInput: sculptInput(request.payloads), idealRequestOutput: request.payloads.target } : {}),
         ...(response ? { responseTransformationType: `${response.payloads.sourceFormat}TO${response.payloads.targetFormat}`, responseTemplate: response.template, responsePayload: response.payloads.source, responseIdealResponse: response.payloads.target } : {}),
       }),
     );

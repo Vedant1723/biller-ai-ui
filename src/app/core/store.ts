@@ -305,7 +305,7 @@ export class Store {
         this.say(chat.id, { role: 'agent', kind: 'text', text: `The live ${part.side} template in ${country} has not changed since you opened it. ${said}` });
         continue;
       }
-      const payloads: Payloads = { direction: part.side === 'request' ? 'REQUEST' : 'RESPONSE', sourceFormat: part.sourceFormat, targetFormat: part.targetFormat, source: part.source, target: part.target, headers: '', properties: '', useLearned: true };
+      const payloads: Payloads = { direction: part.side === 'request' ? 'REQUEST' : 'RESPONSE', sourceFormat: part.sourceFormat, targetFormat: part.targetFormat, source: part.source, target: part.target, headers: part.headers ?? '', properties: part.properties ?? '', useLearned: true };
       const number = Math.max(0, ...chat.versions.map((v) => v.number)) + 1;
       const run: TestRun = {
         id: id(), name: 'Sample saved in Sculpt', input: part.source, expected: 'render', ok: test.status === 'passed',

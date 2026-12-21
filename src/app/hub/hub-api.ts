@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { Api } from '../core/api';
-import { Answer, Draft, HistoryItem, HubStatus, Json, Kind, OpenedSide, Params, TemplateTest } from './hub-models';
+import { Answer, Draft, HistoryItem, HubStatus, Json, Kind, OpenedSide, Params, TemplateSummary, TemplateTest } from './hub-models';
 
 @Injectable({ providedIn: 'root' })
 export class HubApi {
@@ -8,6 +8,9 @@ export class HubApi {
 
   async templateTest(body: Json) {
     return (await this.api.call<{ tests: TemplateTest[] }>('biller-ai/template-test', { body })).tests;
+  }
+  templates(opco: string, query: string, page = 0, size = 10) {
+    return this.api.call<{ items: TemplateSummary[]; total: number; page: number; pages: number; last: boolean; query: string }>('biller-ai/templates', { opco, query, page, size });
   }
   async templateOpen(body: Json) {
     return (await this.api.call<{ sides: OpenedSide[] }>('biller-ai/template-open', { body })).sides;
