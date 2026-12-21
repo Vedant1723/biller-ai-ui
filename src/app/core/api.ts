@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { Built, FeedbackResult, GenerateResult, ModelStatus, Operation, ParsedDocument, Payloads, Preset, Rules, TestInput, TestResult } from './models';
+import { Built, Contract, ContractKind, FeedbackResult, FieldPreset, GenerateResult, ModelStatus, Operation, ParsedDocument, Payloads, Preset, Rules, TestInput, TestResult } from './models';
 import { Session } from './session';
 
 interface Envelope<T> {
@@ -137,6 +137,18 @@ export class Api {
   }
   savePreset(preset: { action?: 'delete'; id?: string } & Partial<Omit<Preset, 'id' | 'custom'>>) {
     return this.post<{ presets: Preset[] }>('presets', preset);
+  }
+  classify(items: { id: string; payload: string; format: string }[]) {
+    return this.post<{ items: (Contract & { id: string })[] }>('contracts/classify', { items });
+  }
+  fieldPresets() {
+    return this.call<{ presets: FieldPreset[] }>('transformations/contracts/presets');
+  }
+  saveFieldPreset(preset: { action?: 'delete'; id?: string; name?: string; kind?: ContractKind; fields?: Record<string, unknown> }) {
+    return this.post<{ presets: FieldPreset[] }>('contracts/presets', preset);
+  }
+  appendPreset(payload: string, format: string, kind: Exclude<ContractKind, 'other'>, fields: Record<string, unknown>) {
+    return this.post<{ payload: string; added: string[]; kept: string[]; path: string; contract: Contract }>('contracts/append', { payload, format, kind, fields });
   }
   async model() {
     return (await this.post<{ field_model?: ModelStatus }>('model')).field_model ?? null;
