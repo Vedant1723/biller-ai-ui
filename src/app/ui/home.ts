@@ -24,7 +24,7 @@ import { PairForm } from './pair-form';
             <span>PDF, Word, Excel, Postman or OpenAPI, up to 10 MB</span>
           }
         </button>
-        <input #file type="file" hidden accept=".pdf,.docx,.xlsx,.json,.yaml,.yml,.md,.txt" (change)="read($any($event.target).files?.[0]); file.value = ''" />
+        <input #file type="file" hidden accept=".pdf,.docx,.docm,.xlsx,.xlsm,.json,.yaml,.yml,.xml,.wsdl,.md,.txt" (change)="read($any($event.target).files?.[0]); file.value = ''" />
         @if (problem()) { <p class="bad" role="alert">{{ problem() }}</p> }
         <div class="other">
           <button class="chip" [disabled]="!!reading()" (click)="sample()">Try a sample document</button>
