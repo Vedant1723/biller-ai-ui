@@ -13,8 +13,8 @@ import { SideForm } from './side-form';
       <h2>{{ p().direction === 'REQUEST' ? 'Request' : 'Response' }}</h2>
       <app-side-form [(p)]="p" [strict]="strict()" />
       <div class="bottom">
-        <label class="toggle" title="Start from mappings you approved for payloads like this one">
-          <input type="checkbox" [checked]="p().useLearned" (change)="learned($any($event.target).checked)" />Reuse approved mappings
+        <label class="toggle" title="Start from approved mappings and live templates">
+          <input type="checkbox" [checked]="p().useLearned" (change)="learned($any($event.target).checked)" />Use what it has learned
         </label>
         <span class="grow"></span>
         @if (store.form() && store.version()) { <button type="button" class="quiet" (click)="store.form.set(null)">Cancel</button> }

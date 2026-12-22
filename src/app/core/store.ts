@@ -622,6 +622,7 @@ export class Store {
       learned: previous?.learned ?? result.learned_match ?? 'none',
       learnedCount: previous?.learnedCount ?? result.learned_mapping_count ?? 0,
       modelCount: previous?.modelCount ?? result.model_mapping_count ?? 0,
+      live: previous ? previous.live : result.live_template && result.live_mapping_count ? { ...result.live_template, count: result.live_mapping_count } : undefined,
       edited: false,
       approved: false,
       runs: [],
@@ -642,11 +643,12 @@ export class Store {
       update || version.learned === 'none' ? '' : version.learned === 'exact'
         ? `I reused ${version.learnedCount} approved mappings for this payload.`
         : `I reused ${version.learnedCount} mappings from a similar approved payload, so check those.`;
-    const model = !update && version.modelCount ? `The model matched ${version.modelCount}${version.learnedCount ? ' more' : ''} from what you approved for other payloads.` : '';
+    const live = !update && version.live ? `${version.live.count} ${version.live.count === 1 ? 'mapping is' : 'mappings are'} as in ${version.live.flow}, a live template with the same output.` : '';
+    const model = !update && version.modelCount ? `The model matched ${version.modelCount}${version.learnedCount || version.live ? ' more' : ''} from what it learned.` : '';
     const matched = missing.length
       ? `${total - missing.length} of ${total} fields are connected. ${list(missing)} ${missing.length === 1 ? 'is' : 'are'} left to pick, with suggestions ready.`
       : update ? '' : `All ${total} fields are connected.`;
-    return [opening, learned, model, matched].filter(Boolean).join(' ');
+    return [opening, learned, live, model, matched].filter(Boolean).join(' ');
   }
 
   private async work(label: string, chatId: string, task: () => Promise<void>, retry?: Payloads) {

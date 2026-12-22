@@ -84,9 +84,12 @@ A notice at the top of the page says when the deployed backend is older than the
 4. **Test** it on your sample, your own input, or suggested inputs.
 5. **Approve** it. The same payload then reuses everything, and the model uses the field names for other partners.
 
+**What it has learned** also learns from the templates that already run in Sculpt: all countries at once, or one. The backend does the work, so
+the page can be closed. It shows how far each country is, why one failed or was not used, and how often the model is right.
+
 The chat follows specific instructions. It is not a language model and does not answer open questions.
 
-Document upload, standard APIs and learning need the backend version that has `/documents`, `/presets` and `/onboard`.
+Document upload, standard APIs and learning need the backend version that has `/documents`, `/presets`, `/onboard` and `/biller-ai/learning`.
 
 ## Deploy
 
