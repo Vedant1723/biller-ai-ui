@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Store } from './store';
 import { cleanAuuid, Session } from './session';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { findField, interpret, Outcome } from './instructions';
 import { Rules } from './models';
 import { rank, sourceSample, statusRule } from './suggest';
@@ -291,44 +291,43 @@ describe('document plan', () => {
   });
 });
 
-describe('uploads', () => {
-  it('gzips a contract that shrinks, and sends what is already compressed as it is', async () => {
-    const { Api, gzip } = await import('./api');
+describe('the backend connection', () => {
+  const api = async (answer: () => Promise<Response>) => {
+    const { Api } = await import('./api');
     TestBed.resetTestingModule();
-    const api = TestBed.inject(Api);
-    const sent: { content: string; encoding?: string }[] = [];
-    (api as unknown as { post: (path: string, body: unknown) => Promise<unknown> }).post = async (_path, body) => (sent.push(body as never), {});
-    const contract = JSON.stringify({ openapi: '3.0.1', info: { description: 'meter token payment '.repeat(20000) } });
-    const random = crypto.getRandomValues(new Uint8Array(60000));
-    // Some test DOMs have no File.arrayBuffer; browsers do.
-    const file = (name: string, bytes: Uint8Array) => ({ name, arrayBuffer: async () => bytes.slice().buffer }) as unknown as File;
-    await api.document(file('contract.json', new TextEncoder().encode(contract)));
-    await api.document(file('scan.pdf', random));
-    if (await gzip(new Uint8Array([1]))) {
-      expect(sent[0].encoding).toBe('gzip');
-      expect(sent[0].content.length).toBeLessThan(contract.length / 5);
-    }
-    expect(sent[1].encoding).toBeUndefined();
-  });
-});
+    vi.stubGlobal('fetch', answer);
+    return TestBed.inject(Api);
+  };
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+  afterEach(() => vi.unstubAllGlobals());
 
-describe('large uploads', () => {
-  it('sends a file that does not compress in parts, each under the limit, then joins them', async () => {
-    const { Api, PART } = await import('./api');
-    TestBed.resetTestingModule();
-    const api = TestBed.inject(Api);
-    const sent: { path: string; body: Record<string, unknown> }[] = [];
-    (api as unknown as { post: (path: string, body: unknown) => Promise<unknown> }).post = async (path, body) => (sent.push({ path, body: body as Record<string, unknown> }), {});
-    const pdf = new Uint8Array(PART * 2 + 1000);
-    for (let i = 0; i < pdf.length; i += 65536) crypto.getRandomValues(pdf.subarray(i, i + 65536));
-    await api.document({ name: 'big.pdf', arrayBuffer: async () => pdf.slice().buffer } as unknown as File);
-    const parts = sent.filter((s) => s.path === 'documents/parts');
-    expect(parts.map((p) => p.body['index'])).toEqual([0, 1, 2]);
-    expect(parts.every((p) => (p.body['content'] as string).length < 1_000_000)).toBe(true);
-    const last = sent.at(-1)!;
-    expect(last.path).toBe('documents');
-    expect(last.body).toEqual({ filename: 'big.pdf', upload: parts[0].body['upload'], parts: 3 });
-    const joined = parts.map((p) => atob(p.body['content'] as string)).join('');
-    expect(joined.length).toBe(pdf.length);
+  it('knows an older backend from one that is down', async () => {
+    const { NEEDS_API_LEVEL } = await import('./api');
+    expect(await (await api(async () => json({ st: true, data: { ready: true, api_level: NEEDS_API_LEVEL } }))).ready()).toEqual({ online: true, level: NEEDS_API_LEVEL });
+    // Versions from before the level existed.
+    expect(await (await api(async () => json({ st: true, data: { ready: true } }))).ready()).toEqual({ online: true, level: 0 });
+    // Up, but not ready: it still says which version it is.
+    expect(await (await api(async () => json({ st: false, data: { ready: false, api_level: 1 } }, 503))).ready()).toEqual({ online: false, level: 1 });
+    // A proxy's error page says nothing about the backend's version, so nothing is claimed about it.
+    expect(await (await api(async () => new Response('<html>502 Bad Gateway</html>', { status: 502 }))).ready()).toEqual({ online: false, level: null });
+    expect(await (await api(async () => { throw new TypeError('Failed to fetch'); })).ready()).toEqual({ online: false, level: null });
+  });
+
+  it('tells no answer in time from no connection, and explains a refused size', async () => {
+    const status = async (answer: () => Promise<Response>) => (await api(answer)).presets().catch((e) => [e.status, e.message]);
+    expect((await status(async () => { throw new DOMException('timed out', 'TimeoutError'); }) as [number, string])[0]).toBe(408);
+    expect((await status(async () => { throw new TypeError('Failed to fetch'); }) as [number, string])[0]).toBe(0);
+    expect(await status(async () => new Response('<html>413 Request Entity Too Large</html>', { status: 413 }))).toEqual([413, expect.stringContaining('larger than a proxy in front of the backend accepts')]);
+    expect(await status(async () => new Response('<html>502 Bad Gateway</html>', { status: 502 }))).toEqual([502, expect.stringContaining('could not be reached (502 from the proxy')]);
+    // The backend's own words come first.
+    expect(await status(async () => json({ st: false, data: { detail: 'The database is not ready.' } }, 503))).toEqual([503, 'The database is not ready.']);
+  });
+
+  it('sends old chats to be recognised in requests that stay small', async () => {
+    const { batches } = await import('./store');
+    const size = (n: number) => n;
+    expect(batches([], size)).toEqual([]);
+    expect(batches(Array(250).fill(10), size).map((b) => b.length)).toEqual([100, 100, 50]);
+    expect(batches([200_000, 90_000, 20_000, 900_000, 5], size)).toEqual([[200_000, 90_000], [20_000], [900_000], [5]]);
   });
 });

@@ -1,20 +1,18 @@
 import { inject, Injectable } from '@angular/core';
+import { ApiError } from './api-error';
 import { Built, Contract, ContractKind, FeedbackResult, FieldPreset, GenerateResult, ModelStatus, Operation, ParsedDocument, Payloads, Preset, Rules, TestInput, TestResult } from './models';
 import { Session } from './session';
+import { Progress, Uploader } from './upload';
+
+export { ApiError };
+
+/** The backend this page needs: API_LEVEL in the backend's app/version.py. Raise both together. */
+export const NEEDS_API_LEVEL = 1;
 
 interface Envelope<T> {
   st: boolean;
   msgId: string;
   data: T;
-}
-
-export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
 }
 
 function context(payloads: Payloads, rules: Rules, message: string, useLearned: boolean) {
@@ -44,9 +42,12 @@ function describe(status: number, data: unknown): string {
   if (status === 401 && typeof detail === 'string' && detail.includes('AUUID')) return detail;
   if (status === 401 || status === 403)
     return 'The service did not accept this connection. Check the gateway or ingress identity settings.';
-  if (status === 413) return 'The file is larger than the server accepts. Upload a smaller document.';
+  if (status === 413) return 'This is larger than a proxy in front of the backend accepts. Use shorter samples, or have its request size limit raised.';
   if (status === 404 && detail === 'Not Found') return 'The deployed backend does not have this feature yet. Deploy the latest version.';
   if (typeof detail === 'string' && detail) return detail;
+  // The proxy answered instead of the backend.
+  if (status === 502 || status === 503) return `The backend could not be reached (${status} from the proxy in front of it). It may be restarting. Try again in a moment.`;
+  if (status === 504) return 'The backend took longer to answer than the proxy in front of it waits (504). Try again, or with less at once.';
   if (Array.isArray(detail) && detail.length)
     return detail
       .map((e: { loc?: unknown[]; msg?: string }) => {
@@ -61,6 +62,7 @@ function describe(status: number, data: unknown): string {
 export class Api {
   private readonly session = inject(Session);
   private base = '/transformation-agent';
+  private readonly uploader = new Uploader((path, body) => this.post(path, body));
 
   /** config.json is read at start-up so one build can be deployed to every environment. */
   async configure() {
@@ -72,11 +74,14 @@ export class Api {
     }
   }
 
-  async ready(): Promise<boolean> {
+  /** Is the backend up, and what does it offer? 0: a version from before it said so. null: it could not be asked. */
+  async ready(): Promise<{ online: boolean; level: number | null }> {
     try {
-      return (await fetch(this.base + '/ready', { signal: AbortSignal.timeout(8000) })).ok;
+      const response = await fetch(this.base + '/ready', { signal: AbortSignal.timeout(8000) });
+      const data = await response.json().then((envelope: Partial<Envelope<{ api_level?: number }>>) => envelope?.data).catch(() => null);
+      return { online: response.ok, level: data ? (data.api_level ?? 0) : null };
     } catch {
-      return false;
+      return { online: false, level: null };
     }
   }
 
@@ -119,23 +124,9 @@ export class Api {
     });
   }
 
-  async document(file: File) {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    // Contracts (JSON, YAML, XML) shrink several times when gzipped, so they fit under a proxy's request limit.
-    // PDF, Word and Excel are compressed already; they go as they are when gzip would not help.
-    const packed = await gzip(bytes);
-    const smaller = packed && packed.length < bytes.length * 0.9;
-    const data = smaller ? packed : bytes;
-    const encoding = smaller ? { encoding: 'gzip' } : {};
-    if (data.length <= PART) return this.post<ParsedDocument>('documents', { filename: file.name, content: base64(data), ...encoding });
-    // Larger files (PDF, Word and Excel barely compress) go in parts, so no request is over a proxy's 1 MB limit.
-    // getRandomValues works on plain-HTTP pages too, unlike randomUUID.
-    const upload = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
-    const parts = Math.ceil(data.length / PART);
-    for (let index = 0; index < parts; index++) {
-      await this.post('documents/parts', { upload, index, content: base64(data.subarray(index * PART, (index + 1) * PART)) });
-    }
-    return this.post<ParsedDocument>('documents', { filename: file.name, upload, parts, ...encoding });
+  /** Reads a partner document of up to 10 MB, however small the requests have to be on the way. */
+  document(file: File, progress?: Progress) {
+    return this.uploader.document(file, progress);
   }
 
   onboard(operation: Operation, preset: string, useLearned: boolean) {
@@ -181,7 +172,8 @@ export class Api {
         ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(180_000),
       });
-    } catch {
+    } catch (error) {
+      if ((error as Error).name === 'TimeoutError') throw new ApiError(408, 'The backend did not answer in time. Try again.');
       throw new ApiError(0, 'The backend could not be reached. Check that it is running, then try again.');
     }
     let envelope: Envelope<T> | null = null;
@@ -196,23 +188,3 @@ export class Api {
 }
 
 export const EMPTY: Rules = { mappings: {}, validations: [], conditions: [], filters: [] };
-
-/** Bytes per request: base64 makes 600 KB about 800 KB, safely under the 1 MB request limit nginx has by default. */
-export const PART = 600_000;
-
-/** gzip with the browser's own CompressionStream; null where the browser has none. */
-export async function gzip(bytes: Uint8Array): Promise<Uint8Array | null> {
-  if (typeof CompressionStream === 'undefined') return null;
-  try {
-    const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new CompressionStream('gzip'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
-  } catch {
-    return null;
-  }
-}
-
-export function base64(bytes: Uint8Array): string {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
-  return btoa(binary);
-}

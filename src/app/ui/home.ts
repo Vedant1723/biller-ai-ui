@@ -18,7 +18,8 @@ import { PairForm } from './pair-form';
         <button class="drop" [class.over]="over()" [disabled]="!!reading()" (click)="file.click()" (dragover)="$event.preventDefault(); over.set(true)" (dragleave)="over.set(false)" (drop)="drop($event)">
           @if (reading()) {
             <svg class="wire" viewBox="0 0 120 40" aria-hidden="true"><path pathLength="1" d="M6 8h22c34 0 26 24 60 24h26" /></svg>
-            <b role="status">Reading {{ reading() }}</b><span>Finding requests, responses and field rules</span>
+            <b role="status">{{ sent() === null ? 'Reading' : 'Sending' }} {{ reading() }}</b>
+            <span>{{ sent() === null ? 'Finding requests, responses and field rules' : sent() + '% sent' }}</span>
           } @else {
             <app-icon name="file" /><b>Choose a document or drop it here</b>
             <span>PDF, Word, Excel, Postman or OpenAPI, up to 10 MB</span>
@@ -29,7 +30,7 @@ import { PairForm } from './pair-form';
         <div class="other">
           <button class="chip" [disabled]="!!reading()" (click)="sample()">Try a sample document</button>
         </div>
-        <p class="note">The document is read by your own backend and is not kept. No outside AI service sees it.</p>
+        <p class="note">Your own backend reads the document and deletes it afterwards. No outside AI service sees it.</p>
       } @else {
         <p>The request and the response are built separately. Fill in both, or start with one and add the other later.</p>
         <app-pair-form />
@@ -54,6 +55,8 @@ export class Home {
   protected readonly paste = signal(false);
   protected readonly over = signal(false);
   protected readonly reading = signal('');
+  /** Percent sent while a large document is on its way; null while it is being read. */
+  protected readonly sent = signal<number | null>(null);
   protected readonly problem = signal('');
 
   protected drop(event: DragEvent) {
@@ -69,9 +72,10 @@ export class Home {
     if (!file || this.reading()) return;
     this.problem.set('');
     if (file.size > 10_000_000) return this.problem.set('That file is larger than 10 MB. Upload only the API sections.');
+    this.sent.set(null);
     this.reading.set(file.name);
     try {
-      await this.store.upload(file);
+      await this.store.upload(file, (percent) => this.sent.set(percent));
     } catch (error) {
       this.problem.set((error as Error).message);
     } finally {
