@@ -315,7 +315,8 @@ export interface CountryLearning {
   learned: number;
   changed: number;
   removed: number;
-  skipped: { reason: string; count: number; example: string }[];
+  /** `unread`: the template maps something that could not be understood. Otherwise there is nothing in it to learn from. */
+  skipped: { reason: string; count: number; example: string; examples?: string[]; unread?: boolean }[];
   started_at: string | null;
   finished_at: string | null;
 }
