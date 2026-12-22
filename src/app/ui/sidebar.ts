@@ -59,7 +59,7 @@ import { Icon } from './icon';
       @if (store.storageFull()) {
         <p class="full">This browser’s storage is full. Delete old chats to keep saving new ones.</p>
       }
-      <p class="state" [class.off]="store.online() === false">
+      <p class="state" [class.off]="store.online() === false" [class.older]="store.online() && store.outdated()">
         <i></i>{{ store.online() === null ? 'Checking service' : store.online() ? (store.outdated() ? 'Older service version' : 'Service connected') : 'Service not reachable' }}
       </p>
       <div class="tools">
@@ -90,7 +90,7 @@ import { Icon } from './icon';
     .full { color: var(--bad); }
     footer { border-top: 1px solid var(--line); padding-top: .5rem; margin-top: .5rem; }
     .state { display: flex; align-items: center; gap: .5rem; color: var(--soft); }
-    .state i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--good); } .state.off i { background: var(--bad); } .state.off { color: var(--bad); }
+    .state i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--good); } .state.off i { background: var(--bad); } .state.older i { background: var(--warn); } .state.off { color: var(--bad); }
     .tools { display: flex; gap: .25rem; }
     .find { margin-top: .75rem; display: grid; gap: .5rem; } .find input { width: 100%; padding: .4375rem .625rem; }
     .cats { display: flex; flex-wrap: wrap; gap: .25rem; }

@@ -52,6 +52,7 @@ Needs Node 22.22.3+, 24.15+ or 26+. For Node 22.12 to 22.22 (such as 22.13.1 wit
 
 Environment variables `TA_BACKEND`, `TA_SERVICE_ID`, `TA_CHANNEL_NAME` and `TA_TLS_VERIFY` win over the file.
 A **502 Bad Gateway** means the backend could not be reached: the `npm start` window shows the reason after `http proxy error`.
+A notice at the top of the page says when the deployed backend is older than the page.
 
 ## Using it
 
@@ -101,8 +102,17 @@ For another API host, mount your own `config.json` over
 `/usr/share/nginx/html/transformation-agent-ui/config.json`, add that host to `connect-src` in `nginx.conf`, and add this
 site's origin to the backend's `CORS_ORIGINS`.
 
-Allow request bodies of about 14 MB on the API's ingress path, or larger documents are refused with a 413. On ingress-nginx:
-`nginx.ingress.kubernetes.io/proxy-body-size: "14m"`.
+Documents of up to 10 MB get through an ingress with its default limit of 1 MB per request. Nothing has to be raised:
+
+- A document of up to 600 KB is sent whole, as it is.
+- A larger one is gzipped if that makes it fit (JSON, YAML, XML), and otherwise sent in parts of 600 KB, three at a time.
+- If a proxy refuses even that, the parts get smaller, down to 50 KB, and the page remembers the size until it is reloaded.
+- A part that is lost on the way is sent again up to three times. The document is read only when all of it has arrived.
+
+The code is `src/app/core/upload.ts`. Parts need a backend with `/documents/parts`.
+
+**Deploy the backend first.** The page asks `/ready` for the backend's `api_level` and shows a notice when the deployed one is older than the
+page needs. Raise `NEEDS_API_LEVEL` in `src/app/core/api.ts` together with `API_LEVEL` in the backend's `app/version.py`.
 
 Before opening it to users:
 
