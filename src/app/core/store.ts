@@ -1,9 +1,10 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { Api, EMPTY } from './api';
+import { Api, ApiError, EMPTY, NEEDS_API_LEVEL } from './api';
 import { interpret } from './instructions';
 import type { OpenedSide } from '../hub/hub-models';
 import { BuiltSide, Conversation, FieldPreset, GenerateResult, ParsedDocument, MappingRow, Message, Operation, Partner, Payloads, Preset, Rules, Scalar, Side, Suggestion, TestInput, TestRun, Version } from './models';
 import { Session } from './session';
+import { Progress } from './upload';
 import { asText, inputName, pretty, shortLabels, sideOf, xmlRoot } from './payload';
 
 const KEY = 'transformation-agent.chats';
@@ -31,6 +32,21 @@ export function targetTypes(payloads: Payloads): Record<string, 'number' | 'bool
   return types;
 }
 
+/** At most a hundred items and about 300,000 characters each, which stays under a proxy's 1 MB in any script. */
+export function batches<T>(items: T[], length: (item: T) => number, most = 100, characters = 300_000): T[][] {
+  const out: T[][] = [];
+  let used = 0;
+  for (const item of items) {
+    if (!out.length || out.at(-1)!.length >= most || used + length(item) > characters) {
+      out.push([]);
+      used = 0;
+    }
+    out.at(-1)!.push(item);
+    used += length(item);
+  }
+  return out;
+}
+
 @Injectable({ providedIn: 'root' })
 export class Store {
   private api = inject(Api);
@@ -47,6 +63,8 @@ export class Store {
   readonly activeId = signal<string | null>(null);
   readonly busy = signal<string>('');
   readonly online = signal<boolean | null>(null);
+  /** The deployed backend is older than this page, so newer features fail there. */
+  readonly outdated = signal(false);
   readonly tab = signal<Tab>('mapping');
   readonly panelOpen = signal(true);
   readonly approving = signal(false);
@@ -95,7 +113,11 @@ export class Store {
     this.chats.set(this.load(KEY));
     this.partners.set(this.load(PARTNERS));
     await this.api.configure();
-    const check = async () => this.online.set(await this.api.ready());
+    const check = async () => {
+      const { online, level } = await this.api.ready();
+      this.online.set(online);
+      if (level !== null) this.outdated.set(level < NEEDS_API_LEVEL);
+    };
     void check();
     void this.loadPresets().catch(() => undefined);
     void this.loadFieldPresets().catch(() => undefined);
@@ -123,21 +145,20 @@ export class Store {
     this.fieldPresets.set((await this.api.saveFieldPreset(change)).presets);
   }
 
-  /** Chats saved before contracts were recognised get their category, a hundred at a time. */
+  /** Chats saved before contracts were recognised get their category, a few at a time so that no request gets too large. */
   private async classifyOld() {
-    const todo = this.chats().filter((c) => !c.contract && c.versions.length).slice(0, 300);
-    for (let i = 0; i < todo.length; i += 100) {
-      const items = todo.slice(i, i + 100).map((c) => {
-        const p = c.versions.find((v) => v.number === c.current)?.payloads ?? c.versions[0].payloads;
-        const ours = p.direction === 'REQUEST';
-        return { id: c.id, payload: ours ? p.source : p.target, format: ours ? p.sourceFormat : p.targetFormat };
-      }).filter((item) => item.payload.trim());
-      if (!items.length) continue;
+    const todo = this.chats().filter((c) => !c.contract && c.versions.length).slice(0, 300).map((c) => {
+      const p = c.versions.find((v) => v.number === c.current)?.payloads ?? c.versions[0].payloads;
+      const ours = p.direction === 'REQUEST';
+      return { id: c.id, payload: ours ? p.source : p.target, format: ours ? p.sourceFormat : p.targetFormat };
+    });
+    for (const items of batches(todo.filter((item) => item.payload.trim()), (item) => item.payload.length)) {
       try {
         const found = new Map((await this.api.classify(items)).items.map((r) => [r.id, r]));
         this.chats.update((all) => all.map((c) => (found.has(c.id) && !c.contract ? { ...c, contract: { kind: found.get(c.id)!.kind, label: found.get(c.id)!.label } } : c)));
         this.persist();
-      } catch {
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 413) continue; // One very large sample; the others can still go.
         return; // An older backend: the chats stay uncategorised.
       }
     }
@@ -148,9 +169,9 @@ export class Store {
   }
 
   /** Read a document and open its page. Nothing is built until the person says so. */
-  async upload(file: File) {
+  async upload(file: File, progress?: Progress) {
     // Each operation carries its own part of the plan, so the whole plan is not kept twice.
-    const { plan: _plan, ...document } = (await this.api.document(file)) as ParsedDocument & { plan?: unknown };
+    const { plan: _plan, ...document } = (await this.api.document(file, progress)) as ParsedDocument & { plan?: unknown };
     if (!this.presets().length) await this.loadPresets();
     const partner: Partner = { ...document, id: id(), updated: Date.now(), operations: document.operations.map((o) => ({ ...o, selected: !!o.preset, planPreset: o.plan ? o.preset : null })) };
     this.partners.update((all) => [partner, ...all]);

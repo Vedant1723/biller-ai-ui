@@ -60,7 +60,7 @@ import { Icon } from './icon';
         <p class="full">This browser’s storage is full. Delete old chats to keep saving new ones.</p>
       }
       <p class="state" [class.off]="store.online() === false">
-        <i></i>{{ store.online() === null ? 'Checking service' : store.online() ? 'Service connected' : 'Service not reachable' }}
+        <i></i>{{ store.online() === null ? 'Checking service' : store.online() ? (store.outdated() ? 'Older service version' : 'Service connected') : 'Service not reachable' }}
       </p>
       <div class="tools">
         @if (store.chats().length || store.partners().length) {
