@@ -1,82 +1,167 @@
-import { Component, computed, effect, inject, untracked } from '@angular/core';
+import { Component, effect, HostListener, inject, signal, untracked, viewChild } from '@angular/core';
+import { Desk } from './core/desk';
+import { Nav } from './core/nav';
+import { Partners } from './core/partners';
+import { Records } from './core/records';
 import { Session } from './core/session';
-import { Store } from './core/store';
-import { Hub, HubView } from './hub/hub';
-import { AGENTS } from './hub/hub-models';
-import { HubStore, Place } from './hub/hub-store';
-import { Icon, IconName } from './ui/icon';
-import { SignIn } from './ui/sign-in';
 import { Theme } from './core/theme';
-import { Studio } from './ui/studio';
+import { Works } from './core/works';
+import { Activity } from './pages/activity';
+import { AnswerPage } from './pages/answer';
+import { CreatePage } from './pages/create';
+import { Home } from './pages/home';
+import { KnowledgePage } from './pages/knowledge';
+import { LivePage } from './pages/live';
+import { PartnerPage } from './pages/partner';
+import { PassesPage } from './pages/passes';
+import { RecordPage } from './pages/record';
+import { WorkPage } from './pages/work';
+import { Box } from './ui/box';
+import { Icon } from './ui/icon';
+import { LOCKED } from './ui/locked';
+import { SignIn } from './ui/sign-in';
 
 @Component({
   selector: 'app-root',
-  imports: [Hub, Studio, Icon, SignIn],
+  imports: [Activity, AnswerPage, Box, CreatePage, Home, Icon, KnowledgePage, LivePage, PartnerPage, PassesPage, RecordPage, SignIn, WorkPage],
   template: `
     @if (session.auuid()) {
-      <nav aria-label="Biller AI">
-        <button class="mark" aria-label="Biller AI, start again" title="Biller AI" (click)="home()"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 28 10v12L16 29 4 22V10z" /><path class="in" d="M16 10.5 21.5 13.7v6.1L16 23l-5.5-3.2v-6.1z" /></svg></button>
-        @for (p of places; track p.id) {
-          <button [class]="p.tone" [attr.aria-current]="place() === p.id ? 'page' : null" (click)="go(p.id)"><app-icon [name]="p.icon" /><span>{{ p.name }}</span></button>
-        }
-      </nav>
-      <div class="who"><button class="theme" [attr.aria-label]="'Switch to ' + (theme.name() === 'dark' ? 'light' : 'dark') + ' theme'" [title]="'Switch to ' + (theme.name() === 'dark' ? 'light' : 'dark') + ' theme'" (click)="theme.toggle()"><app-icon [name]="theme.name() === 'dark' ? 'sun' : 'moon'" /><span>{{ theme.name() === 'dark' ? 'Light' : 'Dark' }}</span></button><span [title]="session.auuid()">{{ session.auuid() }}</span><button [attr.aria-label]="'Sign out ' + session.auuid()" (click)="leave()"><app-icon name="exit" /><span>Sign out</span></button></div>
+      <header>
+        <a class="mark" href="#/" aria-label="Biller AI, start page"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 11h20l-5.5-5.5" /><path class="in" d="M29 21H9l5.5 5.5" /></svg><span class="wide">Biller AI</span></a>
+        @if (desk.locked()) { <span class="only wide" [title]="LOCKED">Read only</span> }
+        <div class="grow">@if (nav.page() !== 'home') { <app-box /> }</div>
+        <div class="me new">
+          <button class="btn" [attr.aria-expanded]="making()" aria-label="New" title="Create a template, biller, route or pass-through" (click)="making.set(!making()); menu.set(false); $event.stopPropagation()"><app-icon name="plus" /><span class="wide">New</span></button>
+          @if (making()) {
+            <div class="pop">
+              <button class="opt" (click)="nav.go('new', 'template')"><app-icon name="template" />Template</button>
+              @if (desk.connected()) { @for (k of kinds; track k[0]) { <button class="opt" (click)="records.create(k[0])"><app-icon [name]="k[0]" />{{ k[1] }}</button> } }
+            </div>
+          }
+        </div>
+        <nav aria-label="Pages" class="wide">
+          <a href="#/knowledge" [attr.aria-current]="nav.page() === 'knowledge' ? 'page' : null"><app-icon name="book" /><span>Knowledge</span></a>
+          <a href="#/activity" [attr.aria-current]="nav.page() === 'activity' ? 'page' : null"><app-icon name="clock" /><span>Activity</span></a>
+        </nav>
+        <select class="country" aria-label="Country" [value]="desk.opco()" (change)="desk.choose($any($event.target).value)">
+          <option value="">All countries</option>
+          @for (o of desk.opcos(); track o.code) { <option [value]="o.code" [selected]="o.code === desk.opco()">{{ o.name }}</option> }
+        </select>
+        <div class="me">
+          <button class="ico" [attr.aria-expanded]="menu()" [attr.aria-label]="'Signed in as ' + session.auuid()" (click)="menu.set(!menu()); making.set(false); $event.stopPropagation()"><span>{{ session.auuid().slice(0, 2) }}</span></button>
+          @if (menu()) {
+            <div class="pop">
+              <p>{{ session.auuid() }}</p>
+              <a class="opt narrow" href="#/knowledge"><app-icon name="book" />Knowledge</a>
+              <a class="opt narrow" href="#/activity"><app-icon name="clock" />Activity</a>
+              <button class="opt" (click)="theme.toggle()"><app-icon [name]="theme.name() === 'dark' ? 'sun' : 'moon'" />{{ theme.name() === 'dark' ? 'Light theme' : 'Dark theme' }}</button>
+              <button class="opt" (click)="session.signOut()"><app-icon name="exit" />Sign out</button>
+            </div>
+          }
+        </div>
+        @if (desk.busy()) { <i class="line"></i> }
+      </header>
+      <p class="sr" aria-live="polite">{{ desk.busy() }}</p>
+      @if (desk.online() === false) { <p class="bar bad" role="alert">The backend is not reachable. Check that it is running. Nothing you did here is lost.</p> }
+      @else if (desk.outdated()) { <p class="bar" role="status">The deployed backend is older than this page, so most of it will not work. Deploy the latest backend.</p> }
       <main>
-        @if (store.online() === false) { <p class="offline" role="alert">The backend is not reachable. Check that it is running.</p> }
-        @else if (store.outdated()) { <p class="older" role="status">The deployed backend is older than this page. Until the latest one is deployed, some things, such as large documents, will not work.</p> }
-        @for (p of [hubView() ? 'hub' : 'studio']; track p) {
-          <div class="place">@if (hubView(); as view) { <app-hub [view]="view" /> } @else { <app-studio /> }</div>
-        }
-        @if (hub.toast(); as t) {
-          <div class="toast" [class]="t.tone" role="status"><app-icon [name]="t.tone === 'error' ? 'alert' : 'check'" /><span>{{ t.text }}</span><button class="icon" aria-label="Dismiss" (click)="hub.toast.set(null)"><app-icon name="close" /></button></div>
+        @switch (nav.page()) {
+          @case ('t') { <app-work-page /> }
+          @case ('knowledge') { <app-knowledge-page /> }
+          @case ('activity') { <app-activity /> }
+          @case ('partner') { <app-partner-page /> }
+          @case ('answer') { <app-answer-page /> }
+          @case ('home') { <app-home /> }
+          @case ('live') { <app-live-page /> }
+          @default { @if (nav.page() === 'new' && nav.parts()[0] === 'template') { <app-create-page /> } @else if (nav.page() === 'passthrough' && nav.parts().length < 3) { <app-passes-page /> } @else { <app-record-page /> } }
         }
       </main>
+      @if (dropping()) { <div class="drop" aria-hidden="true"><div><app-icon name="file" /><p>Drop it anywhere</p><span>A sample, a template, or a whole document</span></div></div> }
+      @if (desk.toast(); as t) {
+        <div class="toast" [class]="t.tone + (records.edits() && nav.page() !== 't' ? ' up' : '')" [attr.role]="t.tone === 'bad' ? 'alert' : 'status'"><app-icon [name]="t.tone === 'bad' ? 'alert' : t.tone === 'info' ? 'info' : 'check'" /><p>{{ t.text }}</p>@if (t.action) { <button class="btn" (click)="act(t.action)">{{ t.action.name }}</button> }<button class="ico s" aria-label="Dismiss" (click)="desk.toast.set(null)"><app-icon name="close" /></button></div>
+      }
     } @else { <app-sign-in /> }
   `,
   styles: `
-    :host { display: grid; grid-template-columns: 5.25rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; height: 100dvh; }
-    nav { display: flex; flex-direction: column; align-items: stretch; gap: .25rem; padding: .75rem .375rem; background: var(--rail); overflow-y: auto; } nav button { --tone: var(--ink); display: grid; justify-items: center; gap: .25rem; padding: .625rem .125rem; border-radius: .75rem; color: var(--muted); font-size: .75rem; font-weight: 550; } nav button:hover { color: var(--ink); background: var(--side); } nav button[aria-current] { color: var(--tone); background: var(--side); } nav app-icon { width: 1.375rem; height: 1.375rem; }
-    .biller { --tone: var(--biller) !important; } .route { --tone: var(--route) !important; } .passthrough { --tone: var(--passthrough) !important; } .template { --tone: var(--template) !important; }
-    .mark { margin-bottom: .5rem; } .mark svg { width: 2.25rem; height: 2.25rem; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; } .mark .in { fill: var(--biller); stroke: none; }
-    app-sign-in { grid-column: 1 / -1; grid-row: 1 / -1; } .who { padding: .5rem .375rem .75rem; display: grid; gap: .125rem; background: var(--rail); } .who button { display: grid; justify-items: center; gap: .25rem; padding: .5rem .125rem; border-radius: .75rem; color: var(--muted); font-size: .75rem; font-weight: 550; } .who button:hover { color: var(--ink); background: var(--side); } .who app-icon { width: 1.375rem; height: 1.375rem; } .who > span { order: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: .75rem; color: var(--soft); }
-    main { grid-area: 1 / 2 / span 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; } .place { flex: 1; min-height: 0; display: flex; flex-direction: column; animation: fade .2s ease-out; } @keyframes fade { from { opacity: 0; } } app-hub, app-studio { flex: 1; min-height: 0; }
-    .toast { --tone: var(--biller); position: absolute; right: 1.25rem; bottom: 1.25rem; z-index: 10; display: flex; align-items: center; gap: .625rem; max-width: min(28rem, calc(100% - 2.5rem)); padding: .75rem .75rem .75rem 1rem; border-radius: .875rem; background: var(--side); border: 1px solid var(--line); border-left: 4px solid var(--tone); box-shadow: var(--float); animation: pop .25s cubic-bezier(.2, .9, .3, 1.2); } .toast > app-icon { color: var(--tone); flex: none; } .toast span { flex: 1; font-size: .9375rem; } .toast.route { --tone: var(--route); } .toast.passthrough { --tone: var(--passthrough); } .toast.template { --tone: var(--template); } .toast.error { --tone: var(--bad); } @keyframes pop { from { opacity: 0; translate: 0 1rem; scale: .97; } }
-    @media (prefers-reduced-motion: reduce) { .place, .toast { animation: none; } } .offline, .older { margin: 0; padding: .5rem 1rem; background: var(--bad-soft); color: var(--ink); text-align: center; } .older { background: var(--warn-soft); }
-    @media (max-width: 860px) { .toast { right: .75rem; left: .75rem; bottom: .75rem; max-width: none; } :host { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; } main { grid-area: 2 / 1; } nav { grid-area: 3 / 1; } nav { flex-direction: row; justify-content: space-around; padding: .25rem; overflow-x: auto; } nav button { padding: .375rem .25rem; flex: 1; font-size: .6875rem; min-width: 3.25rem; } nav .mark { display: none; } .who { grid-area: 1 / 1; display: flex; justify-content: flex-end; gap: 1rem; align-items: center; padding: .125rem 1rem; } .who > span { order: -1; margin-right: auto; } .who button { display: flex; align-items: center; padding: .5rem 0; } .who app-icon { width: 1rem; height: 1rem; } }
+    :host { display: flex; flex-direction: column; min-height: 100dvh; }
+    header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: .75rem; height: var(--bar); padding: 0 1rem 0 1.125rem; background: var(--card); border-bottom: 1px solid var(--line); }
+    .mark { display: flex; align-items: center; gap: .625rem; color: var(--ink); text-decoration: none; font-weight: 680; font-stretch: 112%; font-size: 1.0625rem; letter-spacing: -.02em; white-space: nowrap; border-radius: .375rem; } .mark svg { width: 1.75rem; height: 1.75rem; fill: none; stroke: var(--ours); stroke-width: 3.25; stroke-linecap: round; stroke-linejoin: round; } .mark .in { stroke: var(--theirs); }
+    .only { padding: .125rem .5625rem; border-radius: 1rem; background: var(--warn-soft); color: var(--warn); font-size: .8125rem; font-weight: 600; white-space: nowrap; }
+    header .grow { display: flex; justify-content: center; } header app-box { max-width: 44rem; }
+    nav { display: flex; gap: .125rem; } nav a { display: flex; align-items: center; gap: .4375rem; padding: .4375rem .75rem; border-radius: .5rem; color: var(--soft); text-decoration: none; font-weight: 560; } nav a:hover { background: var(--hover); color: var(--ink); } nav a[aria-current] { color: var(--ink); background: var(--well); } nav app-icon { width: 1.125rem; height: 1.125rem; }
+    .country { field-sizing: content; max-width: 11rem; border-color: transparent; background-color: transparent; font-weight: 560; color: var(--soft); } .country:hover { background: var(--hover); }
+    .me { position: relative; } .new .btn { padding-inline: .625rem .875rem; } .new .pop { width: 11.5rem !important; right: auto; left: 0; } .me .ico { border-radius: 50%; background: var(--well); font-weight: 640; font-size: .8125rem; color: var(--ink); } .me .pop { right: 0; top: calc(100% + .375rem); width: 13rem; padding: .375rem; } .me p { padding: .5rem .75rem; font-weight: 600; border-bottom: 1px solid var(--line); margin-bottom: .375rem; overflow-wrap: anywhere; } .me a { color: inherit; text-decoration: none; } .me .opt app-icon { color: var(--muted); width: 1.125rem; height: 1.125rem; }
+    /* Something is going on. */
+    .line { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; } .line::after { content: ''; position: absolute; inset: 0; width: 30%; background: linear-gradient(90deg, var(--ours), var(--theirs)); animation: run 1s ease-in-out infinite; } @keyframes run { from { translate: -100%; } to { translate: 340%; } }
+    .bar { padding: .5rem 1rem; text-align: center; background: var(--warn-soft); } .bar.bad { background: var(--bad-soft); }
+    main { flex: 1; min-width: 0; display: flex; flex-direction: column; } main > * { flex: 1; min-width: 0; }
+    .toast { position: fixed; z-index: 60; left: 50%; bottom: 1.25rem; translate: -50%; display: flex; align-items: center; gap: .75rem; width: max-content; max-width: min(40rem, calc(100vw - 1.5rem)); padding: .5rem .5rem .5rem .875rem; border-radius: .875rem; background: var(--card); border: 1px solid var(--line-strong); box-shadow: var(--float); animation: rise .22s cubic-bezier(.2, .8, .3, 1.1); } .toast.up { bottom: 5.5rem; } .toast > app-icon { color: var(--good); } .toast.bad > app-icon { color: var(--bad); } .toast.info > app-icon { color: var(--muted); } .toast p { padding: .25rem 0; overflow-wrap: anywhere; max-height: 9rem; overflow-y: auto; } @keyframes rise { from { opacity: 0; translate: -50% .75rem; } }
+    .drop { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: var(--shade); } .drop div { display: grid; justify-items: center; gap: .25rem; padding: 2.5rem 3.5rem; border-radius: 1.25rem; background: var(--card); border: 2px dashed var(--ours); } .drop app-icon { width: 2.25rem; height: 2.25rem; color: var(--ours); } .drop p { font-weight: 640; font-size: 1.125rem; } .drop span { color: var(--muted); }
+    @media (max-width: 1080px) { nav a span { display: none; } }
+    @media (max-width: 720px) { header { gap: .375rem; padding: 0 .5rem 0 .75rem; } .country { max-width: 6rem; padding-inline: .25rem; } /* There is little room, so it gets all of it while someone types. */ header app-box:focus-within { position: absolute; z-index: 2; inset: .625rem .5rem auto; width: auto; } }
   `,
 })
 export class App {
+  protected readonly desk = inject(Desk);
+  protected readonly nav = inject(Nav);
   protected readonly session = inject(Session);
   protected readonly theme = inject(Theme);
-  protected readonly store = inject(Store);
-  protected readonly hub = inject(HubStore);
-  protected readonly place = this.hub.place;
-  protected readonly hubView = computed(() => (this.place() === 'studio' ? null : (this.place() as HubView)));
-  private readonly icons: Record<string, IconName> = { biller: 'biller', route: 'route', passthrough: 'pass', template: 'template' };
-  protected readonly places: { id: Place; name: string; icon: IconName; tone: string }[] = [
-    { id: 'talk', name: 'Ask', icon: 'ask', tone: '' },
-    ...AGENTS.map((a) => ({ id: a.kind, name: a.name, icon: this.icons[a.kind], tone: a.kind })),
-    { id: 'studio', name: 'Transform', icon: 'transform', tone: 'template' },
-    { id: 'history', name: 'Changes', icon: 'history', tone: '' },
-  ];
+  private readonly works = inject(Works);
+  protected readonly records = inject(Records);
+  private readonly partners = inject(Partners);
+  protected readonly LOCKED = LOCKED;
+  protected readonly menu = signal(false);
+  protected readonly making = signal(false);
+  protected readonly kinds: ['biller' | 'route' | 'passthrough', string][] = [['biller', 'Biller'], ['route', 'Route'], ['passthrough', 'Pass-through']];
+  protected readonly dropping = signal(false);
+  private readonly box = viewChild(Box);
+  private readonly home = viewChild(Home);
 
   constructor() {
-    // Nothing is loaded before someone has signed in. Signing out reloads the page, so this starts once.
-    effect(() => this.session.auuid() && untracked(() => void this.store.start().then(() => this.hub.load())));
+    effect(() => {
+      if (!this.session.auuid()) return;
+      untracked(() => {
+        this.works.start();
+        this.partners.start();
+        void this.desk.start();
+      });
+    });
+    effect(() => {
+      this.nav.page();
+      this.nav.parts();
+      // What can be undone is on the page before. What was said just now is about this one.
+      if (untracked(() => Date.now() - (this.desk.toast()?.at ?? 0)) > 600) this.desk.toast.set(null);
+    });
+    effect(() => {
+      const work = this.works.current();
+      document.title = (work ? work.name + ', ' : '') + 'Biller AI';
+    });
   }
 
-  protected go(place: Place) {
-    this.place.set(place);
-    if (place === 'history') {
-      this.hub.history.set(null);
-      void this.hub.loadHistory();
-    }
+  @HostListener('document:click') protected shut() {
+    this.menu.set(false);
+    this.making.set(false);
   }
-  protected leave() {
-    if (!(this.hub.edits() || this.hub.panel()?.mode === 'create' || this.store.changes()) || confirm('Sign out? Changes you have not saved will be lost.')) this.session.signOut();
+  @HostListener('document:keydown.escape') protected escape() {
+    this.shut();
   }
-  protected home() {
-    this.hub.reset();
-    this.go('talk');
+  protected act(action: { run: () => void }) {
+    this.desk.toast.set(null);
+    action.run();
+  }
+
+  @HostListener('document:dragover', ['$event']) protected over(event: DragEvent) {
+    if (!event.dataTransfer?.types.includes('Files') || !this.session.auuid()) return;
+    event.preventDefault();
+    this.dropping.set(true);
+  }
+  @HostListener('document:dragleave', ['$event']) protected out(event: DragEvent) {
+    if (!event.relatedTarget) this.dropping.set(false);
+  }
+  @HostListener('document:drop', ['$event']) protected dropped(event: DragEvent) {
+    if (!this.dropping()) return;
+    event.preventDefault();
+    this.dropping.set(false);
+    (this.home()?.box() ?? this.box())?.files(event.dataTransfer?.files);
   }
 }

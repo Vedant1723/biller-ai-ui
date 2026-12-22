@@ -1,13 +1,13 @@
 import { inject, Injectable } from '@angular/core';
 import { ApiError } from './api-error';
-import { Built, Contract, ContractKind, FeedbackResult, FieldPreset, GenerateResult, LearningStatus, ModelStatus, Operation, ParsedDocument, Payloads, Preset, Rules, TestInput, TestResult } from './models';
+import { Answer, Asked, Built, Change, Choices, Copies, Draft, Guess, Json, Kind, Knowledge, LearningStatus, LivePartner, Onboarded, Operation, Params, Part, Past, Place, Preset, Search, Side, Sought, Status, View, Worth } from './models';
 import { Session } from './session';
 import { Progress, Uploader } from './upload';
 
 export { ApiError };
 
 /** The backend this page needs: API_LEVEL in the backend's app/version.py. Raise both together. */
-export const NEEDS_API_LEVEL = 2;
+export const NEEDS_API_LEVEL = 3;
 
 interface Envelope<T> {
   st: boolean;
@@ -15,33 +15,10 @@ interface Envelope<T> {
   data: T;
 }
 
-function context(payloads: Payloads, rules: Rules, message: string, useLearned: boolean) {
-  const request = payloads.direction === 'REQUEST';
-  return {
-    direction: payloads.direction,
-    type: payloads.sourceFormat + 'TO' + payloads.targetFormat,
-    source: payloads.source,
-    target: payloads.target,
-    headers: request ? parseObject(payloads.headers) : {},
-    additionalProperties: request ? parseObject(payloads.properties) : {},
-    ...rules,
-    message,
-    use_learned: useLearned,
-  };
-}
-
-export function parseObject(text: string): Record<string, unknown> {
-  if (!text.trim()) return {};
-  const value: unknown = JSON.parse(text);
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected a JSON object.');
-  return value as Record<string, unknown>;
-}
-
 function describe(status: number, data: unknown): string {
   const detail = (data as { detail?: unknown } | null)?.detail;
   if (status === 401 && typeof detail === 'string' && detail.includes('AUUID')) return detail;
-  if (status === 401 || status === 403)
-    return 'The service did not accept this connection. Check the gateway or ingress identity settings.';
+  if (status === 401 || status === 403) return 'The service did not accept this connection. Check the gateway or ingress identity settings.';
   if (status === 413) return 'This is larger than a proxy in front of the backend accepts. Use shorter samples, or have its request size limit raised.';
   if (status === 404 && detail === 'Not Found') return 'The deployed backend does not have this feature yet. Deploy the latest version.';
   if (typeof detail === 'string' && detail) return detail;
@@ -58,11 +35,17 @@ function describe(status: number, data: unknown): string {
   return `The service returned an error (${status}).`;
 }
 
+/** The fields the backend takes. What it worked out itself is not sent back. */
+export function partOf(view: Part): Part {
+  const { direction, source_format, target_format, template, source, headers, properties, target, notes } = view;
+  return { direction, source_format, target_format, template, source, headers, properties, target, notes: notes ?? {} };
+}
+
 @Injectable({ providedIn: 'root' })
 export class Api {
   private readonly session = inject(Session);
   private base = '/transformation-agent';
-  private readonly uploader = new Uploader((path, body) => this.post(path, body));
+  private readonly uploader = new Uploader((path, body) => this.call(`transformations/${path}`, body));
 
   /** config.json is read at start-up so one build can be deployed to every environment. */
   async configure() {
@@ -85,81 +68,106 @@ export class Api {
     }
   }
 
-  generate(payloads: Payloads, rules: Rules, message = '', useLearned = false) {
-    return this.post<GenerateResult>('generate', context(payloads, rules, message, useLearned));
+  // ---------------------------------------------------------------- transformations
+
+  open(part: Part) {
+    return this.call<View>('workbench/open', partOf(part));
+  }
+  change(part: Part, changes: Change[], text = '') {
+    return this.call<View & Asked>('workbench/change', { part: partOf(part), changes, text });
+  }
+  build(request: { text?: string; request?: string; response?: string; failure?: string; preset?: string; ours?: Partial<Record<Side, string>>; country?: string }) {
+    return this.call<Built>('workbench/build', request);
+  }
+  live(opco: string, flow: string, tenant = '') {
+    return this.call<Built>('workbench/live', { opco, flow, tenant });
+  }
+  draftTemplate(request: { opco: string; parts: Part[]; params?: Params; name?: string; partner?: string; api?: string; values?: Json; complete?: boolean }) {
+    return this.call<Draft>('workbench/draft', { ...request, params: request.params ?? {}, parts: request.parts.map(partOf) });
+  }
+  /** The same change in the other countries where this partner is live, each as a draft. */
+  elsewhere(opco: string, parts: Part[], params: Params) {
+    return this.call<{ places: Place[]; unclear: string[] }>('workbench/elsewhere', { opco, params, parts: parts.map(partOf) });
+  }
+  /** A live template for other countries, a draft for each. Without countries: only where it and its partner are live. */
+  replicate(opco: string, params: Params, parts: Part[], to: { opco: string; name?: string; tenant?: string; texts?: Record<string, string> }[]) {
+    return this.call<Copies>('workbench/replicate', { opco, params, parts: parts.map(partOf), to });
+  }
+  approve(parts: Part[]) {
+    return this.call<{ saved: Side[] }>('workbench/approve', { parts: parts.map(partOf) });
   }
 
-  test(template: string, payloads: Payloads, input: unknown) {
-    const { headers, additionalProperties } = context(payloads, EMPTY, '', false);
-    // A suggested input is a complete envelope that already carries its own metadata.
-    const envelope = !!input && typeof input === 'object' && 'inputRequest' in input;
-    return this.post<TestResult>('test', {
-      template,
-      direction: payloads.direction,
-      source_format: payloads.sourceFormat,
-      target_format: payloads.targetFormat,
-      input_payload: input,
-      ...(envelope ? {} : { headers, additionalProperties }),
-    });
+  // ---------------------------------------------------------------- the organisation's records
+
+  status() {
+    return this.call<Status>('biller-ai/status');
+  }
+  /** Only this kind is looked for. deep: a template that is not known yet may be looked up in Sculpt, which is one call to it. */
+  find(query: string, opco: string, kind: Sought, deep = false) {
+    return this.call<Search>('biller-ai/find', { query, opco, kind, deep });
+  }
+  /** Read the list of billers of a country again. The search uses one that is up to 12 hours old. */
+  listBillers(opco: string) {
+    return this.call<{ count: number; loading: boolean; problem: string; read_at: string }>('biller-ai/billers', { opco });
+  }
+  choices(opco: string) {
+    return this.call<Choices>('biller-ai/choices', { opco });
+  }
+  /** Everything of one partner that is live, in every country. */
+  partner(id: string) {
+    return this.call<LivePartner>('biller-ai/partner', { id });
+  }
+  ask(prompt: string, opco: string, context: unknown, pending: unknown) {
+    return this.call<Answer>('biller-ai/ask', { prompt, opco, context: context ?? null, pending: pending ?? null });
+  }
+  read(kind: Kind, opco: string, params: Params) {
+    return this.call<Answer>('biller-ai/read', { kind, opco, id: params.id, routeId: params.routeId ?? '', tenantId: params.tenantId ?? '' });
+  }
+  draft(action: Draft['action'], kind: Kind, opco: string, params: Params, body: Json) {
+    return this.call<Draft>('biller-ai/draft', { action, kind, opco, params, body });
+  }
+  create(kind: Kind, opco: string, values: Json) {
+    return this.call<Draft>('biller-ai/new', { kind, opco, values });
+  }
+  apply({ action, kind, opco, params, body, fingerprint, source, keys }: Draft) {
+    return this.call<Answer>('biller-ai/apply', { action, kind, opco, params, body, fingerprint, ...(source ? { source } : {}), ...(keys ? { keys } : {}), confirmed: true });
+  }
+  async history() {
+    return (await this.call<{ changes: Past[] }>('biller-ai/history')).changes;
   }
 
-  inputs(template: string, payloads: Payloads, xmlRoot: string) {
-    return this.post<{ input_payload: unknown; input_scenarios: TestInput[]; warnings: string[] }>('tools', {
-      action: 'generate_payload',
-      template,
-      source_format: payloads.sourceFormat,
-      direction: payloads.direction,
-      xml_root: xmlRoot,
-    });
-  }
-
-  approve(payloads: Payloads, rules: Rules, template: string, expected: string, comment: string) {
-    return this.post<FeedbackResult>('feedback', {
-      context: context(payloads, rules, '', false),
-      template,
-      expected_output: expected,
-      comment,
-      approved: true,
-      sanitized: true,
-    });
-  }
+  // ---------------------------------------------------------------- documents and standard APIs
 
   /** Reads a partner document of up to 10 MB, however small the requests have to be on the way. */
   document(file: File, progress?: Progress) {
     return this.uploader.document(file, progress);
   }
-
-  onboard(operation: Operation, preset: string, useLearned: boolean) {
+  onboard(operation: Operation, preset: string) {
     const { request, response, errorResponse } = operation;
     const side = (sample: Operation['request']) => sample && { format: sample.format, payload: sample.payload, fields: sample.fields ?? [] };
     // The plan was made for one standard API; with another one chosen, the service matches fields itself.
     const plan = operation.plan && operation.planPreset === preset ? operation.plan : undefined;
-    return this.post<Built>('onboard', { preset, request: side(request), response: side(response), errorResponse: side(errorResponse), use_learned: useLearned, ...(plan ? { plan } : {}) });
+    return this.call<Onboarded>('transformations/onboard', { preset, request: side(request), response: side(response), errorResponse: side(errorResponse), use_learned: true, run_tests: false, ...(plan ? { plan } : {}) });
+  }
+  async presets() {
+    return (await this.call<{ presets: Preset[] }>('transformations/presets')).presets;
+  }
+  async savePreset(preset: { action?: 'delete'; id?: string } & Partial<Omit<Preset, 'id' | 'custom'>>) {
+    return (await this.call<{ presets: Preset[] }>('transformations/presets', preset)).presets;
   }
 
-  presets() {
-    return this.post<{ presets: Preset[] }>('presets');
-  }
-  savePreset(preset: { action?: 'delete'; id?: string } & Partial<Omit<Preset, 'id' | 'custom'>>) {
-    return this.post<{ presets: Preset[] }>('presets', preset);
-  }
-  classify(items: { id: string; payload: string; format: string }[]) {
-    return this.post<{ items: (Contract & { id: string })[] }>('contracts/classify', { items });
-  }
-  fieldPresets() {
-    return this.call<{ presets: FieldPreset[] }>('transformations/contracts/presets');
-  }
-  saveFieldPreset(preset: { action?: 'delete'; id?: string; name?: string; kind?: ContractKind; fields?: Record<string, unknown> }) {
-    return this.post<{ presets: FieldPreset[] }>('contracts/presets', preset);
-  }
-  appendPreset(payload: string, format: string, kind: Exclude<ContractKind, 'other'>, fields: Record<string, unknown>) {
-    return this.post<{ payload: string; added: string[]; kept: string[]; path: string; contract: Contract }>('contracts/append', { payload, format, kind, fields });
-  }
-  async model() {
-    return (await this.post<{ field_model?: ModelStatus }>('model')).field_model ?? null;
-  }
+  // ---------------------------------------------------------------- learning
 
-  /** How far learning from live templates is, in every country. */
+  /** What was found in the live templates while they were read. */
+  worth(opco = '') {
+    return this.call<Worth>('biller-ai/review', { opco });
+  }
+  knowledge() {
+    return this.call<Knowledge>('biller-ai/knowledge');
+  }
+  tryName(name: string, side: Side) {
+    return this.call<Guess>('biller-ai/knowledge/try', { name, side });
+  }
   learning() {
     return this.call<LearningStatus>('biller-ai/learning');
   }
@@ -169,10 +177,6 @@ export class Api {
   }
   stopLearning() {
     return this.call<LearningStatus>('biller-ai/learning/stop', {});
-  }
-
-  private post<T>(operation: string, body?: unknown): Promise<T> {
-    return this.call(`transformations/${operation}`, body);
   }
 
   /** Sends a POST, or a GET when there is no body. */
@@ -198,5 +202,3 @@ export class Api {
     return envelope.data;
   }
 }
-
-export const EMPTY: Rules = { mappings: {}, validations: [], conditions: [], filters: [] };
