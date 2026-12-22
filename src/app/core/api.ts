@@ -125,7 +125,17 @@ export class Api {
     // PDF, Word and Excel are compressed already; they go as they are when gzip would not help.
     const packed = await gzip(bytes);
     const smaller = packed && packed.length < bytes.length * 0.9;
-    return this.post<ParsedDocument>('documents', { filename: file.name, content: base64(smaller ? packed : bytes), ...(smaller ? { encoding: 'gzip' } : {}) });
+    const data = smaller ? packed : bytes;
+    const encoding = smaller ? { encoding: 'gzip' } : {};
+    if (data.length <= PART) return this.post<ParsedDocument>('documents', { filename: file.name, content: base64(data), ...encoding });
+    // Larger files (PDF, Word and Excel barely compress) go in parts, so no request is over a proxy's 1 MB limit.
+    // getRandomValues works on plain-HTTP pages too, unlike randomUUID.
+    const upload = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+    const parts = Math.ceil(data.length / PART);
+    for (let index = 0; index < parts; index++) {
+      await this.post('documents/parts', { upload, index, content: base64(data.subarray(index * PART, (index + 1) * PART)) });
+    }
+    return this.post<ParsedDocument>('documents', { filename: file.name, upload, parts, ...encoding });
   }
 
   onboard(operation: Operation, preset: string, useLearned: boolean) {
@@ -186,6 +196,9 @@ export class Api {
 }
 
 export const EMPTY: Rules = { mappings: {}, validations: [], conditions: [], filters: [] };
+
+/** Bytes per request: base64 makes 600 KB about 800 KB, safely under the 1 MB request limit nginx has by default. */
+export const PART = 600_000;
 
 /** gzip with the browser's own CompressionStream; null where the browser has none. */
 export async function gzip(bytes: Uint8Array): Promise<Uint8Array | null> {
