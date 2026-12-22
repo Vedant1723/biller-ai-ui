@@ -33,7 +33,7 @@ import { Icon } from './icon';
       @if (store.partners().length) {
         <h2>Partners</h2>
         @for (p of store.partners(); track p.id) {
-          <div class="row" [class.on]="p.id === store.partnerId()"><button class="open" (click)="store.go('partner', p.id); closed.emit()">{{ p.partner }}</button></div>
+          <div class="row" [class.on]="p.id === store.partnerId()"><button class="open" [title]="p.partner" (click)="store.go('partner', p.id); closed.emit()"><span class="title">{{ p.partner }}</span></button></div>
         }
       }
       @for (group of groups(); track group.name) {
