@@ -311,3 +311,24 @@ describe('uploads', () => {
     expect(sent[1].encoding).toBeUndefined();
   });
 });
+
+describe('large uploads', () => {
+  it('sends a file that does not compress in parts, each under the limit, then joins them', async () => {
+    const { Api, PART } = await import('./api');
+    TestBed.resetTestingModule();
+    const api = TestBed.inject(Api);
+    const sent: { path: string; body: Record<string, unknown> }[] = [];
+    (api as unknown as { post: (path: string, body: unknown) => Promise<unknown> }).post = async (path, body) => (sent.push({ path, body: body as Record<string, unknown> }), {});
+    const pdf = new Uint8Array(PART * 2 + 1000);
+    for (let i = 0; i < pdf.length; i += 65536) crypto.getRandomValues(pdf.subarray(i, i + 65536));
+    await api.document({ name: 'big.pdf', arrayBuffer: async () => pdf.slice().buffer } as unknown as File);
+    const parts = sent.filter((s) => s.path === 'documents/parts');
+    expect(parts.map((p) => p.body['index'])).toEqual([0, 1, 2]);
+    expect(parts.every((p) => (p.body['content'] as string).length < 1_000_000)).toBe(true);
+    const last = sent.at(-1)!;
+    expect(last.path).toBe('documents');
+    expect(last.body).toEqual({ filename: 'big.pdf', upload: parts[0].body['upload'], parts: 3 });
+    const joined = parts.map((p) => atob(p.body['content'] as string)).join('');
+    expect(joined.length).toBe(pdf.length);
+  });
+});
