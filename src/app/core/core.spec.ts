@@ -300,8 +300,10 @@ describe('uploads', () => {
     (api as unknown as { post: (path: string, body: unknown) => Promise<unknown> }).post = async (_path, body) => (sent.push(body as never), {});
     const contract = JSON.stringify({ openapi: '3.0.1', info: { description: 'meter token payment '.repeat(20000) } });
     const random = crypto.getRandomValues(new Uint8Array(60000));
-    await api.document(new File([contract], 'contract.json'));
-    await api.document(new File([random], 'scan.pdf'));
+    // Some test DOMs have no File.arrayBuffer; browsers do.
+    const file = (name: string, bytes: Uint8Array) => ({ name, arrayBuffer: async () => bytes.slice().buffer }) as unknown as File;
+    await api.document(file('contract.json', new TextEncoder().encode(contract)));
+    await api.document(file('scan.pdf', random));
     if (await gzip(new Uint8Array([1]))) {
       expect(sent[0].encoding).toBe('gzip');
       expect(sent[0].content.length).toBeLessThan(contract.length / 5);
