@@ -121,9 +121,11 @@ export class Api {
 
   async document(file: File) {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    let binary = '';
-    for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
-    return this.post<ParsedDocument>('documents', { filename: file.name, content: btoa(binary) });
+    // Contracts (JSON, YAML, XML) shrink several times when gzipped, so they fit under a proxy's request limit.
+    // PDF, Word and Excel are compressed already; they go as they are when gzip would not help.
+    const packed = await gzip(bytes);
+    const smaller = packed && packed.length < bytes.length * 0.9;
+    return this.post<ParsedDocument>('documents', { filename: file.name, content: base64(smaller ? packed : bytes), ...(smaller ? { encoding: 'gzip' } : {}) });
   }
 
   onboard(operation: Operation, preset: string, useLearned: boolean) {
@@ -184,3 +186,20 @@ export class Api {
 }
 
 export const EMPTY: Rules = { mappings: {}, validations: [], conditions: [], filters: [] };
+
+/** gzip with the browser's own CompressionStream; null where the browser has none. */
+export async function gzip(bytes: Uint8Array): Promise<Uint8Array | null> {
+  if (typeof CompressionStream === 'undefined') return null;
+  try {
+    const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new CompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
+export function base64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  return btoa(binary);
+}
