@@ -290,3 +290,22 @@ describe('document plan', () => {
     expect('plan' in (sent[1] as object)).toBe(false);
   });
 });
+
+describe('uploads', () => {
+  it('gzips a contract that shrinks, and sends what is already compressed as it is', async () => {
+    const { Api, gzip } = await import('./api');
+    TestBed.resetTestingModule();
+    const api = TestBed.inject(Api);
+    const sent: { content: string; encoding?: string }[] = [];
+    (api as unknown as { post: (path: string, body: unknown) => Promise<unknown> }).post = async (_path, body) => (sent.push(body as never), {});
+    const contract = JSON.stringify({ openapi: '3.0.1', info: { description: 'meter token payment '.repeat(20000) } });
+    const random = crypto.getRandomValues(new Uint8Array(60000));
+    await api.document(new File([contract], 'contract.json'));
+    await api.document(new File([random], 'scan.pdf'));
+    if (await gzip(new Uint8Array([1]))) {
+      expect(sent[0].encoding).toBe('gzip');
+      expect(sent[0].content.length).toBeLessThan(contract.length / 5);
+    }
+    expect(sent[1].encoding).toBeUndefined();
+  });
+});
