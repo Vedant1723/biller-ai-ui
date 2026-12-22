@@ -44,7 +44,7 @@ const LABEL: Record<Kind, string> = { lookup: 'Lookup', payment: 'Process transa
               <div class="row">
                 <button type="button" class="use" [disabled]="busy()" (click)="add(p)">
                   <b>{{ p.name }}</b>
-                  <span>{{ p.learned ? 'Used together in ' + p.uses + (p.uses === 1 ? ' transformation' : ' transformations') : names(p) }}</span>
+                  <span>{{ p.learned ? 'Used together in ' + p.uses + (p.live ? ' live template' : ' transformation') + (p.uses === 1 ? '' : 's') : names(p) }}</span>
                 </button>
                 @if (p.custom) { <button type="button" class="icon small" [attr.aria-label]="'Delete preset ' + p.name" (click)="remove(p)"><app-icon name="trash" /></button> }
               </div>
@@ -124,7 +124,8 @@ export class ContractBar {
     const words = this.query().trim().toLowerCase();
     const mine = this.store.fieldPresets().filter((p) => p.kind === kind && (!words || (p.name + ' ' + Object.keys(p.fields).join(' ')).toLowerCase().includes(words)));
     return [
-      { name: 'From your transformations', items: mine.filter((p) => p.learned) },
+      { name: 'From your transformations', items: mine.filter((p) => p.learned && !p.live) },
+      { name: 'From live templates', items: mine.filter((p) => p.live) },
       { name: 'Saved', items: mine.filter((p) => p.custom) },
       { name: 'Common', items: mine.filter((p) => !p.learned && !p.custom) },
     ].filter((g) => g.items.length);

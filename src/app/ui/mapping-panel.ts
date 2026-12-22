@@ -225,7 +225,8 @@ export class MappingPanel {
 
 function reason(text: string): string {
   if (text.startsWith('Mapping from a similar')) return 'Used in a similar payload you approved.';
-  if (text.startsWith('Matched by the model')) return 'Learned from mappings you approved before.';
+  if (text.startsWith('Used in a live template')) return 'A live template with the same output uses this.';
+  if (text.startsWith('Matched by the model')) return 'Learned from other templates.';
   if (text.startsWith('Common billing term')) return 'Billers often use these names for the same thing.';
   return text.startsWith('Suggested') ? text + '.' : 'The names are similar.';
 }

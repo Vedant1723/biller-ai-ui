@@ -24,7 +24,7 @@ import { SideForm } from './side-form';
       </section>
 
       <div class="bottom">
-        <label class="toggle" title="Start from mappings you approved for payloads like these"><input type="checkbox" [checked]="learned()" (change)="learned.set($any($event.target).checked)" />Reuse approved mappings</label>
+        <label class="toggle" title="Start from approved mappings and live templates"><input type="checkbox" [checked]="learned()" (change)="learned.set($any($event.target).checked)" />Use what it has learned</label>
         <span class="grow" role="status">{{ note() }}</span>
         <button class="primary" [disabled]="!!store.busy()" title="Ctrl + Enter">{{ label() }}</button>
       </div>

@@ -1,13 +1,13 @@
 import { inject, Injectable } from '@angular/core';
 import { ApiError } from './api-error';
-import { Built, Contract, ContractKind, FeedbackResult, FieldPreset, GenerateResult, ModelStatus, Operation, ParsedDocument, Payloads, Preset, Rules, TestInput, TestResult } from './models';
+import { Built, Contract, ContractKind, FeedbackResult, FieldPreset, GenerateResult, LearningStatus, ModelStatus, Operation, ParsedDocument, Payloads, Preset, Rules, TestInput, TestResult } from './models';
 import { Session } from './session';
 import { Progress, Uploader } from './upload';
 
 export { ApiError };
 
 /** The backend this page needs: API_LEVEL in the backend's app/version.py. Raise both together. */
-export const NEEDS_API_LEVEL = 1;
+export const NEEDS_API_LEVEL = 2;
 
 interface Envelope<T> {
   st: boolean;
@@ -157,6 +157,18 @@ export class Api {
   }
   async model() {
     return (await this.post<{ field_model?: ModelStatus }>('model')).field_model ?? null;
+  }
+
+  /** How far learning from live templates is, in every country. */
+  learning() {
+    return this.call<LearningStatus>('biller-ai/learning');
+  }
+  /** Read the live templates of these countries, or of all of them, and learn from them. It runs in the backend. */
+  learn(opcos: string[] = []) {
+    return this.call<LearningStatus>('biller-ai/learning', { opcos });
+  }
+  stopLearning() {
+    return this.call<LearningStatus>('biller-ai/learning/stop', {});
   }
 
   private post<T>(operation: string, body?: unknown): Promise<T> {

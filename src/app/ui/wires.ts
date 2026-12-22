@@ -162,7 +162,8 @@ export class Wires {
     if (row.reason.startsWith('Confirmed')) return 'Reused from a payload you approved.';
     if (row.reason.startsWith('Mapping from a similar')) return 'Reused from a similar approved payload. Check that it means the same thing here.';
     if (row.reason === 'Fixed value') return 'This value is sent every time.';
-    if (row.reason.startsWith('Matched by the model')) return 'The model matched this from mappings you approved for other payloads. Check it.';
+    if (row.reason.startsWith('Used in a live template')) return 'A live template with the same output fields uses this.';
+    if (row.reason.startsWith('Matched by the model')) return 'The model matched this from live templates and approved mappings. Check it.';
     if (row.reason.startsWith('Common billing term')) return 'Billers often use these names for the same thing. Check that it is true here.';
     if (row.reason === 'Explicit mapping') return 'You connected this.';
     if (row.reason.startsWith('Suggested')) return `${row.reason}. Check that this is the rule you want.`;

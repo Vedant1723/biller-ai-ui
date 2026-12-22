@@ -69,8 +69,17 @@ export interface GenerateResult {
   learned_match?: 'exact' | 'similar' | 'none';
   learned_mapping_count?: number;
   model_mapping_count?: number;
+  /** A live Sculpt template with the same output fields, whose mappings were used. */
+  live_template?: LiveTemplate | null;
+  live_mapping_count?: number;
   unmapped_fields?: string[];
   contract?: Contract;
+}
+
+export interface LiveTemplate {
+  flow: string;
+  country: string;
+  uses: number;
 }
 
 /** Which organisation contract a payload is. Worked out by the service from what its fields mean. */
@@ -90,8 +99,9 @@ export interface FieldPreset {
   kind: Exclude<ContractKind, 'other'>;
   fields: Record<string, unknown>;
   custom?: boolean;
-  /** Seen together in the person's own transformations. */
+  /** Seen together in the person's own transformations, or in live templates. */
   learned?: boolean;
+  live?: boolean;
   uses?: number;
 }
 
@@ -142,6 +152,7 @@ export interface Version {
   learned: 'exact' | 'similar' | 'none';
   learnedCount: number;
   modelCount?: number;
+  live?: LiveTemplate & { count: number };
   edited: boolean;
   /** Set when this is a live template opened from Sculpt. */
   fromSculpt?: boolean;
@@ -281,9 +292,40 @@ export interface Built {
   problems: Partial<Record<Side, string>>;
 }
 
+export interface ModelCheck {
+  tested: number;
+  correct: number;
+  correct_by_name_only: number;
+}
 export interface ModelStatus {
   version: string | null;
   approved_payloads: number;
   learned_mappings: number;
-  check: { tested: number; correct: number; correct_by_name_only: number } | null;
+  check: ModelCheck | null;
+}
+
+/** Learning from the live Sculpt templates of one country. */
+export interface CountryLearning {
+  opco: string;
+  name: string;
+  state: 'never' | 'waiting' | 'running' | 'stopping' | 'done' | 'failed' | 'stopped';
+  problem: string;
+  total: number;
+  read: number;
+  learned: number;
+  changed: number;
+  removed: number;
+  skipped: { reason: string; count: number; example: string }[];
+  started_at: string | null;
+  finished_at: string | null;
+}
+export interface LearningStatus {
+  running: boolean;
+  /** All countries are read; the patterns and the model are being rebuilt. */
+  building: boolean;
+  problem: string;
+  /** How often it runs by itself. 0: only when someone starts it. */
+  every_hours: number;
+  countries: CountryLearning[];
+  learned: { templates: number; patterns: number; fields: number; check: ModelCheck | null; updated_at: string } | null;
 }
