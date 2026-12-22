@@ -68,7 +68,10 @@ describe('learning from live templates', () => {
       status([country('UG', 'Uganda', { state: 'waiting' }), country('KE', 'Kenya', { state: 'running', read: 48, total: 60 })]),
       status([country('UG', 'Uganda', { state: 'done', read: 10, learned: 10, total: 10 }), country('KE', 'Kenya', { state: 'done', read: 60, learned: 55, total: 60 })], { running: true, building: true }),
       status([country('UG', 'Uganda', { state: 'done', read: 10, learned: 10, total: 10, finished_at: '2026-12-22T10:00:00Z' }),
-        country('KE', 'Kenya', { state: 'done', read: 60, learned: 55, total: 60, finished_at: '2026-12-22T09:59:00Z', skipped: [{ reason: 'Disabled in Sculpt', count: 5, example: 'acme-ke-TxnStatus' }] })], { learned, every_hours: 24 }),
+        country('KE', 'Kenya', { state: 'done', read: 60, learned: 55, total: 60, finished_at: '2026-12-22T09:59:00Z', skipped: [
+          { reason: 'No request or response template', count: 3, example: 'a', examples: ['a', 'b', 'c'], unread: false },
+          { reason: 'Could not be read: its output is not JSON', count: 1, example: 'acme-ke-Odd', examples: ['acme-ke-Odd'], unread: true },
+          { reason: 'Disabled in Sculpt', count: 1, example: 'acme-ke-TxnStatus' }] })], { learned, every_hours: 24 }),
     );
     // By name, not in the order they are read.
     expect(ui.names()).toEqual(['Kenya', 'Uganda']);
@@ -88,7 +91,9 @@ describe('learning from live templates', () => {
     expect(ui.text()).toContain('It knows 61 field matches from 28 live templates.');
     expect(ui.text()).toContain('On 40 field matches of partners it was not shown, it chose the right field 38 times. Matching by name alone got 21.');
     expect(ui.rows()[0]).toContain('55 of 60 templates used');
-    expect(ui.rows()[0]).toContain('5 × Disabled in Sculpt, such as acme-ke-TxnStatus');
+    // What has nothing to learn from is told apart from what is worth a look. The last one is as an older backend gives it.
+    expect(ui.rows()[0]).toContain('4 have nothing to learn from:3 × No request or response template, such as a, b and c1 × Disabled in Sculpt, such as acme-ke-TxnStatus');
+    expect(ui.rows()[0]).toContain('1 could not be read:1 × Its output is not JSON, such as acme-ke-Odd');
     // The model and the presets are different now. And nothing asks any more.
     expect(ui.model).toHaveBeenCalledTimes(2);
     expect(ui.presets).toHaveBeenCalledTimes(1);

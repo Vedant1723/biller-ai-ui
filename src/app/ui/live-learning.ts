@@ -36,8 +36,10 @@ const POLL = 1500;
             @if (c.state === 'done' && c.skipped.length) {
               <details>
                 <summary [class.warn]="c.problem">{{ text(c) }}<app-icon name="chevron" /></summary>
-                <p>Not used:</p>
-                <ul>@for (r of c.skipped; track r.reason) { <li>{{ r.count }} × {{ r.reason }}, such as {{ r.example }}</li> }</ul>
+                @for (group of groups(c); track group.title) {
+                  <p>{{ group.title }}</p>
+                  <ul>@for (r of group.reasons; track r.reason) { <li>{{ r.count }} × {{ r.reason }}, such as {{ r.examples }}</li> }</ul>
+                }
               </details>
             } @else {
               <span [class.bad]="c.state === 'failed'" [class.warn]="c.state === 'done' && c.problem">{{ text(c) }}</span>
@@ -53,7 +55,7 @@ const POLL = 1500;
     .head { display: flex; gap: 1rem; align-items: center; justify-content: space-between; margin: 1.25rem 0 .5rem; } .head p { font-size: .9375rem; } .head button { flex: none; }
     ul { list-style: none; margin: 0; padding: 0; } .countries > li { display: grid; grid-template-columns: 11rem minmax(0, 1fr) auto; gap: 1rem; align-items: start; min-height: 2.75rem; padding: .5rem 0; border-top: 1px solid var(--line); } .countries > li > b { font-weight: 500; }
     span, summary { color: var(--soft); overflow-wrap: anywhere; } summary { display: inline-flex; align-items: center; gap: .25rem; cursor: pointer; list-style: none; border-radius: .25rem; } summary::-webkit-details-marker { display: none; } summary app-icon { width: 1rem; height: 1rem; color: var(--muted); transition: transform .15s; } [open] app-icon { transform: rotate(180deg); }
-    details p, details li { color: var(--muted); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; } details p { margin-top: .25rem; } .quiet { margin: -.1875rem 0; }
+    details p, details li { color: var(--muted); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; } details p { margin-top: .5rem; color: var(--soft); } details li { padding-left: 1rem; text-indent: -1rem; } .quiet { margin: -.1875rem 0; }
     /* Reading a finished country again is rarely needed, so it only shows for the row someone is at. */
     @media (hover: hover) { .settled .quiet:not(:focus-visible) { opacity: 0; } .settled:hover .quiet { opacity: 1; } }
     @media (max-width: 640px) { .head { align-items: flex-start; flex-direction: column; gap: .5rem; } .countries > li { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; } .countries > li > :is(span, details) { grid-column: 1 / -1; grid-row: 2; } }
@@ -76,7 +78,7 @@ export class LiveLearning implements OnDestroy {
     const s = this.state()!;
     const names = s.countries.filter((c) => c.state === 'running').map((c) => c.name);
     const waiting = s.countries.filter((c) => c.state === 'waiting').length;
-    if (names.length) return `Reading ${new Intl.ListFormat('en').format(names)}.` + (waiting ? ` ${waiting} more ${waiting === 1 ? 'is' : 'are'} waiting.` : '');
+    if (names.length) return `Reading ${list(names)}.` + (waiting ? ` ${waiting} more ${waiting === 1 ? 'is' : 'are'} waiting.` : '');
     if (waiting) return `${waiting} ${waiting === 1 ? 'country is' : 'countries are'} waiting.`;
     if (s.countries.some((c) => c.state === 'stopping')) return 'Stopping after the current page.';
     if (s.running) return 'Putting together what was read.';
@@ -129,6 +131,17 @@ export class LiveLearning implements OnDestroy {
     }
   }
 
+  /** Why templates were not used: most have nothing to learn from, and only the others are worth a look. */
+  protected groups(c: CountryLearning) {
+    const unread = 'Could not be read';
+    const reasons = c.skipped.map((s) => ({ ...s, unread: s.unread ?? s.reason.startsWith(unread), examples: list(s.examples?.length ? s.examples : [s.example]) }));
+    const total = (group: typeof reasons) => group.reduce((sum, r) => sum + r.count, 0);
+    const [nothing, failed] = [reasons.filter((r) => !r.unread), reasons.filter((r) => r.unread)];
+    return [
+      { title: `${total(nothing)} ${total(nothing) === 1 ? 'has' : 'have'} nothing to learn from:`, reasons: nothing },
+      { title: `${total(failed)} could not be read:`, reasons: failed.map((r) => ({ ...r, reason: r.reason.replace(/^Could not be read: (.)/, (_, first: string) => first.toUpperCase()) })) },
+    ].filter((group) => group.reasons.length);
+  }
   protected going(c: CountryLearning) {
     return BUSY.includes(c.state);
   }
@@ -148,6 +161,8 @@ export class LiveLearning implements OnDestroy {
     }
   }
 }
+
+const list = (names: string[]) => new Intl.ListFormat('en-GB').format(names);
 
 function when(iso: string): string {
   const at = new Date(iso);
