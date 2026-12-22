@@ -1,207 +1,342 @@
+export type Json = Record<string, unknown>;
 export type Format = 'JSON' | 'XML' | 'ISO';
 export type Direction = 'REQUEST' | 'RESPONSE';
+export type Side = 'request' | 'response';
 export type Scalar = string | number | boolean | null;
+export type Kind = 'biller' | 'route' | 'passthrough' | 'template';
 
-export interface Validation {
-  field: string;
-  type: string;
-  value?: string | number;
-  on_failure?: 'stop' | 'fallback';
-  fallback_value?: string | number;
-  fallback_fields?: string[];
-  message?: string;
-}
+// ------------------------------------------------------------------ a transformation
+
 export interface Branch {
   field: string;
   operator: string;
   value?: Scalar | Scalar[];
   then: Scalar;
 }
-export interface Condition {
-  target: string;
+export interface Rule {
+  target?: string;
   branches: Branch[];
   else: Scalar;
 }
-export interface Filter {
-  field: string;
-  mode: 'include' | 'exclude';
-  operator?: string;
-  values: (string | number)[];
-}
-
-/** What the person typed on the payload form. Payloads stay text so long numbers keep every digit. */
-export interface Payloads {
-  direction: Direction;
-  sourceFormat: Format;
-  targetFormat: Format;
-  source: string;
-  target: string;
-  headers: string;
-  properties: string;
-  useLearned: boolean;
-  /** Response only: what the partner sends when it fails. Run as a second test. */
-  failure?: string;
-}
-
-export interface Rules {
-  mappings: Record<string, string>;
-  validations: Validation[];
-  conditions: Condition[];
-  filters: Filter[];
-}
-
-export interface MappingRow {
+/** One value the template writes: what it is, where it comes from, and what it is for the sample. */
+export interface Row {
   target_field: string;
+  /** An input field; =text for a fixed value; @text:Bill {field}; @now:pattern; empty for a rule or code. */
   source_field: string;
-  confidence: number;
+  kind: 'field' | 'fixed' | 'rule' | 'text' | 'now' | 'code';
+  rule?: Rule;
+  rule_text?: string;
+  format?: string;
+  format_label?: string;
+  choices?: { value: string; label: string }[];
+  /** What comes out, what the partner's sample has there, and what went in. */
+  value: string | null;
+  sample: string | null;
+  input: string | null;
+  same?: boolean | null;
   reason: string;
+  confidence: number;
+  check?: boolean;
+  suggestions?: string[];
+  /** A new field of our own request that could fill it, for something only the customer knows. */
+  ask?: string;
+  missing?: boolean;
+  code?: string;
+  reads?: string[];
+  line?: number | null;
 }
-
-export interface GenerateResult {
+export interface Note {
+  confidence?: number;
+  reason?: string;
+  check?: boolean;
+  suggestions?: string[];
+}
+/** One side as the backend takes it. The template text is the only truth; everything else is read from it. */
+export interface Part {
+  direction: Direction;
+  source_format: Format;
+  target_format: Format;
   template: string;
-  mappings: MappingRow[];
-  validations: Validation[];
-  conditions: Condition[];
-  filters: Filter[];
-  source_fields: string[];
-  target_fields: string[];
-  warnings: string[];
-  learned_match?: 'exact' | 'similar' | 'none';
-  learned_mapping_count?: number;
-  model_mapping_count?: number;
-  /** A live Sculpt template with the same output fields, whose mappings were used. */
-  live_template?: LiveTemplate | null;
-  live_mapping_count?: number;
-  unmapped_fields?: string[];
-  contract?: Contract;
+  source: string;
+  headers: Json;
+  properties: Json;
+  target: string;
+  notes: Record<string, Note>;
 }
-
-export interface LiveTemplate {
-  flow: string;
-  country: string;
-  uses: number;
-}
-
-/** Which organisation contract a payload is. Worked out by the service from what its fields mean. */
-export type ContractKind = 'lookup' | 'payment' | 'other';
-export interface Contract {
-  kind: ContractKind;
-  label: string;
-  confidence: number;
-  signals: string[];
-  /** customerParameters for a lookup, orderDetails for a process transaction. */
-  bag: { name: string; present: boolean; path: string; fields: string[] } | null;
-}
-/** Fields to add into a contract's customerParameters or orderDetails. */
-export interface FieldPreset {
-  id: string;
-  name: string;
-  kind: Exclude<ContractKind, 'other'>;
-  fields: Record<string, unknown>;
-  custom?: boolean;
-  /** Seen together in the person's own transformations, or in live templates. */
-  learned?: boolean;
-  live?: boolean;
-  uses?: number;
-}
-
-export interface Suggestion {
-  id: string;
-  title: string;
-  reason: string;
-  confidence: string;
-  start: number;
-  end: number;
-  before: string;
-  after: string;
+export interface Check {
+  message: string;
+  condition: string;
   line: number;
 }
-export interface TestResult {
-  passed: boolean;
-  stage: string;
-  error: string;
-  output: string;
-  suggestions: Suggestion[];
-  findings: { category: string; message: string }[];
-  guidance: string;
-  corrected_template?: string;
+export interface View extends Part {
+  rows: Row[];
+  checks: Check[];
+  sources: { name: string; value: string | null; used: number }[];
+  test: { status: 'passed' | 'failed' | 'untested' | 'different'; error: string; output: string; note: string; made: boolean };
+  /** Why this template can only be changed in the code, or empty. */
+  unreadable: string;
+  /** References without braces that were completed. */
+  completed: number;
+  said: string[];
+  not_sent: string[];
+  to_check: number;
+  failure?: string;
+  failure_output?: string;
+  /** Fields that were added to our own request because this partner needs them. */
+  added?: string[];
+  live_template?: { flow: string; country: string; uses: number } | null;
 }
-export interface TestRun {
-  id: string;
-  name: string;
-  input: unknown;
-  result: TestResult;
-  /** Set by automatic tests: some inputs are meant to be rejected. */
-  expected?: 'render' | 'reject';
-  ok?: boolean;
+/** What a change was, or the one thing that is not clear about it. */
+export interface Asked {
+  question?: { text: string; options: string[]; sentence: string };
 }
-export interface TestInput {
-  name: string;
-  input_payload: unknown;
+export type Change = { target?: string; source?: string; ask?: string; format?: string; rule?: Rule; remove?: boolean; rename?: string; add?: string; check?: Json; drop_check?: number };
+
+export interface Built {
+  kind: 'built' | 'opened' | 'words' | 'ours' | 'document' | 'live';
+  sides?: Partial<Record<Side, View>>;
+  problems?: Partial<Record<Side, string>>;
+  preset?: { id: string; name: string };
+  name?: string;
+  url?: string;
+  method?: string;
+  headers?: Json;
+  text?: string;
+  ours?: string;
+  opco?: string;
+  params?: Params;
+  record?: Json;
+  /** What is worth a look in a live template. */
+  found?: Remark[];
+  /** Where else a live template is live, and whose it is. */
+  also?: Twin[];
+  partner?: { id: string; name: string; templates: number } | null;
 }
 
-export interface Version {
-  number: number;
-  template: string;
-  payloads: Payloads;
-  rules: Rules;
-  rows: MappingRow[];
-  sourceFields: string[];
-  targetFields: string[];
-  warnings: string[];
-  learned: 'exact' | 'similar' | 'none';
-  learnedCount: number;
-  modelCount?: number;
-  live?: LiveTemplate & { count: number };
-  edited: boolean;
-  /** Set when this is a live template opened from Sculpt. */
-  fromSculpt?: boolean;
-  approved: boolean;
-  runs: TestRun[];
-}
+// ------------------------------------------------------------------ the organisation's records
 
-export interface Message {
+export interface Opco {
+  code: string;
+  name: string;
+  currency: string;
+}
+export interface Status {
+  connected: boolean;
+  writes: boolean;
+  /** Backend settings that still have to be filled in. */
+  missing?: string[];
+  /** Invented data on this computer, not the organisation's systems. */
+  simulated?: boolean;
+  opcos: Opco[];
+}
+export interface Params {
   id: string;
-  role: 'user' | 'agent';
-  kind: 'payloads' | 'text' | 'version' | 'test' | 'approved' | 'error' | 'help';
+  routeId?: string;
+  /** Templates only, when the tenant is not the country. */
+  tenantId?: string;
+}
+/** What the search looks for. One at a time, so that only that is asked for. */
+export type Sought = 'template' | 'partner' | 'biller' | 'route' | 'passthrough';
+export interface Found {
+  kind: Sought;
+  id: string;
+  /** The route whose pass-throughs these are. */
+  routeId?: string;
+  name: string;
+  opco: string;
+  detail: string;
+  tenantId?: string;
+  off?: boolean;
+}
+export interface Search {
+  items: Found[];
+  total: number;
+  /** The billers of this country are being listed for the first time. */
+  loading: boolean;
+  countries: string[];
+  problem: string;
+  /** What was looked for after a typing error was corrected. */
+  meant?: string;
+  /** Countries whose billers were never listed, so they were not searched. */
+  unread: string[];
+  /** When the list of billers that was searched was read. */
+  read_at: string;
+}
+export interface Finding {
+  level: 'bad' | 'warn' | 'info';
+  agent: Kind;
   text: string;
-  detail?: string;
-  version?: number;
-  payloads?: Payloads;
-  passed?: boolean;
 }
-
-export interface Conversation {
+export interface Difference {
+  path: string;
+  before: unknown;
+  after: unknown;
+  kind?: 'added' | 'removed' | 'changed';
+}
+export interface Line {
+  kind: '+' | '-' | ' ' | '…';
+  text: string;
+}
+export interface Draft {
+  action: 'create' | 'update';
+  kind: Kind;
+  opco: string;
+  params: Params;
+  body: Json;
+  changes: Difference[];
+  fingerprint: string;
+  missing: string[];
+  warnings: string[];
+  lines?: Partial<Record<Side, Line[]>>;
+  /** References without braces that stay as they are live. */
+  bare?: number;
+  /** What a new record is called: for a template made from the partner, for others as it was said. */
+  name?: string;
+  /** The address of the partner that was said together with a new biller. */
+  address?: string;
+  /** Where a copy comes from, and the template whose keys are used first. The backend takes hidden values from there. */
+  source?: Origin;
+  keys?: Origin;
+}
+export interface Origin {
+  opco: string;
   id: string;
-  title: string;
-  updated: number;
-  messages: Message[];
-  versions: Version[];
-  current: number;
-  partnerId?: string;
-  /** The request and the response of one transformation share this. */
-  pairId?: string;
-  side?: Side;
-  /** The Sculpt template this was opened from, or last saved to. */
-  sculpt?: { opco: string; flowName: string; tenantId?: string };
-  /** Lookup, process transaction or other, from the organisation's side of the payloads. */
-  contract?: { kind: ContractKind; label: string };
+  tenantId: string;
+}
+/** A live template as it would be in another country. `comes` says where its address and its keys are from. */
+export interface Copy {
+  opco: string;
+  name: string;
+  flow: string;
+  tenant: string;
+  /** new: it is created. there: it is live there, and its texts are replaced. taken: another one has this name. */
+  state: 'new' | 'there' | 'same' | 'taken' | 'failed';
+  why: string;
+  url: string;
+  method: string;
+  headers: Json;
+  comes: { url?: 'live' | 'sibling' | 'changed' | 'same'; headers?: string[]; flow?: string };
+  changed: { before: string; after: string; count: number }[];
+  doubts: string[];
+  /** Texts that still speak of the other country, and what they may have to say. */
+  says: { text: string; instead: string }[];
+  lines: Partial<Record<Side, Line[]>>;
+  draft: Draft | null;
+}
+export interface Copies {
+  /** Countries where this template is live, and where another one of the partner is. */
+  there: string[];
+  near: string[];
+  places: Copy[];
+}
+/** The same change in another country where the partner is live, as a draft, or why it does not fit there. */
+export interface Place {
+  opco: string;
+  name: string;
+  flow: string;
+  tenant: string;
+  state: 'ready' | 'different' | 'already' | 'failed';
+  why: string;
+  done: string[];
+  draft: Draft | null;
+}
+/** Everything of one partner that is live: its templates by API, and its billers. */
+export interface LivePartner {
+  id: string;
+  name: string;
+  templates: number;
+  countries: string[];
+  apis: { api: string; name: string; live: (Twin & { off: boolean })[] }[];
+  billers: { opco: string; code: string; name: string; off: boolean }[];
+}
+/** What a form for a new record offers in one country. */
+export interface Choices {
+  categories: string[];
+  routes: string[];
+  /** Codes that are taken. */
+  codes: string[];
+  habit: { pattern: string; case: string; join: string; of: number };
+  loading: boolean;
+  problem: string;
+}
+/** The same template in another country. */
+export interface Twin {
+  opco: string;
+  flow: string;
+  tenant: string;
+}
+/** What the backend answers to a request in words. `kind` says which of the other fields are there. */
+export interface Answer {
+  kind: 'trace' | 'record' | 'list' | 'compare' | 'draft' | 'question' | 'help' | 'note' | 'saved';
+  reply: string;
+  agent?: Kind;
+  of?: Kind | 'category';
+  opco?: string;
+  opcos?: string[];
+  params?: Params;
+  record?: Json | null;
+  biller?: Json;
+  route?: Json | null;
+  passthroughs?: Json[];
+  templates?: Json[];
+  findings?: Finding[];
+  problems?: string[];
+  items?: Json[];
+  routeId?: string;
+  total?: number;
+  query?: string;
+  changes?: Difference[];
+  /** Differences that every two countries have, such as the currency. */
+  usual?: Difference[];
+  draft?: Draft;
+  options?: string[];
+  pending?: unknown;
+  unsaved?: string[];
+  note?: string;
+  open?: 'studio';
+  /** A template to copy, and the countries that were named. */
+  replicate?: { opco: string; params: Params; to: string[]; name: string };
+}
+export interface Past {
+  id: number;
+  at: string;
+  agent: string;
+  summary: string;
+  ok: boolean;
+  kind: Kind;
+  opco: string;
+  params: Params;
+  changes: Difference[];
 }
 
-export interface FeedbackResult {
-  learning?: { saved: boolean; message: string };
-  retraining?: { status: string };
-  status?: string;
-  test?: { mapping_passed: boolean; output: string; error: string; expected_output?: string };
+// ------------------------------------------------------------------ what is worth a look in live templates
+
+/** Something in a live template that works and may still be wrong, with the change that puts it right when there is one. */
+export interface Remark {
+  side: Side;
+  kind: 'broken' | 'always' | 'typo' | 'bare' | 'reference' | 'secret';
+  field: string;
+  text: string;
+  fix: { label: string; changes: Change[]; complete?: boolean } | null;
 }
+export interface Worth {
+  kinds: { kind: Remark['kind']; title: string; why: string; serious: boolean; count: number; items: { opco: string; flow: string; tenant: string; side: Side; field: string; like?: string; line?: number }[] }[];
+  templates: number;
+  serious: number;
+  /** Live templates were read at least once. */
+  read: boolean;
+  /** How many of them were read by an earlier version, which did not look for mistakes. */
+  before?: number;
+  /** They are being read right now. */
+  running?: boolean;
+}
+
+// ------------------------------------------------------------------ documents and standard APIs
 
 export interface FieldRule {
   name: string;
   path?: string;
-  type?: string;
   required?: boolean;
-  description?: string;
-  max_length?: number;
 }
 export interface Sample {
   format: Format;
@@ -209,9 +344,14 @@ export interface Sample {
   page?: number | null;
   fields?: FieldRule[];
 }
-export type Side = 'request' | 'response';
-
-/** One API found in a partner document, and what was built from it. */
+export interface ReviewItem {
+  operation: string;
+  field: string | null;
+  question: string;
+  /** Needs an answer before the transformation is right. */
+  blocking: boolean;
+}
+/** One API found in a partner document. */
 export interface Operation {
   id: string;
   name: string;
@@ -224,49 +364,48 @@ export interface Operation {
   errorResponse: Sample | null;
   headers: FieldRule[];
   warnings: string[];
-  selected?: boolean;
-  state?: 'working' | 'done' | 'error';
-  error?: string;
-  problems?: Partial<Record<Side, string>>;
-  chats?: Partial<Record<Side, string>>;
-  /** The document plan for this operation, when the document says what it does. */
-  plan?: OperationPlan | null;
-  /** The standard API the plan chose; the plan is followed only while this is still the one chosen. */
+  plan?: { category: string; evidence: string; authentication: string | null; encryption: string | null; request_plan: unknown; response_plan: unknown } | null;
+  /** The standard API the plan chose. The plan is followed only while this is still the one chosen. */
   planPreset?: string | null;
-  /** Why the plan left this operation out. */
   skipped?: { category: 'OTHER' | 'UNCERTAIN'; reason: string } | null;
   review?: ReviewItem[];
-}
-
-export interface OperationPlan {
-  category: 'LOOKUP' | 'PROCESS_TRANSACTION';
-  /** An exact quote from the document. */
-  evidence: string;
-  authentication: string | null;
-  encryption: string | null;
-  request_plan: { mappings: Record<string, string>; unmapped: string[]; optional: string[]; rules: { field: string; type: string; value: unknown; evidence: string }[] } | null;
-  response_plan: { mappings: Record<string, string>; unmapped: string[]; conditions: (Condition & { evidence: string })[] } | null;
-}
-export interface ReviewItem {
-  operation: string;
-  field: string | null;
-  question: string;
-  /** Needs an answer before the transformation is right. */
-  blocking: boolean;
+  /** The transformation made from it, and what stood in the way. */
+  work?: string;
+  problem?: string;
 }
 export interface ParsedDocument {
   partner: string;
   filename: string;
   operations: Operation[];
   warnings: string[];
-  /** Sections that are not about the APIs, such as revision history or contacts. Only API content is used. */
+  /** Sections that are not about the APIs, such as revision history or contacts. */
   leftOut?: string[];
 }
 export interface Partner extends ParsedDocument {
   id: string;
+  opco: string;
   updated: number;
 }
-
+export interface MappingRow {
+  target_field: string;
+  source_field: string;
+  confidence: number;
+  reason: string;
+  check?: boolean;
+  suggestions?: string[];
+}
+export interface OnboardedSide {
+  source: unknown;
+  target: unknown;
+  source_format: Format;
+  target_format: Format;
+  result: { template: string; mappings: MappingRow[]; warnings: string[] };
+}
+export interface Onboarded {
+  request?: OnboardedSide;
+  response?: OnboardedSide;
+  problems: Partial<Record<Side, string>>;
+}
 export interface Preset {
   id: string;
   name: string;
@@ -277,34 +416,13 @@ export interface Preset {
   status: { field: string; success: Scalar; failure: Scalar } | null;
 }
 
-export interface BuiltSide {
-  source: unknown;
-  target: unknown;
-  source_format: Format;
-  target_format: Format;
-  result: GenerateResult;
-  tests: { name: string; input: unknown; result: TestResult; expected: 'render' | 'reject'; ok: boolean }[];
-  test_problem: string;
-}
-export interface Built {
-  request?: BuiltSide;
-  response?: BuiltSide;
-  problems: Partial<Record<Side, string>>;
-}
+// ------------------------------------------------------------------ what was learned
 
 export interface ModelCheck {
   tested: number;
   correct: number;
   correct_by_name_only: number;
 }
-export interface ModelStatus {
-  version: string | null;
-  approved_payloads: number;
-  learned_mappings: number;
-  check: ModelCheck | null;
-}
-
-/** Learning from the live Sculpt templates of one country. */
 export interface CountryLearning {
   opco: string;
   name: string;
@@ -319,6 +437,17 @@ export interface CountryLearning {
   skipped: { reason: string; count: number; example: string; examples?: string[]; unread?: boolean }[];
   started_at: string | null;
   finished_at: string | null;
+  /** An earlier version read them, and learned less from them than this one would. */
+  before?: boolean;
+}
+export interface Learned {
+  templates: number;
+  patterns: number;
+  fields: number;
+  check: ModelCheck | null;
+  /** What it learned did worse than the names alone, so it is not used for now. */
+  held_back?: boolean;
+  updated_at: string;
 }
 export interface LearningStatus {
   running: boolean;
@@ -328,5 +457,24 @@ export interface LearningStatus {
   /** How often it runs by itself. 0: only when someone starts it. */
   every_hours: number;
   countries: CountryLearning[];
-  learned: { templates: number; patterns: number; fields: number; check: ModelCheck | null; updated_at: string } | null;
+  learned: Learned | null;
+}
+export interface Entry {
+  field: string;
+  side: Side;
+  uses: number;
+  names: { name: string; uses: number; partners: number }[];
+}
+export interface Knowledge {
+  glossary: Entry[];
+  names: number;
+  approved: number;
+  learned: Learned | null;
+}
+export interface Guess {
+  field: string;
+  confidence: number;
+  reason: string;
+  others: string[];
+  fixed?: boolean;
 }

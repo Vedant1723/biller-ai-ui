@@ -1,28 +1,51 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, ElementRef, input, output, viewChild } from '@angular/core';
 
 const TOKENS =
-  /(<#--[\s\S]*?-->)|(<\/?#(?:->|[^>"']|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')*>)|(\$\{(?:[^}"']|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')*\})|("(?:\\.|[^"\\$])*"(?=\s*:))|(<\/?[A-Za-z_][^<>]*>)/g;
-const KINDS = ['comment', 'directive', 'value', 'key', 'tag'];
+  /(<#--[\s\S]*?-->)|(<\/?[#@](?:->|[^>"']|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')*>)|([$#]\{(?:[^}"']|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')*\})|("(?:\\.|[^"\\$])*"(?=\s*:))|(<\/?[A-Za-z_][^<>]*>)/g;
+const KINDS = ['comment', 'logic', 'from', 'to', 'to'];
 
+/** Text in the colours of its two voices: what is read from the input, and the names of what is written. Can be edited. */
 @Component({
   selector: 'app-code',
-  template: `<pre tabindex="0"><code>@for (part of parts(); track $index) {<span [class]="part.kind">{{ part.text }}</span>}</code></pre>`,
+  host: { '[class.answer]': "direction() === 'RESPONSE'", '[class.editable]': 'editable()' },
+  template: `
+    @if (numbered()) { <div class="numbers" aria-hidden="true" #numbers>@for (n of lines(); track $index) {<span [class.mark]="n === marked()">{{ n }}</span>}</div> }
+    <div class="field">
+      <pre #shown [attr.tabindex]="editable() ? null : 0" [attr.aria-hidden]="editable() || null"><code>@for (part of parts(); track $index) {<span [class]="part.kind">{{ part.text }}</span>}
+</code></pre>
+      @if (editable()) {
+        <textarea #box [attr.aria-label]="label()" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" [value]="text()" (input)="typed.emit(box.value)" (scroll)="follow()" (keydown.tab)="indent($any($event))"></textarea>
+      }
+    </div>
+  `,
   styles: `
-    :host { display: block; min-width: 0; }
-    pre { margin: 0; padding: 1rem; overflow: auto; max-height: inherit; font: var(--code); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
-    .comment { color: var(--muted); }
-    .directive { color: var(--target); }
-    .value { color: var(--source); font-weight: 600; }
-    .key, .tag { color: var(--soft); }
+    :host { --from: var(--ours); --to: var(--theirs); display: flex; min-width: 0; min-height: 0; overflow: hidden; background: var(--card); } :host(.answer) { --from: var(--theirs); --to: var(--ours); }
+    .field { position: relative; flex: 1; min-width: 0; display: grid; } .field > * { grid-area: 1 / 1; }
+    pre, textarea { margin: 0; padding: .875rem 1rem; font: var(--code); tab-size: 2; white-space: pre; overflow: auto; border: 0 !important; border-radius: 0; box-shadow: none !important; }
+    textarea { width: 100%; height: 100%; resize: none; background: transparent; color: transparent; caret-color: var(--ink); } textarea::selection { background: color-mix(in srgb, var(--from) 26%, transparent); color: transparent; }
+    .editable pre, :host(.editable) pre { overflow: hidden; pointer-events: none; }
+    .numbers { flex: none; padding: .875rem 0; overflow: hidden; text-align: right; user-select: none; color: var(--muted); font: var(--code); font-size: .75rem; line-height: 1.788; border-right: 1px solid var(--line); background: var(--card); } .numbers span { display: block; padding: 0 .625rem 0 .875rem; opacity: .75; } .numbers .mark { background: var(--bad-soft); color: var(--bad); opacity: 1; }
+    .comment { color: var(--muted); font-style: italic; } .logic { color: var(--warn); } .from { color: var(--from); font-weight: 560; } .to { color: var(--to); }
   `,
 })
 export class Code {
   readonly text = input.required<string>();
+  readonly direction = input<'REQUEST' | 'RESPONSE'>('REQUEST');
+  readonly editable = input(false);
+  readonly numbered = input(false);
+  readonly marked = input(0);
+  readonly label = input('Text');
+  readonly typed = output<string>();
+  private readonly shown = viewChild<ElementRef<HTMLElement>>('shown');
+  private readonly numbers = viewChild<ElementRef<HTMLElement>>('numbers');
+  private readonly box = viewChild<ElementRef<HTMLTextAreaElement>>('box');
+  protected readonly lines = computed(() => Array.from({ length: Math.min(this.text().split('\n').length, 5000) }, (_, i) => i + 1));
   protected readonly parts = computed(() => {
     const text = this.text();
     const parts: { kind: string; text: string }[] = [];
     let end = 0;
-    for (const match of text.matchAll(TOKENS)) {
+    // Colouring every piece of a very long text would make typing slow.
+    for (const match of text.length > 120_000 ? [] : text.matchAll(TOKENS)) {
       if (match.index > end) parts.push({ kind: '', text: text.slice(end, match.index) });
       parts.push({ kind: KINDS[match.slice(1).findIndex((g) => g !== undefined)], text: match[0] });
       end = match.index + match[0].length;
@@ -30,4 +53,20 @@ export class Code {
     if (end < text.length) parts.push({ kind: '', text: text.slice(end) });
     return parts;
   });
+
+  protected follow() {
+    const [box, shown, numbers] = [this.box()?.nativeElement, this.shown()?.nativeElement, this.numbers()?.nativeElement];
+    if (!box || !shown) return;
+    shown.scrollTop = box.scrollTop;
+    shown.scrollLeft = box.scrollLeft;
+    if (numbers) numbers.scrollTop = box.scrollTop;
+  }
+  /** Tab indents, as in any code editor. Escape and then Tab leaves the field. */
+  protected indent(event: KeyboardEvent) {
+    const box = event.target as HTMLTextAreaElement;
+    if (event.shiftKey || box.dataset['leave']) return;
+    event.preventDefault();
+    box.setRangeText('  ', box.selectionStart, box.selectionEnd, 'end');
+    this.typed.emit(box.value);
+  }
 }

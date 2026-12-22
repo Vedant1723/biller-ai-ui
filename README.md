@@ -2,18 +2,16 @@
 
 Angular interface for Biller AI. It only talks to the backend over HTTP, and can live in any folder or repository.
 
-- **Ask, Biller, Route, Pass-through, Sculpt:** find, create, change, copy and compare records in every country, by request or form. The map picks
-  the country, and a biller opens as a 3D view of its payment path. Changes are shown first and saved only after you confirm.
-- **Transform:** the transformation agent: documents, mappings, rules, templates, tests and learning. **Send to Sculpt** on the Template tab
-  saves the finished request and response templates to a flow.
-- **Changes:** what you changed from here.
+There is one box for everything. Choose what to look for (templates, partners, billers, routes or pass-throughs) and type a part of the name. Paste what
+a partner sent, and the templates are built and tested at once. Drop a document, and every API in it is built. Or say what you need: `disable demo
+power in Kenya`. **New**, at the top, creates a template, biller, route or pass-through.
 
-The 3D view needs WebGL. Without it, or with reduced motion, everything still works. Records are never written to browser storage.
-These agents need a backend that has `/api/v2/biller-ai`.
+Two colours run through every page: **blue is ours, plum is the partner's**. In a table, a picker, a template or an output, the colour says whose
+field it is. Green, amber and red only say that something works, needs a look or is broken.
 
 ## Run it locally
 
-Needs Node 22.22.3+, 24.15+ or 26+. For Node 22.12 to 22.22 (such as 22.13.1 with npm 10.9.2), use the feature/node-22-13 branch.
+Needs Node 22.22.3+, 24.15+ or 26+. For Node 22.12 to 22.22 (such as 22.13.1 with npm 10.9.2), use the branch whose name ends with `node-22-13`.
 
 1. Start the backend, from its `backend` folder:
 
@@ -56,40 +54,65 @@ A notice at the top of the page says when the deployed backend is older than the
 
 ## Using it
 
-**From a partner document** (the quick way):
+**The first time,** press **Try it with an example** on the first page. It builds both templates from a made-up partner, with nothing to save.
 
-1. Once: open **Standard APIs** and replace the example formats with your real ones.
-2. Upload the partner's PDF, Word, Excel, Postman or OpenAPI file.
-3. Check which of your APIs each one matches, then choose **Build all**. Mappings, checks, templates and tests are made for you.
-4. Open anything marked **Decide** and pick one of the suggestions.
-5. Choose **Review and approve**, look through the matches, and approve. **Download templates** saves them all as `.ftl` files.
+**Finding something.** The drop-down in the box says what is searched, and stays as it was chosen. Only that kind is looked for, so nothing else is called.
+Templates and partners are found in every country at once. Billers, routes and pass-throughs are listed by country: name it (`demo power kenya`), choose
+it at the top, or press its button. A whole name can be opened directly. A **partner** opens as a table of its APIs and countries, and shows where one is
+missing.
 
-**From your own payloads:**
+**A new partner.** Paste a sample into the box: JSON, XML, ISO lines or cURL, the request, the reply or both. Nothing has to be chosen first.
+**New**, **Template** is the same as a form, for someone who wants to name the partner, the country and our API first.
 
-1. Choose **Enter request and response**. The two sides are built separately, and either one can be added later.
+- It picks the standard API on our side, matches the fields, works out formats (dates, country codes, decimals, cents), and runs the templates.
+  A reply gets rules, so that SUCCESS is only said when the partner said so.
+- A line that is certain needs nothing. An amber line says why it should be looked at, with buttons for the likely answers. One click settles it,
+  and **Take the first suggestion for all** settles all of them.
+- `orderDetails` and `customerParameters` get the fields this partner needs. What only the customer knows can be asked for: **Ask for it as …**
+- Your own request can come first: paste it, then the partner's sample. The template is then filled from your request instead of a standard API.
+- **Save to Sculpt** asks who the partner is, and names the template the way your live ones are named. Address, method and headers come from the
+  cURL. For a live template it shows the lines that change.
 
-   | | Request | Response |
-   |---|---|---|
-   | Source | Source request: what your system sends | Source response: what the partner returns |
-   | Target | Target request: what the partner expects | Target response: what your system expects |
-   | Options | Headers, additional properties | Failed response (an extra test) |
+**A live template.** Type a part of its name and press Enter. It opens as a table with its real mapping and its live output, whoever wrote it.
+A change touches one expression and nothing else, and a template that cannot be shown as a table can be edited as code.
 
-   Choose **Generate both**, then switch between **Request** and **Response** at the top. Each side has its own
-   mappings, rules, template, tests, versions and approval.
-2. Review the **Mapping** tab. Every target field has a match or a suggestion, shown with its sample value.
-   Choose **Accept all suggestions**, or click a field to pick another one, always send a value, or leave it blank.
-   **Lines** shows the same mappings as a diagram.
-3. Add checks, conditional values and list filters in the **Rules** tab. The chat box also accepts short
-   instructions such as `amount must be at least 1`, but typing is never required.
-4. **Test** it on your sample, your own input, or suggested inputs.
-5. **Approve** it. The same payload then reuses everything, and the model uses the field names for other partners.
+- **What is wrong in it is said above the table,** with one button that puts it right: a status that is always SUCCESS, a field name with a typing error,
+  `$body.x` without braces, a password in the template.
+- **The same change elsewhere.** When the partner is live in other countries, the save window offers the same change there, ready to look at.
+  One click saves all of them. Where the template differs, it says how, and leaves it alone.
+- **Replicate** puts the whole template into one or more other countries. The window shows what it is, where its partner is live, and for each chosen
+  country the name, address, method, headers, tenant and texts, all of which can be changed. Currency, dialling code and country are changed already, and
+  the address and keys come from another template of the partner in that country, when there is one. What needs a look says so. One button saves all of
+  them, and one that fails stays open to try again. It also makes a copy with another name in the same country.
 
-**What it has learned** also learns from the templates that already run in Sculpt: all countries at once, or one. The backend does the work, so
-the page can be closed. It shows how far each country is, why one failed or was not used, and how often the model is right.
+| To do this | Do that |
+|---|---|
+| Change what fills a field | Click the line, then the field. Typing finds one, or becomes a fixed value |
+| Write it another way | Click the line, then for example *starting with +254* or *written as 22/12/2026* |
+| Use a condition, the time of sending or a text with fields | Click the line, then *a condition*, *the time it is sent* or *a text with fields* |
+| Say it instead | Write it above the table: `send the date as 22/12/2026`, `status is SUCCESS when responseCode is 00, otherwise FAILED`, `remove remarks` |
+| Edit the code or a sample | Use the tabs on the right. The table follows while you type |
+| Go back | **Undo** in the message, or Ctrl+Z |
 
-The chat follows specific instructions. It is not a language model and does not answer open questions.
+**Billers, routes and pass-throughs.** A biller opens with everything it calls: APIs in the order of a payment, their pass-throughs and templates, and
+the route. Values are changed where they stand. One review shows everything that will be saved.
 
-Document upload, standard APIs and learning need the backend version that has `/documents`, `/presets`, `/onboard` and `/biller-ai/learning`.
+- **Creating one** asks only for what has to be known. The code or ID is written like the others in that country, categories and routes are suggested, and
+  a code that is taken is recognised. A biller can be created together with its route. *All settings* shows the rest.
+- **Connect an API** links a pass-through of the route, or a template, to the biller. A pass-through that does not exist yet is created on the way, and
+  then connected. Each API can be switched off, and one that is off can be taken away.
+
+**A document.** Drop a PDF, Word, Excel, Postman or OpenAPI file of up to 10 MB anywhere. Every API in it is built, and what the document leaves open
+is listed as questions for the partner.
+
+**Knowledge** shows what partners call each of our fields, tries a name, reads the live templates of one or all countries, lists those that are **worth a
+look**, and keeps our standard APIs. Reading runs in the backend, so the page can be closed. In between it learns by itself from every template that is
+opened, found or saved here. When nothing was read yet, or by an earlier version that learned less, the first page says so, with a button that starts it.
+
+**Read only** beside the name means that `ESB_ALLOW_WRITES` is `"false"` in the backend. Everything can be opened, built and tried, and nothing can be saved,
+created or replicated until it is `"true"`.
+
+Keyboard: Ctrl+K goes to the box, arrows and Enter choose, Ctrl+S saves, Ctrl+Z and Ctrl+Y go back and forward, Escape closes.
 
 ## Deploy
 
@@ -121,8 +144,8 @@ Before opening it to users:
 
 - **Access:** people sign in with their AUUID only. It is recorded with each change, but there is no password, so it does not stop anyone from
   using another person's AUUID. Restrict who can reach the page. Deploy the matching backend first, and let the ingress pass on `x-auuid`.
-- **Data:** transformations and partner documents, including payloads, are kept in the browser's local storage, separately for each AUUID, and the backend stores requests too.
-  Use sample data, not real customer data.
+- **Data:** the last 40 transformations and 20 documents, including their samples, are kept in the browser's local storage, separately for each AUUID. Billers and routes are
+  never kept. Use sample data, not real customer data.
 
 ## Check it
 
@@ -131,14 +154,19 @@ npm test -- --watch=false
 npm run build
 ```
 
-## Light and dark themes
+## Where things are
 
-The switch is in the left rail, above Sign out, and at the top of the sign-in page. The choice is saved on the device. Dark is the
-default, so nothing changes for people who never switch.
+- `src/app/core` has no look: `api.ts` (every call), `works.ts` (transformations, undo, keeping them in the browser), `records.ts` (billers, routes, changes
+  before they are saved), `partners.ts` (documents), `nav.ts` (the address after `#`), `text.ts` (names and states in words).
+- `src/app/pages` has one file per page, and `src/app/ui` the parts they share: `box.ts` (the one box), `table.ts`, `field.ts` and `rule.ts` (fields and how
+  they are changed), `pane.ts` (output and texts), `replicate.ts`, `form.ts` (a new record), `connect.ts` (an API of a biller), `save.ts` and `review.ts`
+  (the last look before saving), `dialog.ts` (the window that these share).
+- The backend reads and writes templates. The page never parses one: it sends the whole text and gets the table, the output and the checks back.
 
-- **Colours** live in one place: the CSS variables at the top of `src/styles.css`, with one set for dark and one for light. Components
-  use only these variables, so a new component gets both themes for free. Every text colour meets the 4.5:1 WCAG contrast
-  minimum on every surface it sits on, in both themes.
-- **`src/app/core/theme.ts`** chooses, saves and applies the theme. The 3D map has its own matching palette in `src/app/hub/scene.ts`.
-- **`public/theme.js`** applies the saved theme before the page draws, so a light page never flashes dark. It is a separate file
-  because the content security policy in `nginx.conf` does not allow inline scripts.
+## Look
+
+- **Colours** are CSS variables at the top of `src/styles.css`, one set for light and one for dark. Components use only these. Every text colour meets the
+  4.5:1 WCAG contrast minimum on every surface it stands on.
+- The theme follows the computer until someone chooses one in the menu at the top right. The choice is kept on the device.
+  `public/theme.js` applies it before the page draws. It is a separate file because the content security policy in `nginx.conf` does not allow inline scripts.
+- Motion only answers what someone did, and is off for people who asked their computer for less of it.

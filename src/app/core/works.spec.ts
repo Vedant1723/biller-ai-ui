@@ -1,0 +1,203 @@
+import { TestBed } from '@angular/core/testing';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Api } from './api';
+import { Desk } from './desk';
+import { Built, Draft, Remark, Row, Side, View } from './models';
+import { Nav } from './nav';
+import { Session } from './session';
+import { titled, Works } from './works';
+
+const row = (target_field: string, source_field: string): Row => ({ target_field, source_field, kind: 'field', value: '1', sample: '1', input: '1', reason: '', confidence: 1 });
+export const side = (template: string, more: Partial<View> = {}): View => ({
+  direction: 'REQUEST', source_format: 'JSON', target_format: 'JSON', template, source: '{"a": 1}', headers: {}, properties: {}, target: '{"x": 1}', notes: {}, rows: [row('x', 'a')], checks: [], sources: [{ name: 'a', value: '1', used: 1 }],
+  test: { status: 'passed', error: '', output: '{"x": 1}', note: '', made: false }, unreadable: '', completed: 0, said: [], not_sent: [], to_check: 0, ...more,
+});
+const built = (more: Partial<Built> = {}): Built => ({ kind: 'built', sides: { request: side('one') }, preset: { id: 'ProcessTxn', name: 'Process transaction' }, name: '', url: '', method: 'POST', ...more });
+
+/** The store with a backend that answers what a test says. */
+function start(answers: Partial<Record<keyof Api, (...args: never[]) => unknown>> = {}, who = 'B0000001') {
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({ providers: [{ provide: Api, useValue: { find: async () => ({ items: [] }), ...answers } }] });
+  TestBed.inject(Session).signIn(who);
+  const works = TestBed.inject(Works);
+  works.start();
+  return { works, desk: TestBed.inject(Desk), nav: TestBed.inject(Nav), now: () => works.current()!, template: (s: Side = 'request') => works.current()!.sides[s]!.view.template };
+}
+
+describe('what someone works on', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    location.hash = '';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  });
+
+  it('is built from a paste and opened at once', async () => {
+    const build = vi.fn(async () => built());
+    const t = start({ build });
+    t.desk.opco.set('KE');
+    await t.works.begin('{"x": 1}');
+    expect(build).toHaveBeenCalledWith({ text: '{"x": 1}', country: 'KE' });
+    expect([t.nav.page(), t.now().opco, t.now().side, t.works.dirty(t.now())]).toEqual(['t', 'KE', 'request', false]);
+  });
+
+  it('keeps our own request until the sample of the partner comes', async () => {
+    const build = vi.fn(async (request: { text: string; ours?: object }) => (request.ours ? built() : { kind: 'ours', ours: request.text }));
+    const t = start({ build });
+    await t.works.begin('{"payer": 1}');
+    expect([t.nav.page(), t.works.ours()]).toEqual(['home', '{"payer": 1}']);
+    await t.works.begin('{"x": 1}');
+    expect(build).toHaveBeenLastCalledWith({ text: '{"x": 1}', country: '', ours: { request: '{"payer": 1}' } });
+    expect([t.nav.page(), t.works.ours()]).toEqual(['t', '']);
+  });
+
+  it('goes back and forward through every change, and says what is not saved', async () => {
+    const change = vi.fn(async (part: View, changes: object[]) => side(part.template + '+' + Object.values(changes[0])[0], { said: ['x now comes from b'] }));
+    const t = start({ build: async () => built(), change });
+    await t.works.begin('x');
+    expect(await t.works.change(t.now(), 'request', [{ target: 'x', source: 'b' }])).toBe('done');
+    await t.works.change(t.now(), 'request', [{ target: 'y', source: 'c' }]);
+    expect([t.template(), t.works.dirty(t.now()), t.desk.toast()!.text]).toEqual(['one+x+y', true, 'x now comes from b.']);
+    // The backend gets only what it needs.
+    expect(Object.keys(change.mock.calls[0][0])).toContain('rows');
+    t.desk.toast()!.action!.run();
+    expect(t.template()).toBe('one+x');
+    t.works.undo(t.now().id, 'request');
+    expect([t.template(), t.works.dirty(t.now())]).toEqual(['one', false]);
+    t.works.undo(t.now().id, 'request');
+    t.works.redo(t.now().id, 'request');
+    t.works.redo(t.now().id, 'request');
+    expect(t.template()).toBe('one+x+y');
+    // A new change after going back starts from there.
+    t.works.undo(t.now().id, 'request');
+    await t.works.change(t.now(), 'request', [{ target: 'z', source: 'c' }]);
+    expect([t.template(), t.now().sides.request!.future]).toEqual(['one+x+z', []]);
+  });
+
+  it('asks back when words can mean several fields, and says when a change is not possible', async () => {
+    const question = { text: 'Which one?', options: ['a', 'b'], sentence: 'set {} to 1' };
+    const t = start({ build: async () => built(), change: vi.fn().mockResolvedValueOnce({ question }).mockRejectedValueOnce(new Error('The template has no field q.')) });
+    await t.works.begin('x');
+    expect(await t.works.change(t.now(), 'request', [], 'set ref to 1')).toEqual(question);
+    expect(await t.works.change(t.now(), 'request', [], 'set q to 1')).toBeUndefined();
+    expect([t.template(), t.desk.toast()]).toEqual(['one', expect.objectContaining({ text: 'The template has no field q.', tone: 'bad' })]);
+  });
+
+  it('is there again after a reload, for this person only', async () => {
+    const open = vi.fn(async (part: { template: string }) => side(part.template));
+    const first = start({ build: async () => built({ sides: { request: side('one'), response: side('two', { direction: 'RESPONSE', failure: 'no' }) } }), change: async () => side('one!'), open });
+    await first.works.begin('x');
+    await first.works.change(first.now(), 'request', [{ target: 'x', source: 'b' }]);
+    const id = first.now().id;
+    const again = start({ open });
+    expect([again.works.all().length, again.works.asleep(id), again.now().sides]).toEqual([1, true, {}]);
+    await again.works.wake(id);
+    expect([again.template(), again.template('response'), again.now().sides.response!.view.failure, again.works.dirty(again.now()), again.works.asleep(id)]).toEqual(['one!', 'two', 'no', true, false]);
+    // Only the texts are kept. Tables and outputs are read again, so the browser has room for many.
+    expect(localStorage.getItem('biller-ai.works.B0000001')).not.toContain('"rows"');
+    expect(start({}, 'B0000002').works.all()).toEqual([]);
+  });
+
+  it('opens a live template, and keeps changes that were not saved when it is opened again', async () => {
+    const live = vi.fn(async (opco: string, flow: string) => built({ kind: 'live', name: flow, opco, params: { id: flow, tenantId: opco }, record: { flowName: flow } }));
+    const t = start({ live, change: async () => side('changed') });
+    await t.works.openLive('KE', 'acme-pay');
+    expect([t.now().id, t.now().name, t.now().live]).toEqual(['KE-KE-acme-pay', 'acme-pay', { id: 'acme-pay', tenantId: 'KE' }]);
+    await t.works.change(t.now(), 'request', [{ target: 'x', source: 'b' }]);
+    t.nav.go();
+    await t.works.openLive('KE', 'acme-pay');
+    expect([live.mock.calls.length, t.template()]).toEqual([1, 'changed']);
+    await t.works.openLive('KE', 'acme-pay', 'KE', true);
+    expect([live.mock.calls.length, t.template(), t.works.all().length]).toEqual([2, 'one', 1]);
+  });
+
+  it('becomes a live template when it is saved', async () => {
+    const draft = { action: 'create', kind: 'template', opco: 'KE', params: { id: 'acme-ke' }, body: { tenantId: 'KE', url: 'https://acme.example' }, changes: [], fingerprint: '', missing: [], warnings: [] } as Draft;
+    const t = start({ build: async () => built(), change: async () => side('two'), apply: async () => ({ kind: 'saved', reply: 'Saved.', record: { flowName: 'acme-ke' } }) });
+    await t.works.begin('x');
+    await t.works.change(t.now(), 'request', [{ target: 'x', source: 'b' }]);
+    await t.works.apply(t.now(), draft);
+    expect([t.nav.parts(), t.now().live, t.now().name, t.now().url, t.works.dirty(t.now()), t.works.all().length]).toEqual([['KE-KE-acme-ke'], { id: 'acme-ke', tenantId: 'KE' }, 'acme-ke', 'https://acme.example', false, 1]);
+  });
+
+  it('can be taken off the list, and put back', async () => {
+    const t = start({ build: async () => built() });
+    await t.works.begin('x');
+    t.works.remove(t.now().id);
+    expect([t.works.all().length, t.nav.page()]).toEqual([0, 'home']);
+    t.desk.toast()!.action!.run();
+    expect(t.works.all().length).toBe(1);
+  });
+
+  it('goes on when the browser has no room left: the oldest work makes way', async () => {
+    let n = 0;
+    const t = start({ build: async () => built({ sides: { request: side('template ' + n++) } }) });
+    for (let i = 0; i < 4; i++) {
+      await t.works.begin('x');
+      t.works.patch(t.now().id, { updated: i }, false);
+    }
+    const write = vi.spyOn(Session.prototype, 'write').mockImplementation((_key, value) => {
+      if (JSON.parse(value).length > 2) throw new DOMException('full', 'QuotaExceededError');
+      expect(JSON.parse(value).map((w: { sides: { request: { part: View } } }) => w.sides.request.part.template)).toEqual(['template 3', 'template 2']);
+    });
+    t.works.patch(t.now().id, { name: 'Newest' }, false);
+    expect(write).toHaveBeenCalled();
+    write.mockRestore();
+  });
+
+  it.each([
+    [{ url: 'https://api.acme-power.example/pay' }, ['Acme power', 'Acme power', undefined]],
+    // The path of an address says what is called, and not who.
+    [{ url: 'https://uat.payments.acme.co.ke/v1/pay', name: 'pay' }, ['Acme', 'Acme', undefined]],
+    [{ url: 'https://10.0.0.7/pay' }, ['New partner', '', undefined]],
+    [{ name: 'acme-ke-Pay', kind: 'opened' as const }, ['acme-ke-Pay', '', 'acme-ke-Pay']],
+    [{ sides: { response: side('') } }, ['New partner', '', undefined]],
+  ])('is called after the partner, as far as that is known: %#', (more, expected) => {
+    const work = start().works.from(built(more));
+    expect([titled(work), work.who, work.flow]).toEqual(expected);
+  });
+
+  it('is told from others by its fields until someone names it', async () => {
+    const t = start({ build: async () => built({ sides: { request: side('', { rows: ['body.meter_no', 'amount', 'ref', 'phone'].map((n) => row(n, 'a')) }) } }) });
+    await t.works.begin('x');
+    expect([t.now().name, t.now().about]).toEqual(['', 'meter_no, amount, ref']);
+    t.works.rename(t.now(), 'Kilima Power');
+    expect([t.now().name, t.now().who]).toEqual(['Kilima Power', 'Kilima Power']);
+  });
+
+  it('shows what is worth a look in a live template until it is put right', async () => {
+    const always: Remark = { side: 'response', kind: 'always', field: 'status', text: 'It always says SUCCESS.', fix: { label: 'Make it depend on code', changes: [{ target: 'status', rule: { branches: [], else: 'FAILED' } }] } };
+    const bare: Remark = { side: 'request', kind: 'bare', field: 'body.a', text: '3 references have no braces.', fix: { label: 'Add the braces', changes: [], complete: true } };
+    const fixed = { ...row('status', '=SUCCESS'), kind: 'fixed' as const };
+    const change = vi.fn(async () => side('two', { rows: [{ ...fixed, kind: 'rule' }] }));
+    const live = async () => built({ kind: 'live', name: 'acme', params: { id: 'acme', tenantId: 'KE' }, found: [always, bare], sides: { request: side('one'), response: side('one', { rows: [fixed] }) } });
+    const t = start({ live, change, apply: async () => ({ kind: 'saved', reply: 'Saved.' }) });
+    await t.works.openLive('KE', 'acme');
+    // It opens where the more serious one is.
+    expect([t.now().side, t.works.remarks(t.now(), 'response'), t.works.remarks(t.now(), 'request')]).toEqual(['response', [always], [bare]]);
+    await t.works.fix(t.now(), always);
+    expect([change.mock.calls[0].slice(1), t.works.remarks(t.now(), 'response')]).toEqual([[always.fix!.changes, ''], []]);
+    t.works.undo(t.now().id, 'response');
+    expect([t.works.remarks(t.now(), 'response'), t.works.dirty(t.now())]).toEqual([[always], false]);
+    // Braces are written when it is saved.
+    await t.works.fix(t.now(), bare);
+    expect([t.works.dirty(t.now()), t.works.remarks(t.now(), 'request')]).toEqual([true, []]);
+    await t.works.apply(t.now(), { action: 'update', opco: 'KE', params: { id: 'acme' }, body: {} } as Draft);
+    expect([t.works.dirty(t.now()), t.works.remarks(t.now(), 'request')]).toEqual([false, []]);
+    t.works.leave(t.now(), always);
+    expect(t.now().found).toEqual([]);
+  });
+
+  it('reads a template again that got the same change from another country', async () => {
+    const live = vi.fn(async (opco: string, flow: string) => built({ kind: 'live', name: flow, opco, params: { id: flow, tenantId: opco } }));
+    const t = start({ live, change: async () => side('mine'), apply: async () => ({ kind: 'saved', reply: '' }) });
+    const there = { action: 'update', opco: 'UG', params: { id: 'acme-ug', tenantId: 'UG' }, body: {} } as Draft;
+    await t.works.openLive('UG', 'acme-ug');
+    await t.works.applyThere(there);
+    expect(t.works.all()).toEqual([]);
+    // Changes that someone has not saved yet are not thrown away for it.
+    await t.works.openLive('UG', 'acme-ug');
+    await t.works.change(t.now(), 'request', [{ target: 'x', source: 'b' }]);
+    await t.works.applyThere(there);
+    expect(t.works.all().length).toBe(1);
+  });
+});

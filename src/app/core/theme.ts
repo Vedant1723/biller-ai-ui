@@ -8,7 +8,7 @@ export const THEME_KEY = 'biller-ai.theme';
 /** The single place the colour theme is chosen, saved and applied. The colours themselves are in styles.css. */
 @Injectable({ providedIn: 'root' })
 export class Theme {
-  readonly name = signal<ThemeName>(Theme.saved());
+  readonly name = signal<ThemeName>(Theme.first());
 
   constructor() {
     this.apply(this.name(), false);
@@ -28,13 +28,15 @@ export class Theme {
     this.apply(name, true);
   }
 
-  /** Dark stays the default, so nothing changes for people who never switch. */
-  private static saved(): ThemeName {
+  /** What the person chose before, or else what the computer is set to. */
+  private static first(): ThemeName {
     try {
-      return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved === 'light' || saved === 'dark') return saved;
     } catch {
-      return 'dark';
+      // Fall through to the computer's setting.
     }
+    return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }
 
   private apply(name: ThemeName, fade: boolean) {
@@ -51,6 +53,6 @@ export class Theme {
       meta.name = 'theme-color';
       document.head.append(meta);
     }
-    meta.content = name === 'light' ? '#ffffff' : '#0b161c';
+    meta.content = name === 'light' ? '#ffffff' : '#181e25';
   }
 }

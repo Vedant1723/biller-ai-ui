@@ -1,0 +1,101 @@
+import { Format, Row, View } from './models';
+
+/** {urn:x}Body.{urn:y}Amount as Body.Amount. A namespace says nothing to a person. */
+export const bare = (path: string) => path.replace(/\{[^}]*\}/g, '');
+const partsOf = (path: string) => bare(path).split('.').filter(Boolean);
+
+/** The last name of a field, and what stands around it. The first item of a list is the list itself. */
+export function leaf(path: string): string {
+  const parts = partsOf(path);
+  const last = parts.at(-1) ?? '';
+  return /^\d+$/.test(last) && parts.length > 1 ? parts.at(-2)! + '[]' : last;
+}
+export function parent(path: string): string {
+  return partsOf(path).slice(0, -1).join('.').replace(/\.0(?=\.|$)/g, '[]').replace(/^0(?=\.|$)/, '[]');
+}
+
+/** Rows under the object they belong to, in the order of the output. XML envelopes that hold everything are left out of the names. */
+export function grouped(rows: Row[], format: Format): { name: string; rows: Row[] }[] {
+  const found: { name: string; rows: Row[] }[] = [];
+  for (const row of rows) {
+    const name = parent(row.target_field);
+    if (found.at(-1)?.name === name) found.at(-1)!.rows.push(row);
+    else found.push({ name, rows: [row] });
+  }
+  if (format !== 'XML') return found;
+  const paths = found.filter((g) => g.name).map((g) => g.name.split('.'));
+  let shared = 0;
+  // The last part always stays, or a message with one element would have no name.
+  while (paths.length && paths.every((p) => p.length > shared + 1 && p[shared] === paths[0][shared])) shared++;
+  return found.map((g) => ({ ...g, name: g.name.split('.').slice(shared).join('.') }));
+}
+
+/** In one line, what a person should know about a side. */
+export function verdict(view: View): { tone: 'good' | 'warn' | 'bad' | 'off'; text: string } {
+  if (view.test.status === 'failed') return { tone: 'bad', text: 'Does not work yet' };
+  if (view.to_check) return { tone: 'warn', text: view.to_check === 1 ? '1 field to look at' : `${view.to_check} fields to look at` };
+  if (view.test.status === 'untested') return { tone: 'off', text: 'Not tested' };
+  const compared = view.rows.filter((r) => typeof r.same === 'boolean');
+  if (compared.length && compared.every((r) => r.same) && !view.not_sent.length) return { tone: 'good', text: "Matches the partner's sample" };
+  return { tone: 'good', text: 'Works' };
+}
+
+/** FreeMarker says where and what in many lines. The first one is for people. */
+export function firstLine(error: string): string {
+  const said = error.replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const missing = error.match(/evaluated to null or missing:\s*==>\s*([^\s[]+)/);
+  if (missing) return `The input has no ${missing[1].replace(/^body\.(request\.)?/, '')}, and the template needs it.`;
+  return (said[0] ?? '').replace(/\s*\[in template .*$/, '').slice(0, 300);
+}
+
+export function ago(at: number | string, now = Date.now()): string {
+  const seconds = Math.max(0, (now - (typeof at === 'number' ? at : Date.parse(at))) / 1000);
+  if (seconds < 60) return 'just now';
+  for (const [size, one, more] of [[60, 'minute', 'minutes'], [3600, 'hour', 'hours'], [86400, 'day', 'days']] as const) {
+    const count = Math.floor(seconds / size);
+    if (count < (size === 60 ? 60 : size === 3600 ? 24 : 30)) return count === 1 ? `1 ${one} ago` : `${count} ${more} ago`;
+  }
+  return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/**
+ * Indents JSON without parsing numbers, because JSON.parse would round long account and transaction numbers.
+ */
+export function prettyJson(text: string): string {
+  const tokens = text.match(/"(?:\\.|[^"\\])*"|[{}[\],:]|[^\s{}[\],:"]+/g) ?? [];
+  let out = '';
+  let depth = 0;
+  const line = () => '\n' + '  '.repeat(depth);
+  tokens.forEach((token, i) => {
+    const previous = tokens[i - 1];
+    if (token === '}' || token === ']') {
+      depth--;
+      out += (previous === '{' || previous === '[' ? '' : line()) + token;
+      return;
+    }
+    if (previous === '{' || previous === '[' || previous === ',') out += line();
+    out += token === ':' ? ': ' : token;
+    if (token === '{' || token === '[') depth++;
+  });
+  return out;
+}
+export function pretty(text: string): string {
+  try {
+    JSON.parse(text);
+    return prettyJson(text);
+  } catch {
+    return text.trim();
+  }
+}
+
+/** Is this something to build from, and not words to search for? */
+export function isPaste(text: string): boolean {
+  const said = text.trim();
+  return /^(?:[{[<]|curl\s|\d{1,3}\s*=.*\n)/i.test(said) || /<#|\$\{/.test(said) || (said.includes('\n') && /[{<]/.test(said)) || said.length > 400;
+}
+
+/** The first words of a request in plain language, which is no name to search for. */
+const DOES = /^(?:create|add|new|make|onboard|register|update|change|set|edit|increase|decrease|raise|lower|enable|activate|disable|deactivate|switch|turn|compare|copy|clone|duplicate|replicate|rename|delete|remove|list|help)\b/i;
+export function isRequest(text: string): boolean {
+  return DOES.test(text.trim()) && text.trim().split(/\s+/).length > 1;
+}
