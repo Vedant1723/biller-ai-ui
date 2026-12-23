@@ -104,6 +104,24 @@ export function pretty(text: string): string {
   }
 }
 
+/** XML that stands on one line, with a line for each element. */
+export function prettyXml(text: string): string {
+  if (/>\s*\n\s*</.test(text)) return text.trim();
+  const parts = text.trim().match(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<[^>]+>|[^<]+/g) ?? [];
+  const kind = (part: string) => (/^<(?:!--|!\[|[^/])/.test(part) ? (/^<[?!]|\/>$/.test(part) ? 'alone' : 'begin') : part.startsWith('</') ? 'end' : 'text');
+  let [out, depth, before] = ['', 0, 'alone'];
+  for (const part of parts) {
+    const is = /^<!\[CDATA/.test(part) ? 'text' : kind(part);
+    if (is === 'text' && !part.trim()) continue;
+    if (is === 'end') depth = Math.max(0, depth - 1);
+    const goesOn = is === 'text' || (is === 'end' && before !== 'end' && before !== 'alone');
+    out += (goesOn || !out ? '' : '\n' + '  '.repeat(depth)) + part;
+    if (is === 'begin') depth++;
+    before = is;
+  }
+  return out;
+}
+
 /** JSON.parse rounds numbers with many digits, such as an account number. In between they are texts, so that every digit stays. */
 const LONG = /"(?:\\.|[^"\\])*"|-?\d[\d.eE+-]{15,}/g;
 const exactly = (text: string) => JSON.parse(text.replace(LONG, (token) => (token.startsWith('"') ? token : `"\\u0000${token}"`))) as unknown;

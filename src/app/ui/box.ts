@@ -3,7 +3,7 @@ import { Api } from '../core/api';
 import { Desk } from '../core/desk';
 import { Found, Search, Sought } from '../core/models';
 import { Nav } from '../core/nav';
-import { Partners } from '../core/partners';
+import { DOCUMENTS, Partners } from '../core/partners';
 import { Records } from '../core/records';
 import { ago, isPaste, isRequest } from '../core/text';
 import { titled, Works } from '../core/works';
@@ -38,8 +38,8 @@ interface Option {
       @if (reading()) { <span class="spin"></span> }
       @if (text()) { <button class="ico s" aria-label="Clear" (mousedown)="$event.preventDefault()" (click)="clear()"><app-icon name="close" /></button> }
       @else if (!big()) { <kbd class="wide">Ctrl K</kbd> }
-      <button class="ico s up" aria-label="Read a document of a partner" title="Read a document: PDF, Word, Excel, Postman, OpenAPI" (mousedown)="$event.preventDefault()" (click)="file.click()"><app-icon name="upload" /></button>
-      <input #file type="file" class="sr" tabindex="-1" aria-hidden="true" accept=".pdf,.docx,.xlsx,.xls,.html,.htm,.txt,.md,.json,.yaml,.yml,.xml,.csv,.ftl,.postman_collection" (change)="files(file.files); file.value = ''" />
+      <button class="ico s up" aria-label="Read a document of a partner" title="Read a document: PDF, Word, Excel, Postman, OpenAPI, WSDL, a ZIP of several" (mousedown)="$event.preventDefault()" (click)="file.click()"><app-icon name="upload" /></button>
+      <input #file type="file" class="sr" tabindex="-1" aria-hidden="true" multiple [accept]="accepts" (change)="files(file.files); file.value = ''" />
     </div>
     @if (open()) {
       <div class="pop" id="box-list" role="listbox" aria-label="Suggestions" (mousedown)="$event.preventDefault()">
@@ -97,6 +97,7 @@ export class Box {
   protected readonly reading = computed(() => !!this.desk.busy());
 
   protected readonly kinds = KINDS;
+  protected readonly accepts = DOCUMENTS + ',.ftl';
   protected readonly plural = computed(() => KINDS.find((k) => k[0] === this.desk.kind())![1]);
   private readonly noun = computed(() => KINDS.find((k) => k[0] === this.desk.kind())![2]);
 
@@ -291,6 +292,7 @@ export class Box {
     const file = files?.[0];
     if (!file) return;
     this.done();
+    if (files.length > 1) return void this.partners.readAll(Array.from(files));
     if (/\.(?:json|xml|ftl|txt)$/i.test(file.name) && file.size < 900_000)
       void file.text().then((text) => (isPaste(text) ? this.take(text, file.name) : this.partners.read(file)));
     else void this.partners.read(file);

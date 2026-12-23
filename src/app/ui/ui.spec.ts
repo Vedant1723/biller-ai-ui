@@ -3,8 +3,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from '../core/api';
 import { Desk } from '../core/desk';
-import { Copy, CountryLearning, Draft, Found, Knowledge, LearningStatus, Past, Place, Room, Row, Status, View, Worth } from '../core/models';
-import { Partners } from '../core/partners';
+import { Copy, CountryLearning, Draft, Found, Knowledge, LearningStatus, Operation, Past, Place, Room, Row, Status, View, Worth } from '../core/models';
+import { Partners, said } from '../core/partners';
 import { Records } from '../core/records';
 import { Session } from '../core/session';
 import { Works } from '../core/works';
@@ -14,6 +14,7 @@ import { CreatePage } from '../pages/create';
 import { Home } from '../pages/home';
 import { KnowledgePage } from '../pages/knowledge';
 import { LivePage } from '../pages/live';
+import { PartnerPage } from '../pages/partner';
 import { PassesPage } from '../pages/passes';
 import { RecordPage } from '../pages/record';
 import { ReplicatePage } from '../pages/replicate';
@@ -1180,6 +1181,141 @@ describe('the one box', () => {
     expect(go).toHaveBeenCalledWith('biller', 'UG', { id: 'acme-ug' });
     ui.desk.seek('template');
     ui.desk.choose('');
+  });
+});
+
+describe('a document of a partner', () => {
+  const sample = (payload: unknown, format = 'JSON') => ({ format, payload }) as Operation['request'];
+  const plan = (evidence: string, basis: string[]) => ({ category: 'PAYMENT', evidence, basis, authentication: null, encryption: null, request_plan: null, response_plan: null });
+  const operation = (id: string, name: string, more: Partial<Operation> = {}): Operation => ({ id, name, method: 'POST', url: `https://api.zuri.example/${id}`, page: 3, preset: null, request: sample({ ref: 'R-1' }), response: sample({ code: '00' }), errorResponse: null, headers: [], warnings: [], review: [], ...more });
+  const pay = operation('pay', 'Pay Bill', { preset: 'ProcessTxn', plan: plan('Pays a bill of a customer.', ['description']) });
+  const look = operation('look', 'getInfo', { preset: 'LookupDetails', plan: plan('getInfo', ['name', 'fields']) });
+  const undo = operation('undo', 'Reverse Payment', { skipped: { category: 'OTHER', reason: 'None of our standard APIs does this.', evidence: 'Takes back a payment.', suggestion: null }, plan: plan('Takes back a payment.', ['description']) });
+  const odd = operation('odd', 'SVC-07', { method: '', url: '', request: null, response: sample('0=0210\n39=00', 'TEXT'), skipped: { category: 'UNCERTAIN', reason: 'The document does not say what it does.', suggestion: 'TxnStatus' } });
+  const parsed = (operations: Operation[], more = {}) => ({ partner: 'Zuri', filename: 'zuri.pdf', operations, warnings: [], ...more });
+  const presets = async () => [['LookupDetails', 'Customer details'], ['ProcessTxn', 'Process transaction'], ['TxnStatus', 'Transaction status']].map(([id, name]) => ({ id, name, keywords: '', custom: false, request: {}, response: {}, status: null }));
+  const side = { source: { txn: 'R-1' }, target: { ref: 'R-1' }, source_format: 'JSON', target_format: 'JSON', result: { template: 'T', mappings: [{ target_field: 'ref', source_field: 'txn', confidence: 0.9, reason: 'The same meaning' }] } };
+  const answers = (operations: Operation[], more = {}) => ({
+    document: async () => parsed(operations, more), presets, choose: async () => ({ learned: true }), onboard: async () => ({ request: side, response: side, problems: {} }),
+    open: async () => view({ rows: [row('ref', { source_field: 'txn', same: true })] }), ...more,
+  });
+  const drop = async (ui: { settle: (ms?: number) => Promise<void> }, ...names: string[]) => (await TestBed.inject(Partners).readAll((names.length ? names : ['zuri.pdf']).map((name) => new File(['x'], name))), window.dispatchEvent(new HashChangeEvent('hashchange')), ui.settle());
+  const pick = async (ui: { find: (s: string, w?: string) => HTMLElement; settle: () => Promise<void> }, label: string, value: string) => {
+    const box = ui.find('select', label) as HTMLSelectElement;
+    box.value = value;
+    box.dispatchEvent(new Event('change'));
+    await ui.settle();
+  };
+
+  it('is built where it fits one of ours, and shows the partner’s own request and response where it does not', async () => {
+    const ui = await show(PartnerPage, answers([pay, look, undo, odd]));
+    await drop(ui);
+    expect(ui.text('header p')).toEqual(['4 APIs in zuri.pdf. 2 fit our standard APIs, 2 do something else and show the partner’s own request and response.']);
+    expect(api['onboard'].mock.calls.map(([o, preset]) => [o.id, preset])).toEqual([['pay', 'ProcessTxn'], ['look', 'LookupDetails']]);
+    const [first, second, third, fourth] = [...ui.root.querySelectorAll('li.card')];
+    const words = (e: Element, s: string) => [...e.querySelectorAll(s)].map((x) => x.textContent!.replace(/\s+/g, ' ').trim());
+    // What the document says of an API stands there. Where it says nothing, the page says what the choice is made from.
+    expect([words(first, 'blockquote'), words(first, '.why'), (first.querySelector('.top select') as HTMLSelectElement).value, words(first, '.open b')]).toEqual([['Pays a bill of a customer.'], [], 'ProcessTxn', ['Request', 'Response']]);
+    expect([words(second, 'blockquote'), words(second, '.why')]).toEqual([[], ['The document does not say what it does. This is from its name and its fields, so check that it is right.']]);
+    expect([words(third, 'blockquote'), words(third, '.why'), words(third, 'app-theirs h3'), third.querySelector('.top select')]).toEqual([['Takes back a payment.'], ['None of our standard APIs does this.'], ['Partner’s request', 'Partner’s response'], null]);
+    expect(third.querySelector('app-theirs')!.textContent).toContain('R-1');
+    expect([words(fourth, 'app-theirs section > p'), words(fourth, '.why'), words(fourth, '.ways button')]).toEqual([['The document has none.'], ['The document does not say what it does. It could be our Transaction status.'], ['It is our Transaction status', 'Make a template with these']]);
+  });
+
+  it('is corrected with one choice, which the backend is told', async () => {
+    const ui = await show(PartnerPage, answers([pay, odd]));
+    await drop(ui);
+    await ui.click('.ways button', 'It is our Transaction status');
+    await ui.settle(5);
+    expect([api['choose'].mock.calls[0], api['onboard'].mock.calls.at(-1)!.slice(1), ui.text('app-theirs')]).toEqual([[expect.objectContaining({ id: 'odd' }), 'TxnStatus'], ['TxnStatus'], []]);
+    expect(ui.text('header p')).toEqual(['2 APIs in zuri.pdf.']);
+    await pick(ui, 'Our standard API for Pay Bill', '');
+    expect([api['choose'].mock.calls.at(-1), ui.text('.card .why')]).toEqual([[expect.objectContaining({ id: 'pay' }), null], ['You use the partner’s own request and response for this one.']]);
+    await pick(ui, 'One of our standard APIs for Pay Bill', 'LookupDetails');
+    await ui.settle(5);
+    expect([api['choose'].mock.calls.at(-1)![1], api['onboard'].mock.calls.at(-1)![1], ui.text('app-theirs')]).toEqual(['LookupDetails', 'LookupDetails', []]);
+  });
+
+  it('is corrected even when the backend cannot remember the choice', async () => {
+    const ui = await show(PartnerPage, answers([pay], { choose: async () => Promise.reject(new Error('gone')) }));
+    await drop(ui);
+    await pick(ui, 'Our standard API for Pay Bill', '');
+    expect([ui.text('.card .why'), ui.desk.toast()]).toEqual([['You use the partner’s own request and response for this one.'], null]);
+  });
+
+  it('says when a choice of before was followed', async () => {
+    const ui = await show(PartnerPage, answers([{ ...pay, plan: plan('Chosen here before.', ['learned']) }]));
+    await drop(ui);
+    expect(ui.text('.why')).toEqual(['Read the way it was chosen here before.']);
+  });
+
+  it('with many APIs builds the first ten, and the others when someone wants them', async () => {
+    const many = Array.from({ length: 34 }, (_, i) => (i % 2 ? operation(`o${i}`, `Other ${i}`, { skipped: { category: 'OTHER', reason: 'None of our standard APIs does this.' } }) : operation(`p${i}`, `Pay ${i}`, { preset: 'ProcessTxn', plan: plan('Pays.', ['description']) })));
+    const ui = await show(PartnerPage, answers(many));
+    await drop(ui);
+    // Those that fit come first, and only a part of the list is drawn.
+    expect([api['onboard'].mock.calls.length, ui.text('header .btn'), ui.text('.tabs button'), ui.root.querySelectorAll('li.card').length, ui.text('.card h2').slice(0, 3)]).toEqual([10, ['Build the other 7'], ['All 34', 'From our standard APIs 17', 'Their own 17'], 30, ['Pay 0', 'Pay 2', 'Pay 4']]);
+    await ui.click('.btn', 'Show more, 4 are left');
+    expect(ui.root.querySelectorAll('li.card').length).toBe(34);
+    await ui.click('.tabs button', 'Their own');
+    expect([ui.root.querySelectorAll('li.card').length, ui.text('.card h2')[0]]).toEqual([17, 'Other 1']);
+    await ui.type('input[type=search]', 'other 33');
+    expect(ui.text('.card h2')).toEqual(['Other 33']);
+    await ui.type('input[type=search]', 'nothing like it');
+    expect(ui.text('.page > ul > li')).toEqual(['No API in this document is called “nothing like it”.']);
+    await ui.click('header .btn', 'Build the other 7');
+    await ui.settle(20);
+    expect([api['onboard'].mock.calls.length, ui.text('header .btn')]).toEqual([17, []]);
+  });
+
+  it('stops building when someone wants that', async () => {
+    let next: (value: unknown) => void = () => undefined;
+    const ui = await show(PartnerPage, answers(Array.from({ length: 4 }, (_, i) => ({ ...pay, id: `p${i}`, name: `Pay ${i}` })), { onboard: () => new Promise((done) => (next = done)) }));
+    const reading = drop(ui);
+    await ui.settle(5);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await ui.settle();
+    expect([ui.text('header .wait'), ui.text('header .btn')]).toEqual([['Building, 4 to go'], ['Stop']]);
+    await ui.click('header .btn', 'Stop');
+    next({ request: side, problems: {} });
+    await reading;
+    expect([api['onboard'].mock.calls.length, ui.text('header .btn')]).toEqual([1, ['Build the other 3']]);
+  });
+
+  it('asks the most important questions first, and the rest on demand', async () => {
+    const review = Array.from({ length: 9 }, (_, i) => ({ operation: 'Pay Bill', field: `f${i}`, question: `Question ${i}?`, blocking: i > 7 }));
+    const ui = await show(PartnerPage, answers([{ ...pay, review }]));
+    await drop(ui);
+    expect([ui.text('.asks li').length, ui.text('.asks li')[0], ui.text('.asks .link')]).toEqual([6, 'Question 8?', ['3 more']]);
+    await ui.click('.asks .link');
+    expect([ui.text('.asks li').length, ui.text('.asks .link')]).toEqual([9, []]);
+  });
+
+  it('asks no longer what was settled when the template was built', async () => {
+    const review = [['terminalId', true], ['accountNo', true], ['status', true], [null, false]].map(([field, blocking]) => ({ operation: 'Pay Bill', field: field as string | null, question: `About ${field}?`, blocking: !!blocking }));
+    const ui = await show(PartnerPage, answers([{ ...pay, review }], { onboard: async () => ({ request: side, response: side, problems: {}, open: ['terminalId'] }) }));
+    await drop(ui);
+    expect(ui.text('.asks li')).toEqual(['About terminalId?', 'About null?']);
+  });
+
+  it('takes its own request and response to a new template', async () => {
+    const ui = await show(PartnerPage, answers([{ ...undo, errorResponse: sample({ code: '99' }) }]));
+    await drop(ui);
+    await ui.click('.ways .btn', 'Make a template with these');
+    expect([location.hash, TestBed.inject(Works).seed()]).toEqual(['#/new/template', { partner: 'Zuri', opco: ui.desk.opco(), request: '{\n  "ref": "R-1"\n}', response: '{\n  "code": "00"\n}', failure: '{\n  "code": "99"\n}' }]);
+  });
+
+  it('is read one after the other when several are dropped, and one that is empty or fails stops no other', async () => {
+    const document = vi.fn().mockRejectedValueOnce(new Error('This PDF is damaged.')).mockResolvedValueOnce(parsed([])).mockResolvedValueOnce(parsed([undo], { partner: 'Kilima', filename: 'kilima.docx' }));
+    const ui = await show(PartnerPage, answers([], { document }));
+    await drop(ui, 'a.pdf', 'b.pdf', 'kilima.docx');
+    expect([document.mock.calls.map(([file]) => file.name), TestBed.inject(Partners).all().map((p) => p.partner), ui.text('header p')]).toEqual([['a.pdf', 'b.pdf', 'kilima.docx'], ['Kilima'], ['1 API in kilima.docx. None of them fits our standard APIs, so it shows the partner’s own request and response.']]);
+  });
+
+  it('shows a sample the way it is read', () => {
+    expect(said(sample('<?xml version="1.0"?><a x="1"><b>1</b><c/><d><e>2</e><f></f></d><!-- g --><h><![CDATA[<i>]]></h></a>', 'XML')).split('\n')).toEqual(['<?xml version="1.0"?>', '<a x="1">', '  <b>1</b>', '  <c/>', '  <d>', '    <e>2</e>', '    <f></f>', '  </d>', '  <!-- g -->', '  <h><![CDATA[<i>]]></h>', '</a>']);
+    expect(said(sample('<a>\n <b>1</b>\n</a>\n', 'XML'))).toBe('<a>\n <b>1</b>\n</a>');
+    expect([said(null), said(sample({ '0': '0200', '39': '00' }, 'ISO')), said(sample([{ a: 1 }]))]).toEqual(['', '0=0200\n39=00', '[\n  {\n    "a": 1\n  }\n]']);
   });
 });
 

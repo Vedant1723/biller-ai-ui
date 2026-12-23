@@ -128,8 +128,11 @@ the route. Values are changed where they stand. One review shows everything that
 - **Connect an API** links a pass-through of the route, or a template, to the biller. A pass-through that does not exist yet is created on the way, and
   then connected. Each API can be switched off, and one that is off can be taken away.
 
-**A document.** Drop a PDF, Word, Excel, Postman or OpenAPI file of up to 10 MB anywhere. Every API in it is built, and what the document leaves open
-is listed as questions for the partner. When an API in it is none of ours, *None of these, I enter it* takes its samples to the form for a new template.
+**A document.** Drop one or several files of up to 10 MB anywhere: PDF, Word, Excel, PowerPoint, web pages, text, e-mails, Postman, OpenAPI, WSDL, or a ZIP
+of them. Every API in it is listed with the sentence that says what it does and the standard API that it was taken for: customer details, process
+transaction, transaction status, create account or account status. Those are built at once. An API that is none of them shows the partner's own request
+and response, and *Make a template with these* takes them to the form for a new template. Choose another standard API, or *None of these*, and it is read
+that way from then on, also in the next version of the document. What the document leaves open is listed as questions for the partner.
 
 **Knowledge** shows what partners call each of our fields, tries a name, reads the live templates of one or all countries, lists those that are **worth a
 look**, and keeps our standard APIs. Reading runs in the backend, so the page can be closed. In between it learns by itself from every template that is
@@ -171,6 +174,7 @@ Documents of up to 10 MB get through an ingress with its default limit of 1 MB p
 - A larger one is gzipped if that makes it fit (JSON, YAML, XML), and otherwise sent in parts of 600 KB, three at a time.
 - If a proxy refuses even that, the parts get smaller, down to 50 KB, and the page remembers the size until it is reloaded.
 - A part that is lost on the way is sent again up to three times. The document is read only when all of it has arrived.
+- When the backend is busy with other large documents it says so (429), and the page asks again by itself every three seconds, up to eight times.
 
 The code is `src/app/core/upload.ts`. Parts need a backend with `/documents/parts`.
 

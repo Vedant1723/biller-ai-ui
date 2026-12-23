@@ -1,13 +1,18 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { Api } from './api';
 import { Desk } from './desk';
-import { Built, MappingRow, Note, Onboarded, Operation, Partner, Side } from './models';
+import { Built, MappingRow, Note, Onboarded, Operation, Partner, Sample, Side } from './models';
 import { Nav } from './nav';
 import { Session } from './session';
+import { pretty, prettyXml } from './text';
 import { SIDES, Works } from './works';
 
 const KEY = 'biller-ai.partners.2';
 const text = (payload: unknown) => (typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2));
+/** APIs that are built by themselves. A document can have hundreds, and each one takes the backend a second or so. */
+export const BY_ITSELF = 10;
+/** What a file dialog offers. The backend looks at what is in a file, so the list only helps to find it. */
+export const DOCUMENTS = '.pdf,.docx,.docm,.doc,.rtf,.odt,.xlsx,.xlsm,.xls,.ods,.csv,.tsv,.pptx,.html,.htm,.txt,.md,.json,.yaml,.yml,.xml,.wsdl,.raml,.apib,.har,.http,.eml,.msg,.zip,.png,.jpg,.jpeg,.tif,.tiff,.postman_collection';
 
 /** Documents of partners. Every API in one becomes a transformation by itself, as soon as it is read. */
 @Injectable({ providedIn: 'root' })
@@ -21,6 +26,8 @@ export class Partners {
   /** Percent sent, null while the backend reads, undefined when nothing is going on. */
   readonly sending = signal<number | null | undefined>(undefined);
   readonly building = signal('');
+  /** How many are waiting to be built. */
+  readonly waiting = signal(0);
 
   start() {
     try {
@@ -46,7 +53,36 @@ export class Partners {
     const partner: Partner = { ...document, id: Date.now().toString(36), opco: this.desk.opco(), updated: Date.now(), operations: document.operations.map((o) => ({ ...o, planPreset: o.preset })) };
     this.keep([partner, ...this.all()]);
     this.nav.go('partner', partner.id);
-    for (const operation of partner.operations) if (operation.preset && !operation.skipped) await this.build(partner.id, operation.id);
+    await this.buildMany(partner.id, open(partner).slice(0, BY_ITSELF));
+  }
+  /** Several documents, one after the other. */
+  async readAll(files: Iterable<File>) {
+    for (const file of files) await this.read(file);
+  }
+  /** Everything in a document that fits one of our standard APIs and is not built yet. */
+  buildRest(partnerId: string) {
+    const partner = this.find(partnerId);
+    return this.buildMany(partnerId, partner ? open(partner) : []);
+  }
+  private async buildMany(partnerId: string, operations: Operation[]) {
+    this.waiting.set(operations.length);
+    // Someone may stop it, remove the document, or build one of them before its turn.
+    for (const { id } of operations) {
+      if (!this.waiting()) break;
+      const now = this.find(partnerId)?.operations.find((o) => o.id === id);
+      if (now && !now.work && !now.skipped) await this.build(partnerId, id);
+      this.waiting.update((n) => Math.max(0, n - 1));
+    }
+    this.waiting.set(0);
+  }
+
+  /** What a person says an API is. The backend remembers it for the next version of the document. */
+  async choose(partnerId: string, operationId: string, preset: string | null) {
+    const operation = this.find(partnerId)?.operations.find((o) => o.id === operationId);
+    if (!operation) return;
+    void this.api.choose(operation, preset).catch(() => undefined);
+    if (preset) return this.build(partnerId, operationId, preset);
+    this.change(partnerId, operationId, { preset: null, work: undefined, problem: undefined, skipped: { category: 'OTHER', reason: 'You use the partner’s own request and response for this one.' } });
   }
 
   /** One API of a document, as a transformation. */
@@ -55,11 +91,12 @@ export class Partners {
     const chosen = preset ?? operation?.preset;
     if (!operation || !chosen) return;
     this.building.set(operationId);
+    if (operation.skipped) this.change(partnerId, operationId, { preset: chosen, skipped: null });
     try {
       const built = await this.api.onboard(operation, chosen);
       const work = await this.toWork(built, operation, this.find(partnerId)!);
       const problem = Object.entries(built.problems).map(([side, said]) => `The ${side}: ${said}`).join(' ');
-      this.change(partnerId, operationId, { preset: chosen, work: work ?? undefined, problem: work ? problem : problem || 'The document has no sample or field table for this API. Paste a sample to build it.' });
+      this.change(partnerId, operationId, { preset: chosen, open: built.open, work: work ?? undefined, problem: work ? problem : problem || 'The document has no sample or field table for this API. Paste a sample to build it.' });
     } catch (error) {
       this.change(partnerId, operationId, { preset: chosen, problem: (error as Error).message });
     } finally {
@@ -71,7 +108,7 @@ export class Partners {
     for (const side of SIDES) {
       const made = built[side];
       if (!made) continue;
-      const questions = (operation.review ?? []).filter((r) => r.field).map((r) => r.field!);
+      const questions = (operation.review ?? []).filter((r) => r.field && (!built.open || built.open.includes(r.field))).map((r) => r.field!);
       sides[side] = await this.api.open({
         direction: side === 'request' ? 'REQUEST' : 'RESPONSE', source_format: made.source_format, target_format: made.target_format, template: made.result.template,
         source: text(made.source), headers: {}, properties: {}, target: text(made.target), notes: notesOf(made.result.mappings, questions),
@@ -108,6 +145,19 @@ export class Partners {
     if (!all.length) this.session.write(KEY, '[]');
   }
 }
+
+/** A sample the way a person reads it: laid out, and a message of numbered fields with one field on each line. */
+export function said(sample?: Sample | null): string {
+  if (!sample) return '';
+  if (sample.format === 'ISO' && sample.payload && typeof sample.payload === 'object') return Object.entries(sample.payload).map(([field, value]) => `${field}=${value}`).join('\n');
+  if (typeof sample.payload !== 'string') return JSON.stringify(sample.payload, null, 2);
+  return sample.format === 'XML' ? prettyXml(sample.payload) : pretty(sample.payload);
+}
+/** What is left to ask the partner. Much of what a document does not say is settled when the template is built. */
+export const questionsOf = (o: Operation) => (o.review ?? []).filter((r) => !r.field || !o.open || o.open.includes(r.field));
+/** Does it go through one of our standard APIs? The others keep the request and the response of the partner. */
+export const fits = (o: Operation) => !!o.work || (!!o.preset && !o.skipped);
+const open = (partner: Partner) => partner.operations.filter((o) => fits(o) && !o.work && !o.problem);
 
 /** What generation said about each field, for the table. What the document leaves open is for a person to look at. */
 export function notesOf(rows: MappingRow[], questions: string[]): Record<string, Note> {

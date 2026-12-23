@@ -17,7 +17,7 @@ import { Teach } from '../ui/teach';
     <section class="ask">
       <h1>Connect a partner, or change what is live</h1>
       <app-box [big]="true" />
-      <p>Paste what the partner sent you: JSON, XML, ISO lines, cURL or a template. Or drop its document: PDF, Word, Excel, Postman, OpenAPI.</p>
+      <p>Paste what the partner sent you: JSON, XML, ISO lines, cURL or a template. Or drop its document: PDF, Word, Excel, Postman, OpenAPI, WSDL, or a ZIP of several.</p>
       @if (!items().length) { <button class="btn" (click)="example()">Try it with an example</button> }
       @if (partners.sending() !== undefined) {
         <div class="sending" role="status"><span class="spin"></span>{{ partners.sending() === null ? 'Reading the document. A long one can take a minute.' : 'Sending, ' + partners.sending() + '%' }}</div>

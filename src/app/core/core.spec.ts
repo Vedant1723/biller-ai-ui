@@ -195,4 +195,14 @@ describe('the backend connection', () => {
     await target.onboard(operation, 'TxnStatus');
     expect([sent[0].plan, 'plan' in sent[1]]).toEqual([plan, false]);
   });
+
+  it('says that a sample was made from a field table, because its zeros are nobody’s values', async () => {
+    const target = api(async () => json({ st: true, data: {} }));
+    const sent: { request: object; response: object }[] = [];
+    (target as unknown as { call: (path: string, body: unknown) => Promise<unknown> }).call = async (_path, body) => (sent.push(body as (typeof sent)[0]), {});
+    const operation = { id: 'op1', name: 'Pay', method: '', url: '', page: null, preset: 'ProcessTxn', request: { format: 'JSON' as const, payload: { amount: 5 } }, response: { format: 'JSON' as const, payload: { code: 0 }, built: true }, errorResponse: null, headers: [], warnings: [] };
+    await target.onboard(operation, 'ProcessTxn');
+    expect(sent[0]).toMatchObject({ request: { payload: { amount: 5 }, fields: [] }, response: { payload: { code: 0 }, built: true } });
+    expect('built' in sent[0].request).toBe(false);
+  });
 });

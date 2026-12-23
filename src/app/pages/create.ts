@@ -3,7 +3,7 @@ import { Desk } from '../core/desk';
 import { Json, Preset, Side } from '../core/models';
 import { Nav } from '../core/nav';
 import { Api } from '../core/api';
-import { Partners } from '../core/partners';
+import { DOCUMENTS, Partners } from '../core/partners';
 import { isPaste, object, unwrap } from '../core/text';
 import { Ours, Works } from '../core/works';
 import { Icon } from '../ui/icon';
@@ -54,7 +54,7 @@ const OWN = 'own';
       <section class="ways">
         <h2>Other ways to begin</h2>
         <ul class="card">
-          <li><button (click)="file.click()"><app-icon name="file" /><span><b>From a document of the partner</b>PDF, Word, Excel, Postman or OpenAPI. Every API in it is built.</span></button><input #file type="file" class="sr" tabindex="-1" aria-hidden="true" accept=".pdf,.docx,.xlsx,.xls,.html,.htm,.txt,.md,.json,.yaml,.yml,.xml,.csv,.postman_collection" (change)="take(file.files); file.value = ''" /></li>
+          <li><button (click)="file.click()"><app-icon name="file" /><span><b>From a document of the partner</b>PDF, Word, Excel, Postman, OpenAPI, WSDL, a scan, or a ZIP of several. Every API in it is read.</span></button><input #file type="file" class="sr" tabindex="-1" aria-hidden="true" multiple [accept]="accepts" (change)="take(file.files); file.value = ''" /></li>
           <li><button (click)="copy()"><app-icon name="copy" /><span><b>From one that is live</b>Search for it at the top, open it, and press Replicate. It works for other countries, and for another name in the same one.</span></button></li>
           <li><button (click)="works.blank(partner().trim(), opco(), given(), entered(), format())"><app-icon name="template" /><span><b>From nothing</b>An empty template. You add its fields, groups and lists by hand{{ entered().request ? ', and pick them from the request above' : '' }}.</span></button><select #kind aria-label="Format of the empty template" (change)="format.set($any(kind.value))"><option>JSON</option><option>XML</option></select></li>
         </ul>
@@ -75,6 +75,7 @@ export class CreatePage {
   protected readonly works = inject(Works);
   protected readonly presets = signal<Preset[]>([]);
   protected readonly own = OWN;
+  protected readonly accepts = DOCUMENTS;
   /** From a request in words, such as “new template for Kilima Power in Kenya”. */
   private readonly said = inject(Nav).parts();
   protected readonly partner = signal(this.said[2] ?? '');
@@ -187,6 +188,6 @@ export class CreatePage {
     document.querySelector<HTMLElement>('header app-box textarea')?.focus();
   }
   protected take(files: FileList | null) {
-    if (files?.[0]) void this.partners.read(files[0]);
+    if (files?.length) void this.partners.readAll(Array.from(files));
   }
 }
