@@ -26,7 +26,7 @@ import { Icon } from '../ui/icon';
                   <details><summary><app-icon [name]="p.kind" /><span class="grow"><b>{{ p.summary }}</b>@if (!p.ok) { <span class="state bad">Not saved</span> }</span><time [attr.datetime]="p.at" [title]="when(p.at)">{{ ago(p.at) }}</time></summary>
                     <div class="more">
                       @if (p.changes.length) { <dl>@for (c of p.changes.slice(0, 30); track c.path) { <dt [title]="c.path">{{ nice(c.path) }}</dt><dd><s>{{ text(c.before) }}</s><b>{{ text(c.after) }}</b></dd> }</dl> }
-                      @if (p.ok && p.params.id) { <button class="btn" (click)="records.go(p.kind, p.opco, p.params)">Open it</button> }
+                      @if (p.ok && p.params.id) { <div class="do"><button class="btn" (click)="records.go(p.kind, p.opco, p.params)">Open it</button>@if (p.back) { <button class="btn" title="It is shown first, and saved when you press Save" (click)="records.putBack(p)"><app-icon name="undo" />Go back to before this</button> }</div> }
                     </div>
                   </details>
                 </li>
@@ -40,7 +40,7 @@ import { Icon } from '../ui/icon';
   styles: `
     .page { display: grid; gap: 1rem; max-width: 60rem; align-content: start; } .find { width: min(100%, 22rem); } h2 { margin: .5rem 0 .5rem .25rem; } .card { overflow: hidden; } li + li { border-top: 1px solid var(--line); }
     summary { display: flex; align-items: center; gap: .75rem; padding: .75rem 1rem; cursor: pointer; list-style: none; } summary::-webkit-details-marker { display: none; } summary:hover { background: var(--hover); } summary app-icon { color: var(--muted); } summary b { font-weight: 560; margin-right: .75rem; overflow-wrap: anywhere; } time { color: var(--muted); font-size: .875rem; white-space: nowrap; }
-    .more { padding: 0 1rem 1rem 3rem; display: grid; gap: .75rem; justify-items: start; } dl { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: .375rem 1rem; } dt { color: var(--soft); } dd { overflow-wrap: anywhere; white-space: pre-wrap; } s { color: var(--muted); margin-right: .5rem; } dd b { font-weight: 560; } .wait { display: flex; align-items: center; gap: .625rem; color: var(--muted); }
+    .do { display: flex; flex-wrap: wrap; gap: .5rem; } .more { padding: 0 1rem 1rem 3rem; display: grid; gap: .75rem; justify-items: start; } dl { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: .375rem 1rem; } dt { color: var(--soft); } dd { overflow-wrap: anywhere; white-space: pre-wrap; } s { color: var(--muted); margin-right: .5rem; } dd b { font-weight: 560; } .wait { display: flex; align-items: center; gap: .625rem; color: var(--muted); }
     @media (max-width: 720px) { .more { padding-left: 1rem; } dl { grid-template-columns: 1fr; } }
   `,
 })

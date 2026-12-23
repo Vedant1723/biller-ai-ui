@@ -7,6 +7,7 @@ import { Partners } from '../core/partners';
 import { bare, isPaste, verdict } from '../core/text';
 import { SIDES, Work, Works } from '../core/works';
 import { save, zip } from '../core/zip';
+import { History } from '../ui/history';
 import { Icon } from '../ui/icon';
 import { Pane } from '../ui/pane';
 import { Replicate } from '../ui/replicate';
@@ -17,7 +18,7 @@ const LEARNED = /^(?:Learned from|As in |You approved)/;
 
 @Component({
   selector: 'app-work-page',
-  imports: [FieldTable, Icon, Pane, Replicate, Save],
+  imports: [FieldTable, History, Icon, Pane, Replicate, Save],
   template: `
     @if (work(); as w) {
       <div class="top">
@@ -46,12 +47,13 @@ const LEARNED = /^(?:Learned from|As in |You approved)/;
               <div class="pop">
                 <button class="opt" (click)="works.approve(w)"><app-icon name="book" />Remember this mapping</button>
                 <button class="opt" (click)="download()"><app-icon name="download" />Download templates and samples</button>
+                @if (w.live) { <button class="opt" (click)="past.set(true)"><app-icon name="clock" />History and earlier versions</button> }
                 @if (w.live) { <button class="opt" (click)="works.openLive(w.opco, w.live.id, w.live.tenantId, true)"><app-icon name="undo" />Go back to what is live</button> }
                 <button class="opt" (click)="works.remove(w.id)"><app-icon name="trash" />Remove from my list</button>
               </div>
             }
           </div>
-          @if (w.live && awake()) { <button class="btn copy" aria-label="Replicate" title="The same template in other countries" (click)="works.copying.set([])"><app-icon name="copy" /><span class="wide">Replicate</span></button> }
+          @if (w.live && awake()) { <button class="btn copy" aria-label="Replicate" title="The same template in other countries" (click)="works.copying.set({ to: [] })"><app-icon name="copy" /><span class="wide">Replicate</span></button> }
           <button class="btn main" [disabled]="!w.live ? false : !works.dirty(w)" (click)="saving.set(true)">{{ w.live && !works.dirty(w) ? 'Saved in Sculpt' : 'Save to Sculpt' }}</button>
         </div>
       </div>
@@ -80,8 +82,9 @@ const LEARNED = /^(?:Learned from|As in |You approved)/;
           <textarea class="mono" [attr.aria-label]="side() === 'request' ? 'A sample of the partner request' : 'A sample of the partner reply'" placeholder="Paste it here" (input)="add($any($event.target).value)"></textarea>
         </div>
       }
+      @if (past() && w.live) { <app-history kind="template" [opco]="w.opco" [params]="w.live" [name]="w.name" (done)="past.set(false)" /> }
       @if (saving()) { <app-save [work]="w" (done)="saving.set(false)" /> }
-      @if (w.live && awake() && works.copying(); as to) { <app-replicate [work]="w" [to]="to" (done)="works.copying.set(null)" /> }
+      @if (w.live && awake() && works.copying(); as c) { <app-replicate [work]="w" [to]="c.to" [all]="!!c.all" (done)="works.copying.set(null)" /> }
     } @else {
       <div class="page"><h1>This is not in your list any more</h1><p class="muted">It may have been removed, or it was made in another browser. <a class="link" href="#/">Go to the start page</a></p></div>
     }
@@ -114,6 +117,7 @@ export class WorkPage {
   protected readonly bare = bare;
   protected readonly menu = signal(false);
   protected readonly saving = signal(false);
+  protected readonly past = signal(false);
   protected readonly view = signal<'fields' | 'texts'>('fields');
   private readonly loaded = signal<Preset[]>([]);
   protected readonly work = this.works.current;

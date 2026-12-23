@@ -60,6 +60,8 @@ export interface Part {
   source: string;
   headers: Json;
   properties: Json;
+  /** The input was made up, because the template has none. It is shown, and not saved. */
+  made?: boolean | null;
   target: string;
   notes: Record<string, Note>;
 }
@@ -203,6 +205,11 @@ export interface Origin {
   id: string;
   tenantId: string;
 }
+export interface Along {
+  flow: string;
+  tenant: string;
+  name: string;
+}
 /** A live template as it would be in another country. `comes` says where its address and its keys are from. */
 export interface Copy {
   opco: string;
@@ -227,6 +234,9 @@ export interface Copies {
   /** Countries where this template is live, and where another one of the partner is. */
   there: string[];
   near: string[];
+  /** What this one is for, and the partner's other templates in the same country, which can go along. */
+  what?: string;
+  along?: Along[];
   places: Copy[];
 }
 /** The same change in another country where the partner is live, as a draft, or why it does not fit there. */
@@ -297,16 +307,44 @@ export interface Answer {
   /** A template to copy, and the countries that were named. */
   replicate?: { opco: string; params: Params; to: string[]; name: string };
 }
-export interface Past {
+/** A change that was saved to the organisation's systems from here. */
+export interface Changed {
   id: number;
   at: string;
+  /** Who saved it. Only there when changes of everyone are listed. */
+  by?: string;
   agent: string;
   summary: string;
   ok: boolean;
+  /** How it was before is kept, so it can be put back. */
+  back: boolean;
+  action?: 'create' | 'update';
   kind: Kind;
   opco: string;
   params: Params;
+}
+export interface Past extends Changed {
   changes: Difference[];
+  /** The lines of a template that changed. */
+  lines?: Partial<Record<Side, Line[]>>;
+}
+
+// ------------------------------------------------------------------ the control room
+
+/** Every partner in every country. `at`: one character per API of `apis`: 1 live, 2 worth a look, 0 switched off, - not there. */
+export interface Room {
+  apis: { id: string; name: string }[];
+  countries: { opco: string; templates: number; partners: number; look: number }[];
+  rows: { id: string; name: string; templates: number; at: Record<string, string> }[];
+  templates: number;
+  look: number;
+  /** Templates whose name does not say whose they are. */
+  nameless: number;
+  read_at: string | null;
+  read: boolean;
+  before: number;
+  running: boolean;
+  changes: Changed[];
 }
 
 // ------------------------------------------------------------------ what is worth a look in live templates
@@ -323,6 +361,11 @@ export interface Worth {
   kinds: { kind: Remark['kind']; title: string; why: string; serious: boolean; count: number; items: { opco: string; flow: string; tenant: string; side: Side; field: string; like?: string; line?: number }[] }[];
   templates: number;
   serious: number;
+  /** Templates with a mistake, and templates that work and could be better. */
+  first?: number;
+  better?: number;
+  /** How much is live, as it was last read. */
+  live?: { templates: number; partners: number; countries: number };
   /** Live templates were read at least once. */
   read: boolean;
   /** How many of them were read by an earlier version, which did not look for mistakes. */

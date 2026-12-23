@@ -27,6 +27,7 @@ const PATHS = {
   passthrough: 'M3 12h18m-5-5 5 5-5 5M9 5v4M9 15v4',
   partner: 'M4 20V9l6-4v15M10 20V9h10v11zM4 20h16M13.5 12.5h3M13.5 16h3M7 11v.01M7 14.5v.01',
   template: 'M4 8h13l-3.5-3.5M20 16H7l3.5 3.5',
+  room: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   book: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11',
   exit: 'M10 4H5v16h5M9 12h11m-4.5-4.5L20 12l-4.5 4.5',
   save: 'M12 4v11m-5-4.5 5 5 5-5M5 20h14',

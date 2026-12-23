@@ -18,8 +18,9 @@ type Item = Worth['kinds'][number]['items'][number];
       <app-teach [found]="f" />
       @if (!f.kinds.length) { @if (f.read && !f.before && !f.running) { <p class="muted">Nothing stands out in the live templates{{ place() }}.</p> } }
       @else {
-        <p class="sum">{{ f.templates }} live {{ f.templates === 1 ? 'template' : 'templates' }}{{ place() }} may need a change. Open one to see what is wrong and put it right. Nothing is saved until you do that.</p>
+        <p class="sum">@if (f.first) { <b>{{ f.first }} of {{ f.live?.templates ?? 'the' }} live templates</b>{{ place() }} {{ f.first === 1 ? 'has' : 'have' }} a mistake that is worth fixing first. } @else { No live template{{ place() }} has a mistake. }@if (f.better) { {{ f.better }} {{ f.first ? 'more' : '' }} {{ f.better === 1 ? 'works and could be safer' : 'work and could be safer' }}. } Open one to see it and put it right. Nothing is saved until you save it.</p>
         @for (k of f.kinds; track k.kind) {
+          @if (!k.serious && $index && f.kinds[$index - 1].serious) { <h2 class="part">These work, and could be safer</h2> }
           <section>
             <h2>{{ k.title }} <small>{{ k.count }}</small></h2>
             <p class="muted">{{ k.why }}</p>
@@ -35,7 +36,7 @@ type Item = Worth['kinds'][number]['items'][number];
     }
   `,
   styles: `
-    :host { display: grid; gap: 1.5rem; } .sum { max-width: 52rem; color: var(--soft); } section { display: grid; gap: .375rem; justify-items: start; } h2 { display: flex; align-items: baseline; gap: .625rem; } h2 small { color: var(--muted); font-weight: 500; font-size: .9375rem; } section > .muted { max-width: 46rem; }
+    :host { display: grid; gap: 1.5rem; } .sum { max-width: 52rem; color: var(--soft); font-size: 1.0625rem; } .sum b { color: var(--ink); font-weight: 600; } .part { margin-top: .75rem; padding-top: 1.75rem; border-top: 1px solid var(--line); font-size: 1.1875rem; } section { display: grid; gap: .375rem; justify-items: start; } h2 { display: flex; align-items: baseline; gap: .625rem; } h2 small { color: var(--muted); font-weight: 500; font-size: .9375rem; } section > .muted { max-width: 46rem; }
     .card { width: 100%; margin-top: .375rem; overflow: hidden; } li + li { border-top: 1px solid var(--line); } li button { display: flex; align-items: baseline; gap: 1rem; width: 100%; padding: .625rem .75rem .625rem 1rem; text-align: left; } li button:hover { background: var(--hover); } li button:focus-visible { outline-offset: -2px; } li b { font-weight: 560; overflow-wrap: anywhere; } .grow { color: var(--soft); min-width: 0; overflow-wrap: anywhere; } li app-icon { width: 1.0625rem; height: 1.0625rem; color: var(--muted); align-self: center; } section > .btn { margin-left: -.375rem; }
     @media (max-width: 720px) { li button { flex-wrap: wrap; gap: .125rem .75rem; } li b { flex-basis: 100%; } li app-icon { display: none; } }
   `,

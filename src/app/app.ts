@@ -15,19 +15,21 @@ import { LivePage } from './pages/live';
 import { PartnerPage } from './pages/partner';
 import { PassesPage } from './pages/passes';
 import { RecordPage } from './pages/record';
+import { RoomPage } from './pages/room';
 import { WorkPage } from './pages/work';
 import { Box } from './ui/box';
 import { Icon } from './ui/icon';
 import { LOCKED } from './ui/locked';
+import { Mark } from './ui/mark';
 import { SignIn } from './ui/sign-in';
 
 @Component({
   selector: 'app-root',
-  imports: [Activity, AnswerPage, Box, CreatePage, Home, Icon, KnowledgePage, LivePage, PartnerPage, PassesPage, RecordPage, SignIn, WorkPage],
+  imports: [Activity, AnswerPage, Box, CreatePage, Home, Icon, KnowledgePage, LivePage, Mark, PartnerPage, PassesPage, RecordPage, RoomPage, SignIn, WorkPage],
   template: `
     @if (session.auuid()) {
       <header>
-        <a class="mark" href="#/" aria-label="Biller AI, start page"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 11h20l-5.5-5.5" /><path class="in" d="M29 21H9l5.5 5.5" /></svg><span class="wide">Biller AI</span></a>
+        <a class="mark" href="#/" aria-label="Biller AI, start page"><app-mark /><span class="wide">Biller AI</span></a>
         @if (desk.locked()) { <span class="only wide" [title]="LOCKED">Read only</span> }
         <div class="grow">@if (nav.page() !== 'home') { <app-box /> }</div>
         <div class="me new">
@@ -40,6 +42,7 @@ import { SignIn } from './ui/sign-in';
           }
         </div>
         <nav aria-label="Pages" class="wide">
+          <a href="#/room" [attr.aria-current]="nav.page() === 'room' ? 'page' : null"><app-icon name="room" /><span>Control room</span></a>
           <a href="#/knowledge" [attr.aria-current]="nav.page() === 'knowledge' ? 'page' : null"><app-icon name="book" /><span>Knowledge</span></a>
           <a href="#/activity" [attr.aria-current]="nav.page() === 'activity' ? 'page' : null"><app-icon name="clock" /><span>Activity</span></a>
         </nav>
@@ -52,6 +55,7 @@ import { SignIn } from './ui/sign-in';
           @if (menu()) {
             <div class="pop">
               <p>{{ session.auuid() }}</p>
+              <a class="opt narrow" href="#/room"><app-icon name="room" />Control room</a>
               <a class="opt narrow" href="#/knowledge"><app-icon name="book" />Knowledge</a>
               <a class="opt narrow" href="#/activity"><app-icon name="clock" />Activity</a>
               <button class="opt" (click)="theme.toggle()"><app-icon [name]="theme.name() === 'dark' ? 'sun' : 'moon'" />{{ theme.name() === 'dark' ? 'Light theme' : 'Dark theme' }}</button>
@@ -73,6 +77,7 @@ import { SignIn } from './ui/sign-in';
           @case ('answer') { <app-answer-page /> }
           @case ('home') { <app-home /> }
           @case ('live') { <app-live-page /> }
+          @case ('room') { <app-room /> }
           @default { @if (nav.page() === 'new' && nav.parts()[0] === 'template') { <app-create-page /> } @else if (nav.page() === 'passthrough' && nav.parts().length < 3) { <app-passes-page /> } @else { <app-record-page /> } }
         }
       </main>
@@ -85,7 +90,7 @@ import { SignIn } from './ui/sign-in';
   styles: `
     :host { display: flex; flex-direction: column; min-height: 100dvh; }
     header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: .75rem; height: var(--bar); padding: 0 1rem 0 1.125rem; background: var(--card); border-bottom: 1px solid var(--line); }
-    .mark { display: flex; align-items: center; gap: .625rem; color: var(--ink); text-decoration: none; font-weight: 680; font-stretch: 112%; font-size: 1.0625rem; letter-spacing: -.02em; white-space: nowrap; border-radius: .375rem; } .mark svg { width: 1.75rem; height: 1.75rem; fill: none; stroke: var(--ours); stroke-width: 3.25; stroke-linecap: round; stroke-linejoin: round; } .mark .in { stroke: var(--theirs); }
+    .mark { display: flex; align-items: center; gap: .625rem; color: var(--ink); text-decoration: none; font-weight: 680; font-stretch: 112%; font-size: 1.0625rem; letter-spacing: -.02em; white-space: nowrap; border-radius: .375rem; } .mark app-mark.own + span { padding-left: .75rem; border-left: 1px solid var(--line-strong); }
     .only { padding: .125rem .5625rem; border-radius: 1rem; background: var(--warn-soft); color: var(--warn); font-size: .8125rem; font-weight: 600; white-space: nowrap; }
     header .grow { display: flex; justify-content: center; } header app-box { max-width: 44rem; }
     nav { display: flex; gap: .125rem; } nav a { display: flex; align-items: center; gap: .4375rem; padding: .4375rem .75rem; border-radius: .5rem; color: var(--soft); text-decoration: none; font-weight: 560; } nav a:hover { background: var(--hover); color: var(--ink); } nav a[aria-current] { color: var(--ink); background: var(--well); } nav app-icon { width: 1.125rem; height: 1.125rem; }

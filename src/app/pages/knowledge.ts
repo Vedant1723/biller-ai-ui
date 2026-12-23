@@ -46,7 +46,7 @@ import { WorthALook } from '../ui/worth';
             <ul class="card words">
               @for (e of shown(); track e.field + e.side) {
                 <li><div><b class="mono ours">{{ leaf(e.field) }}</b><span class="muted mono">{{ parent(e.field) }}</span></div>
-                  <p>@for (n of open() === e.field + e.side ? e.names : e.names.slice(0, 14); track n.name) { <span class="mono theirs" [title]="n.uses + ' templates, ' + n.partners + ' partners'">{{ n.name }}@if (n.uses > 1) { <i>{{ n.uses }}</i> }</span> }@if (e.names.length > 14 && open() !== e.field + e.side) { <button class="link" (click)="open.set(e.field + e.side)">{{ e.names.length - 14 }} more</button> }</p></li>
+                  <p>@for (n of open() === e.field + e.side ? e.names : e.names.slice(0, 14); track n.name) { <span class="mono theirs" [title]="n.uses + ' templates, ' + n.partners + ' partners'">{{ called(n.name) }}@if (n.uses > 1) { <i>{{ n.uses }}</i> }</span> }@if (e.names.length > 14 && open() !== e.field + e.side) { <button class="link" (click)="open.set(e.field + e.side)">{{ e.names.length - 14 }} more</button> }</p></li>
               } @empty { <li class="muted">No name matches “{{ query() }}”.</li> }
             </ul>
           }
@@ -67,6 +67,8 @@ export class KnowledgePage {
   protected readonly nav = inject(Nav);
   protected readonly leaf = leaf;
   protected readonly parent = parent;
+  /** Card messages number their fields: 37 is the reference. */
+  protected readonly called = (name: string) => (/^\d+$/.test(name) ? 'field ' + name : name);
   protected readonly tabs = [['names', 'Names'], ['templates', 'Live templates'], ['look', 'Worth a look'], ['ours', 'Our APIs']];
   protected readonly tab = computed(() => this.nav.parts()[0] || 'names');
   protected readonly known = signal<Knowledge | null>(null);
@@ -80,7 +82,7 @@ export class KnowledgePage {
   protected readonly shown = computed(() => {
     const words = this.query().trim().toLowerCase();
     const all = [...(this.known()?.glossary ?? [])].filter((e) => e.side === this.side()).sort((a, b) => b.uses - a.uses);
-    return words ? all.map((e) => (e.field.toLowerCase().includes(words) ? e : { ...e, names: e.names.filter((n) => n.name.toLowerCase().includes(words)) })).filter((e) => e.names.length) : all;
+    return words ? all.map((e) => (e.field.toLowerCase().includes(words) ? e : { ...e, names: e.names.filter((n) => this.called(n.name).toLowerCase().includes(words)) })).filter((e) => e.names.length) : all;
   });
 
   constructor() {

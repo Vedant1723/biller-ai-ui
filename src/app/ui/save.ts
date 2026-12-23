@@ -151,12 +151,12 @@ export class Save implements OnInit {
     this.partner.set(work.who ?? '');
     this.complete.set(!!work.complete);
     this.opco.set(work.opco || this.desk.opco());
-    this.address.set(work.live ? said('url') : work.url.replace(/[?#].*$/, ''));
-    this.http.set((work.live ? said('httpMethod') : work.method) || 'POST');
+    this.address.set(work.live ? (work.settings?.url ?? said('url')) : work.url.replace(/[?#].*$/, ''));
+    this.http.set((work.live ? (work.settings?.httpMethod ?? said('httpMethod')) : work.method) || 'POST');
     const headers = (work.live ? work.record?.['headers'] : work.headers) as Json | undefined;
     this.headers.set(headers && Object.keys(headers).length ? JSON.stringify(headers, null, 2) : '');
     // A key that was left out of the cURL command has to be put in.
-    this.more.set(!work.live && this.blank().length > 0);
+    this.more.set(!!work.settings || (!work.live && this.blank().length > 0));
     void this.look();
     if (work.live && this.desk.connected()) void this.search();
   }

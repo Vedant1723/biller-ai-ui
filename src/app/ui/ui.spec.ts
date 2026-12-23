@@ -3,11 +3,12 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api } from '../core/api';
 import { Desk } from '../core/desk';
-import { Copy, CountryLearning, Draft, Found, Knowledge, LearningStatus, Place, Row, Status, View, Worth } from '../core/models';
+import { Copy, CountryLearning, Draft, Found, Knowledge, LearningStatus, Past, Place, Room, Row, Status, View, Worth } from '../core/models';
 import { Partners } from '../core/partners';
 import { Records } from '../core/records';
 import { Session } from '../core/session';
 import { Works } from '../core/works';
+import { Activity } from '../pages/activity';
 import { AnswerPage } from '../pages/answer';
 import { CreatePage } from '../pages/create';
 import { Home } from '../pages/home';
@@ -15,11 +16,13 @@ import { KnowledgePage } from '../pages/knowledge';
 import { LivePage } from '../pages/live';
 import { PassesPage } from '../pages/passes';
 import { RecordPage } from '../pages/record';
+import { RoomPage } from '../pages/room';
 import { WorkPage } from '../pages/work';
 import { Box } from './box';
 import { Code } from './code';
 import { doesOf } from './form';
 import { Learning } from './learning';
+import { Mark } from './mark';
 import { Replicate } from './replicate';
 import { valueOf } from './rule';
 import { slug } from './save';
@@ -119,6 +122,17 @@ describe('the fields of a template', () => {
     expect([ui.root.querySelector('app-field'), ui.desk.toast()!.text]).toEqual([null, 'pay.phone now comes from payer.name.']);
   });
 
+  it('say why they are filled like that, when it was worked out', async () => {
+    const rows = [row('ref', { source_field: 'txn.ref', reason: 'Learned from live templates and approvals', confidence: .934 }), row('phone', { source_field: 'payer.msisdn', reason: 'You approved this before' }), row('name', { source_field: 'payer.name', reason: 'In the template' })];
+    const ui = await show(WorkPage, {}, work(view({ rows })));
+    const said: string[][] = [];
+    for (const { target_field } of rows) {
+      await ui.click('app-table .line', target_field);
+      said.push(ui.text('app-field .why'));
+      await ui.click('app-table .line', target_field);
+    }
+    expect(said).toEqual([['Why Learned from live templates and approvals, 93% sure.'], ['Why You approved this before.'], []]);
+  });
   it('take a fixed value that is typed, and offer fields that only hold it after that', async () => {
     const ui = await show(WorkPage, { change: async () => view() }, work(view()));
     await ui.click('app-table .line', 'ref');
@@ -360,6 +374,24 @@ describe('replicating a template', () => {
     await ui.click('.btn.main', 'Replicate to Uganda');
     expect(api['apply']).toHaveBeenCalledTimes(1);
   });
+  it('takes the other templates of the partner along, and never replaces one that is live without being told', async () => {
+    const [mine, lookup] = [(to: { opco: string }[]) => to.map((t) => copy(t.opco)), (to: { opco: string }[]) => to.map((t) => (t.opco === 'UG' ? copy('UG', { flow: 'acme-ug-Lookup', state: 'there', comes: { url: 'live' }, draft: draft('UG', { action: 'update' }) }) : copy('RW', { flow: 'acme-rw-Lookup' })))];
+    const replicate = async (_: string, params: { id: string }, __: unknown, to: { opco: string }[]) => ({ there: [], near: ['UG'], what: 'Process transaction', along: [{ flow: 'acme-ke-Lookup', tenant: 'KE', name: 'Customer details' }], places: params.id === 'acme-ke-Lookup' ? lookup(to) : mine(to) });
+    const ui = await open(() => [], { replicate }, ['RW']);
+    expect([ui.text('.place h3'), ui.text('.what'), ui.text('.btn.main')]).toEqual([['Rwanda'], [], ['Replicate to Rwanda']]);
+    await ui.click('.chip', 'Customer details');
+    expect([ui.text('.what'), ui.text('.btn.main')]).toEqual([['Process transaction', 'Customer details'], ['Replicate 2 templates to Rwanda']]);
+    // One call for each template, with only its new countries.
+    await ui.click('.chip', 'Uganda');
+    expect(api['replicate'].mock.calls.slice(-2).map((c) => [c[1].id, c[3].map((t: { opco: string }) => t.opco)])).toEqual([['acme-KE', ['UG']], ['acme-ke-Lookup', ['UG']]]);
+    expect([ui.text('.place .state'), ui.text('.btn.main')]).toEqual([['New there', 'New there', 'New there', 'Live there already, and stays as it is'], ['Replicate 3 templates to Rwanda and Uganda']]);
+    await ui.click('.place .link', 'Replace it');
+    expect(ui.text('.btn.main')).toEqual(['Replicate 4 templates to Rwanda and Uganda']);
+    await ui.click('.place .ico', 'Leave out Uganda, Customer details');
+    await ui.click('.btn.main');
+    expect(api['apply'].mock.calls.map((c) => (c[0] as Draft).opco)).toEqual(['RW', 'RW', 'UG']);
+    expect(TestBed.inject(Desk).toast()?.text).toBe('Replicated 3 templates to Rwanda and Uganda.');
+  });
   it('shows only the names when there are many countries', async () => {
     const ui = await open((to) => to.map((t) => copy(t.opco)), {}, ['UG', 'RW']);
     await ui.click('.chip', 'with another name');
@@ -415,9 +447,137 @@ describe('where saving is switched off', () => {
   });
 });
 
+describe('the control room', () => {
+  const room: Room = {
+    apis: [{ id: 'LookupDetails', name: 'Customer details' }, { id: 'ProcessTxn', name: 'Process transaction' }], countries: [{ opco: 'KE', templates: 3, partners: 2, look: 1 }, { opco: 'UG', templates: 1, partners: 1, look: 0 }],
+    rows: [{ id: 'acme', name: 'Acme', templates: 3, at: { KE: '12', UG: '1-' } }, { id: 'zed-tv', name: 'Zed TV', templates: 1, at: { KE: '-0' } }], templates: 4, look: 1, nameless: 2, read_at: new Date().toISOString(), read: true, before: 0, running: false,
+    changes: [{ id: 5, at: new Date().toISOString(), by: 'B0000009', agent: 'Route agent', summary: 'Updated route “acme” in Kenya', ok: true, back: true, kind: 'route', opco: 'KE', params: { id: 'acme' } }],
+  };
+  const open = (more: Partial<Room> = {}) => show(RoomPage, { room: async () => ({ ...room, ...more }) });
+
+  it('shows every partner in every country, one lamp for each API', async () => {
+    const ui = await open();
+    expect(ui.text('header p')).toEqual(['4 live templates of 2 partners in 2 countries , 1 worth a look . Read just now.']);
+    expect(ui.text('thead th')).toEqual(['Partner', 'Kenya 3', 'Uganda 1']);
+    expect([...ui.root.querySelectorAll('tbody td')].map((td) => [...td.querySelectorAll('i')].map((i) => i.className).join(' '))).toEqual(['on look', 'on ', ' off', '']);
+    expect(ui.text('td .tip')).toEqual(['Acme in Kenya: Customer details. Process transaction, worth a look', 'Acme in Uganda: Customer details', 'Zed TV in Kenya: Process transaction, switched off', 'Zed TV is not live in Uganda. Click to put it there']);
+    expect(ui.text('.small')[0]).toContain('2 more templates have a name that does not say whose they are');
+  });
+  it('leads to the partner, and to putting it where it is missing', async () => {
+    const ui = await open();
+    ui.find('td[data-to="acme/KE"]').click();
+    expect(location.hash).toBe('#/live/acme');
+    ui.find('td[data-to="zed-tv/UG"] .tip').click();
+    expect(location.hash).toBe('#/live/zed-tv/UG');
+  });
+  it('finds a partner, and shows those of one country', async () => {
+    const ui = await open();
+    await ui.type('input', 'tv zed');
+    expect(ui.text('tbody th')).toEqual(['Zed TV']);
+    await ui.type('input', 'nobody');
+    expect(ui.text('tbody')).toEqual(['No partner is called “nobody”.']);
+    await ui.type('input', '');
+    await ui.click('thead button', 'Uganda');
+    expect([ui.desk.opco(), ui.text('tbody th')]).toEqual(['UG', ['Acme']]);
+    await ui.click('thead button', 'Uganda');
+    expect(ui.desk.opco()).toBe('');
+  });
+  it('says who changed what last, and opens it', async () => {
+    const ui = await open();
+    expect(ui.text('.changes li')).toEqual(['Updated route “acme” in Kenya B0000009 just now']);
+    await ui.click('.changes button');
+    expect(location.hash).toBe('#/route/KE/acme');
+  });
+  it('is not slowed down by hundreds of partners', async () => {
+    const ui = await open({ rows: Array.from({ length: 700 }, (_, i) => ({ id: 'p' + i, name: 'P' + i, templates: 1, at: { KE: '1-' } })) });
+    expect(ui.root.querySelectorAll('tbody tr').length).toBe(60);
+    await ui.click('.btn', '640 more partners');
+    expect(ui.root.querySelectorAll('tbody tr').length).toBe(300);
+  });
+  it('fills by itself while the live templates are being read', async () => {
+    vi.useFakeTimers();
+    try {
+      let read = 0;
+      const ui = await show(RoomPage, { room: async () => ({ ...room, ...(read++ ? {} : { rows: [], countries: [], templates: 0, read: false, running: true, changes: [] }) }) });
+      expect([ui.text('app-teach p'), ui.text('table')]).toEqual([['It is reading the live templates.'], []]);
+      await ui.settle(4100);
+      expect(ui.text('tbody th')).toEqual(['Acme', 'Zed TV']);
+      await ui.settle(9000);
+      expect(api['room']).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('the history of a record', () => {
+  const at = (hash: string) => () => ((location.hash = hash), window.dispatchEvent(new HashChangeEvent('hashchange')));
+  const past = (id: number, more: Partial<Past> = {}): Past => ({ id, at: '2026-12-23T04:00:00Z', by: 'B0000009', agent: 'Sculpt agent', summary: 'Updated', ok: true, back: true, action: 'update', kind: 'template', opco: 'KE', params: { id: 'acme-ke', tenantId: 'KE' }, changes: [], ...more });
+  const live = { live: { id: 'acme-ke', tenantId: 'KE' }, name: 'acme-ke', record: { url: 'https://now.example', httpMethod: 'POST' } };
+
+  it('says who changed a template and how, and brings an earlier version back as a change that is not saved', async () => {
+    const changes = async () => [past(2, { lines: { request: [{ kind: '-', text: 'T' }, { kind: '+', text: 'NEW' }] }, changes: [{ path: 'url', before: 'https://then.example', after: 'https://now.example' }] }), past(1, { action: 'create', back: false })];
+    const back = async () => ({ kind: 'template', opco: 'KE', params: { id: 'acme-ke', tenantId: 'KE' }, record: { requestTemplate: 'OLD', url: 'https://then.example', httpMethod: 'POST' } });
+    const ui = await show(WorkPage, { changes, back, open: async (part: View) => ({ ...view(), template: part.template }), draftTemplate: async () => ({ changes: [{ path: 'url' }], missing: [], warnings: [], lines: {} }), elsewhere: async () => ({ places: [] }) }, work(view(), live));
+    await ui.click('.more .ico');
+    await ui.click('.more .opt', 'History');
+    await ui.settle();
+    expect(api['changes']).toHaveBeenCalledWith('template', 'KE', { id: 'acme-ke', tenantId: 'KE' });
+    expect([ui.text('app-history app-lines'), ui.text('app-history dd'), ui.text('app-history .who'), ui.text('app-history .head .btn').length]).toEqual([['- T + NEW'], ['https://then.example https://now.example'], ['B0000009', 'B0000009'], 1]);
+    await ui.click('app-history .head .btn');
+    await ui.settle();
+    const now = TestBed.inject(Works).current()!;
+    expect([now.sides.request!.view.template, now.sides.request!.past.length, now.settings, TestBed.inject(Works).dirty(now), ui.text('.acts .main')]).toEqual(['OLD', 1, { url: 'https://then.example', httpMethod: 'POST' }, true, ['Save to Sculpt']]);
+    // The address of then is in the last look before it is saved.
+    await ui.click('.acts .main');
+    await ui.settle(380);
+    expect([(ui.find('#save-url') as HTMLInputElement).value, api['draftTemplate'].mock.calls.at(-1)![0].values.url]).toEqual(['https://then.example', 'https://then.example']);
+  });
+  it('a record gets its earlier values as changes that wait to be saved, also from the list of what someone saved', async () => {
+    const record = { routeId: 'acme', uri: 'https://now.example', active: true };
+    const answers = { read: async () => ({ kind: 'record', agent: 'route', record }), back: async () => ({ kind: 'route', opco: 'KE', params: { id: 'acme' }, record: { ...record, uri: 'https://then.example' } }), changes: async () => [past(7, { kind: 'route', params: { id: 'acme' }, changes: [{ path: 'uri', before: 'https://then.example', after: 'https://now.example' }] })], history: async () => [past(7, { kind: 'route', params: { id: 'acme' } })] };
+    const ui = await show(RecordPage, answers, at('#/route/KE/acme'));
+    await ui.click('header .btn', 'History');
+    await ui.settle();
+    await ui.click('app-history .head .btn', 'Go back');
+    await ui.settle();
+    expect([ui.text('.bar p'), ui.root.querySelector('app-history'), ui.desk.toast()!.text]).toEqual([['1 change is not saved'], null, 'This is how it was. It is so again once you save it.']);
+
+    const list = await show(Activity, answers, at('#/activity'));
+    await list.click('.do .btn', 'Go back to before this');
+    await list.settle();
+    expect([location.hash, TestBed.inject(Records).edits()]).toEqual(['#/route/KE/acme', 1]);
+  });
+  it('says so when nothing was changed from here', async () => {
+    const ui = await show(WorkPage, { changes: async () => [] }, work(view(), live));
+    await ui.click('.more .ico');
+    await ui.click('.more .opt', 'History');
+    await ui.settle();
+    expect(ui.text('app-history .body')[0]).toContain('Nothing was changed from here yet');
+  });
+});
+
+describe('the logo', () => {
+  const served = (config: object) => vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(config)));
+  afterEach(() => void vi.restoreAllMocks());
+
+  it('is the one of the organisation when config.json names it, and ours when the file is missing', async () => {
+    served({ logo: ' brand/logo.svg ' });
+    const ui = await show(Mark);
+    expect(ui.find('img').getAttribute('src')).toBe('brand/logo.svg');
+    ui.find('img').dispatchEvent(new Event('error'));
+    await ui.settle();
+    expect([ui.root.querySelector('img'), !!ui.root.querySelector('svg')]).toEqual([null, true]);
+  });
+  it('is ours without one', async () => {
+    served({ apiBase: '/x' });
+    expect(!!(await show(Mark)).root.querySelector('svg')).toBe(true);
+  });
+});
+
 describe('what is worth a look', () => {
   const item = (flow: string, more = {}) => ({ opco: 'KE', flow, tenant: 'KE', side: 'request' as const, field: '', ...more });
-  const worth: Worth = { templates: 9, serious: 4, read: true, kinds: [
+  const worth: Worth = { templates: 11, serious: 4, first: 4, better: 7, live: { templates: 80, partners: 12, countries: 2 }, read: true, kinds: [
     { kind: 'broken', title: 'Cannot run', why: 'FreeMarker stops.', serious: true, count: 3, items: [item('a-1', { line: 6 }), item('a-2', { line: 1 }), item('a-3', { line: 2 })] },
     { kind: 'typo', title: 'Field name with a typo', why: 'A letter is different.', serious: true, count: 1, items: [item('b-1', { opco: 'UG', field: 'order.acount', like: 'order.account' })] },
     { kind: 'secret', title: 'A key in the template', why: 'Everyone can read it.', serious: false, count: 7, items: Array.from({ length: 7 }, (_, i) => item('c-' + i, { field: '{urn:x}Pay.{urn:x}apiKey' })) }] };
@@ -426,13 +586,15 @@ describe('what is worth a look', () => {
     const live = vi.fn(async () => ({ kind: 'live', sides: {} }));
     const ui = await show(Home, { worth: async () => worth, live });
     expect(ui.text('.list li')).toEqual(['a-1 Kenya Cannot run', 'b-1 Uganda Field name with a typo', 'a-2 Kenya Cannot run', 'a-3 Kenya Cannot run']);
+    expect(ui.text('.room')).toEqual(['80 live templates of 12 partners in 2 countries']);
     await ui.click('.list button', 'b-1');
     expect(live).toHaveBeenCalledWith('UG', 'b-1', 'KE');
   });
 
   it('is listed by kind, for the country someone works in', async () => {
     const ui = await show(WorthALook, { worth: async () => worth });
-    expect(ui.text('h2')).toEqual(['Cannot run 3', 'Field name with a typo 1', 'A key in the template 7']);
+    expect(ui.text('h2')).toEqual(['Cannot run 3', 'Field name with a typo 1', 'These work, and could be safer', 'A key in the template 7']);
+    expect(ui.text('.sum')).toEqual(['4 of 80 live templates have a mistake that is worth fixing first. 7 more work and could be safer. Open one to see it and put it right. Nothing is saved until you save it.']);
     expect(ui.text('li').slice(0, 4)).toEqual(['a-1 Line 6 of the request template Kenya', 'a-2 Line 1 of the request template Kenya', 'a-3 Line 2 of the request template Kenya', 'b-1 order.acount, probably order.account Uganda']);
     expect(ui.text('li')).toHaveLength(9);
     await ui.click('.btn', 'Show all 7');
@@ -621,6 +783,23 @@ describe('a partner', () => {
     await ui.click('td .btn', 'Replicate here');
     expect(replicate).toHaveBeenCalledWith('KE', 'acme-ke-LookupDetails', 'KE', ['UG']);
     expect(ui.text('section li')).toEqual(['Acme Kenya acme-ke']);
+  });
+  it('goes to a new country with everything it has, as after a click in the control room', async () => {
+    const live = (opco: string, flow: string, off = false) => ({ opco, flow, tenant: opco, off });
+    const partner = { id: 'acme', name: 'Acme', countries: ['KE'], templates: 3, billers: [], apis: [{ api: 'LookupDetails', name: 'Look up', live: [live('KE', 'acme-ke-LookupDetails')] }, { api: 'ProcessTxn', name: 'Pay', live: [live('KE', 'acme-ke-ProcessTxn')] }, { api: 'TxnStatus', name: 'Status', live: [live('KE', 'acme-ke-old', true)] }] };
+    const replicate = vi.fn();
+    const ui = await show(LivePage, { partner: async () => partner }, () => (at('#/live/acme')(), vi.spyOn(TestBed.inject(Works), 'replicate').mockImplementation(replicate)));
+    expect([ui.text('thead th'), ui.text('.to option')]).toEqual([['API', 'Kenya'], ['Put it in another country', 'Uganda']]);
+    const to = ui.find('.to') as HTMLSelectElement;
+    to.value = 'UG';
+    to.dispatchEvent(new Event('change'));
+    await ui.settle();
+    expect([location.hash, ui.text('thead th'), ui.text('.new p')]).toEqual(['#/live/acme/UG', ['API', 'Kenya', 'Uganda'], ['It is not live in Uganda yet. Both templates of Kenya can be put there, with the currency, dialling code and names of Uganda.']]);
+    // The payment is opened, and the others go along. What is switched off stays.
+    await ui.click('.new .btn', 'Replicate both to Uganda');
+    expect(replicate).toHaveBeenCalledWith('KE', 'acme-ke-ProcessTxn', 'KE', ['UG'], true);
+    await ui.click('.new .btn', 'Not now');
+    expect(ui.text('thead th')).toEqual(['API', 'Kenya']);
   });
 });
 

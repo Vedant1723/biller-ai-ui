@@ -20,7 +20,7 @@ import { Icon } from './icon';
   `,
 })
 export class Teach {
-  readonly found = input.required<Worth>();
+  readonly found = input.required<Pick<Worth, 'read' | 'before' | 'running'>>();
   private readonly api = inject(Api);
   private readonly desk = inject(Desk);
   private readonly nav = inject(Nav);
