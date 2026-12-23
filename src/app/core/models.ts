@@ -23,7 +23,7 @@ export interface Row {
   target_field: string;
   /** An input field; =text for a fixed value; @text:Bill {field}; @now:pattern; empty for a rule or code. */
   source_field: string;
-  kind: 'field' | 'fixed' | 'rule' | 'text' | 'now' | 'code';
+  kind: 'field' | 'fixed' | 'rule' | 'text' | 'now' | 'code' | 'empty';
   rule?: Rule;
   rule_text?: string;
   format?: string;
@@ -41,6 +41,8 @@ export interface Row {
   /** A new field of our own request that could fill it, for something only the customer knows. */
   ask?: string;
   missing?: boolean;
+  /** What is written when the input does not have this field. null: the template stops. Not there when it is decided in the code. */
+  absent?: string | null;
   code?: string;
   reads?: string[];
   line?: number | null;
@@ -70,9 +72,17 @@ export interface Check {
   condition: string;
   line: number;
 }
+/** A list of the output, and the list of the input it is filled from. one: it has a single item, which can be repeated. only: which of the items it has. */
+export interface Filled {
+  target: string;
+  each: string;
+  one: boolean;
+  only?: { field?: string; operator?: string; value?: Scalar | Scalar[]; code?: string };
+}
 export interface View extends Part {
   rows: Row[];
   checks: Check[];
+  lists?: Filled[];
   sources: { name: string; value: string | null; used: number }[];
   test: { status: 'passed' | 'failed' | 'untested' | 'different'; error: string; output: string; note: string; made: boolean };
   /** Why this template can only be changed in the code, or empty. */
@@ -92,13 +102,44 @@ export interface View extends Part {
 export interface Asked {
   question?: { text: string; options: string[]; sentence: string };
 }
-export type Change = { target?: string; source?: string; ask?: string; format?: string; rule?: Rule; remove?: boolean; rename?: string; add?: string; check?: Json; drop_check?: number };
+export type Change = { target?: string; source?: string; ask?: string; format?: string; rule?: Rule; remove?: boolean; rename?: string; add?: string; exact?: boolean; each?: string; only?: { field: string; operator: string; value?: Scalar | Scalar[] } | null; absent?: string | null; check?: Json; drop_check?: number };
+
+/** An input to try a template with. expect says what should come of it; one of your own has none. */
+export interface TestInput {
+  id: string;
+  name: string;
+  source: string;
+  headers: Json;
+  properties: Json;
+  expect: Json;
+}
+/** A change of the template that could put something right. */
+export interface Fix {
+  title: string;
+  before: string;
+  after: string;
+  start: number;
+  end: number;
+  line: number;
+}
+export interface TestRun {
+  id: string;
+  /** stopped: a check of the template refused the input. */
+  status: 'passed' | 'failed' | 'stopped' | 'untested';
+  /** Is it as it should be? null: a person has to look. */
+  ok: boolean | null;
+  said: string;
+  error: string;
+  output: string;
+  fixes: Fix[];
+}
 
 export interface Built {
   kind: 'built' | 'opened' | 'words' | 'ours' | 'document' | 'live';
   sides?: Partial<Record<Side, View>>;
   problems?: Partial<Record<Side, string>>;
-  preset?: { id: string; name: string };
+  /** The one of our APIs that our side was filled from. Nothing when a person entered our side. */
+  preset?: { id: string; name: string } | null;
   name?: string;
   url?: string;
   method?: string;

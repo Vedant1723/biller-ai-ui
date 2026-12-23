@@ -1,44 +1,72 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, ElementRef, inject, input, linkedSignal, signal } from '@angular/core';
-import { Asked, Change, Row, Side } from '../core/models';
-import { bare, grouped, leaf } from '../core/text';
+import { Desk } from '../core/desk';
+import { Asked, Change, Filled, Row, Side } from '../core/models';
+import { bare, grouped, holder, leaf, places, spoken } from '../core/text';
 import { Work, Works } from '../core/works';
 import { FieldEditor } from './field';
 import { Icon } from './icon';
+import { OPERATORS, valueOf } from './rule';
 
-const CHECKS: [string, string, string][] = [['required', 'is required', ''], ['max_length', 'has at most … characters', '20'], ['min', 'is at least', '1'], ['max', 'is at most', '1000000'], ['enum', 'is one of', 'A, B'], ['regex', 'looks like', '[0-9]{6,15}']];
+const CHECKS: [string, string, string][] = [
+  ['required', 'is required', ''], ['min', 'is at least', '1'], ['max', 'is at most', '1000000'], ['length', 'has exactly … characters', '10'], ['min_length', 'has at least … characters', '3'], ['max_length', 'has at most … characters', '20'],
+  ['enum', 'is one of', 'A, B'], ['regex', 'looks like', '[0-9]{6,15}'], ['type:number', 'is a number', ''], ['type:boolean', 'is true or false', ''], ['email', 'is an email address', ''],
+];
 
 /** One side as a list: every field that is sent, what is in it, and where it comes from. A click on a line changes it. */
 @Component({
   selector: 'app-table',
-  imports: [FieldEditor, Icon],
+  imports: [FieldEditor, Icon, NgTemplateOutlet],
   host: { '[style.--to]': "sent() ? 'var(--theirs)' : 'var(--ours)'", '[style.--from]': "sent() ? 'var(--ours)' : 'var(--theirs)'" },
   template: `
-    <form class="say-it" (submit)="$event.preventDefault(); tell(words.value)">
+    <form class="say-it" [hidden]="still()" (submit)="$event.preventDefault(); tell(words.value)">
       <app-icon name="search" />
       <input #words type="text" autocomplete="off" spellcheck="false" aria-label="Find a field, or say what to change" placeholder="Find a field, or say what to change: send the date as 22/12/2026" [value]="said()" (input)="said.set(words.value); question.set(undefined)" (keydown.escape)="clear()" />
       @if (said()) { @if (!finding()) { <button class="btn">Change it</button> } <button type="button" class="ico s" aria-label="Clear" (click)="clear()"><app-icon name="close" /></button> }
     </form>
     @if (question(); as q) {
-      <div class="ask" role="alert"><p>{{ q.text }}</p>@for (o of q.options; track o) { <button class="btn mono" (click)="tell(q.sentence.replace('{}', o))">{{ bare(o) }}</button> }</div>
+      <div class="ask" role="alert"><p>{{ q.text }}</p>@for (o of q.options; track o) { <button class="btn mono" (click)="tell(q.sentence.replace('{}', o))">{{ spoken(o) }}</button> }</div>
     }
     @if (proposed().length > 1 && !finding()) {
       <div class="all"><span>{{ proposed().length }} fields to look at</span><button class="btn" (click)="takeAll()">Take the first suggestion for all</button></div>
     }
-    @for (g of groups(); track g.name + $index) {
-      @if (g.name) { <h3 class="mono">{{ g.name }}</h3> }
+    @for (g of groups(); track g.name + $index; let at = $index) {
+      @if (g.name) {
+        <h3 class="mono"><span>{{ g.name }}</span>
+          @if (listed(g.rows[0]); as l) {
+            @if (l.each) {
+              <small>one for each of {{ spoken(l.each) }}</small>
+              @if (!still() && !finding() && !l.only?.code) { <button class="each" [attr.aria-expanded]="choosing() === l.target" title="Which of them are sent" (click)="narrow(l)">{{ l.only ? 'only where ' + chosen(l) : 'all of them' }}</button> } @else if (l.only) { <small [title]="l.only.code ?? ''">only {{ l.only.code ? 'some of them, chosen in the code' : 'where ' + chosen(l) }}</small> }
+            }
+            @else if (l.one && !still() && !finding() && inputs().length) { <select class="each" [attr.aria-label]="'How often ' + g.name + ' is sent'" title="It is sent once. It can also be sent for every item of a list" (change)="$any($event.target).value && apply({ target: l.target, each: $any($event.target).value })"><option value="">once</option>@for (n of inputs(); track n) { <option [value]="n">for each of {{ spoken(n) }}</option> }</select> }
+          }
+          @if (!still() && !finding() && lined()) { <button class="ico s" [attr.aria-label]="'Add a field to ' + g.name" [title]="plain(g.rows[0]) ? 'Add another one' : 'Add a field here'" (click)="into(g.rows, at)"><app-icon name="plus" /></button>@if (view().target_format === 'JSON') { <button class="ico s" [attr.aria-label]="'Remove ' + g.name + ' and everything in it'" title="Remove it with everything in it" (click)="drop(g.rows[0].target_field)"><app-icon name="trash" /></button> } }
+        </h3>
+        @if (listed(g.rows[0]); as l) {
+          @if (choosing() === l.target) {
+            <form class="new" (submit)="$event.preventDefault(); keep(l)" (keydown.escape)="$event.stopPropagation(); choosing.set('')">
+              <label>Only where<select class="mono" id="only-field" (change)="only.set({ field: $any($event.target).value, operator: only().operator, value: sampleOf($any($event.target).value) })">@for (n of own(l); track n.name) { <option [value]="n.name" [selected]="n.name === only().field">{{ n.short }}{{ n.value ? '  =  ' + n.value.slice(0, 20) : '' }}</option> }</select></label>
+              <label>Comparison<select (change)="only.set({ field: only().field, operator: $any($event.target).value, value: only().value })">@for (o of operators; track o[0]) { <option [value]="o[0]" [selected]="o[0] === only().operator">{{ o[1] }}</option> }</select></label>
+              @if (!only().operator.includes('exists')) { <label>Value<input class="mono" autocomplete="off" spellcheck="false" [placeholder]="only().operator.includes('in') ? 'A, B' : 'value'" [value]="only().value" (input)="only.set({ field: only().field, operator: only().operator, value: $any($event.target).value })" /></label> }
+              <div class="ends"><button class="btn" [disabled]="!only().field || (!only().operator.includes('exists') && !only().value.trim())">Send only these</button>@if (l.only) { <button type="button" class="btn plain" (click)="keep(l, true)">Send all of them</button> }<button type="button" class="btn plain" (click)="choosing.set('')">Cancel</button></div>
+            </form>
+          }
+        }
+      }
       <ul>
         @for (r of g.rows; track r.target_field) {
           <li [class.check]="r.check" [class.open]="editing() === r.target_field" [class.shut]="!r.line && r.kind === 'code'">
-            <button class="line" [attr.aria-expanded]="editing() === r.target_field" [attr.title]="tip(r)" (click)="open(r)">
+            <button class="line" [disabled]="still()" [attr.aria-expanded]="editing() === r.target_field" [attr.title]="tip(r)" (click)="open(r, at)">
               <span class="name mono">{{ leaf(r.target_field) }}</span>
-              <span class="value mono" [class.none]="!r.value">@if (r.same && !r.check) { <app-icon name="check"aria-label="Same as in the sample" /> }{{ r.value || (r.value === '' || r.value === null ? 'empty' : r.value) }}</span>
+              <span class="value mono" [class.none]="!r.value || r.kind === 'empty'">@if (r.kind === 'empty') { nothing in it yet } @else {@if (r.same && !r.check) { <app-icon name="check"aria-label="Same as in the sample" /> }{{ r.value || (r.value === '' || r.value === null ? 'empty' : r.value) }}}</span>
               <span class="source">
                 @switch (r.kind) {
-                  @case ('field') { <span class="mono from" [class.lost]="r.missing">{{ bare(r.source_field) }}</span>@if (r.format_label) { &ngsp;<small>{{ r.format_label }}</small> }@if (r.missing) { &ngsp;<small class="lost">not in the sample</small> } }
+                  @case ('field') { <span class="mono from" [class.lost]="r.missing">{{ spoken(r.source_field) }}</span>@if (r.format_label) { &ngsp;<small>{{ r.format_label }}</small> }@if (r.absent) { &ngsp;<small>{{ r.absent }} when it is missing</small> }@if (r.missing) { &ngsp;<small class="lost">not in the sample</small> } }
                   @case ('fixed') { <span class="quiet">{{ r.check ? 'Not decided yet' : r.source_field.length > 1 ? 'Always the same' : 'Left empty' }}</span> }
                   @case ('now') { <span class="quiet">The time it is sent</span> }
                   @case ('text') { <span class="mono from">{{ r.source_field.slice(6) }}</span> }
                   @case ('rule') { <span class="rule">{{ r.rule_text }}</span> }
+                  @case ('empty') { <span class="into"><app-icon name="plus" />{{ r.source_field === '=[]' ? 'Add what each item has' : 'Add a field' }}</span> }
                   @default { <span class="quiet">Worked out in the code</span>@if (r.reads?.length) { &ngsp;<small class="mono">{{ reads(r) }}</small> } }
                 }
               </span>
@@ -49,7 +77,7 @@ const CHECKS: [string, string, string][] = [['required', 'is required', ''], ['m
                 @if (r.kind === 'field') { <button class="chip" (click)="apply({ target: r.target_field, source: r.source_field })"><app-icon name="check" />Keep it</button> }
                 @if (r.kind === 'rule') { <button class="chip" (click)="apply({ target: r.target_field, rule: r.rule })"><app-icon name="check" />Keep it</button> }
                 @if (r.ask) { <button class="chip" [title]="r.ask.startsWith('addProps') ? 'It is passed to the template with every call, and does not stand in it' : 'It becomes one more field of our own request, for what only the customer knows'" (click)="apply({ target: r.target_field, ask: r.ask })"><app-icon name="plus" />{{ r.ask.startsWith('addProps') ? 'Pass it as' : 'Ask for it as' }} <span class="mono from">{{ r.ask }}</span></button> }
-                @for (s of others(r); track s.name) { <button class="chip mono from" [title]="s.name" (click)="apply({ target: r.target_field, source: s.name })">{{ bare(s.name) }}@if (s.value) { <i>{{ s.value }}</i> }</button> }
+                @for (s of others(r); track s.name) { <button class="chip mono from" [title]="s.name" (click)="apply({ target: r.target_field, source: s.name })">{{ spoken(s.name) }}@if (s.value) { <i>{{ s.value }}</i> }</button> }
                 @if (r.kind === 'fixed') { <button class="chip" (click)="apply({ target: r.target_field, source: r.source_field || '=' })">{{ r.source_field.length > 1 ? 'Always “' + r.source_field.slice(1) + '”' : 'Leave it empty' }}</button> }
               </div>
             }
@@ -57,25 +85,39 @@ const CHECKS: [string, string, string][] = [['required', 'is required', ''], ['m
           </li>
         }
       </ul>
+      @if (adding() && under() === at) { <ng-container [ngTemplateOutlet]="fresh" /> }
     } @empty { <p class="nothing">{{ said().trim() ? 'No field is called like this.' : sent() ? 'It sends no body, as a lookup in the address often does.' : 'It returns nothing.' }}</p> }
     @if (view().not_sent.length && !finding()) {
-      <div class="left"><span>In the sample, but not sent:</span>@for (f of view().not_sent.slice(0, 12); track f) { <button class="chip mono to" [title]="'Add ' + f" (click)="add(f)"><app-icon name="plus" />{{ bare(f) }}</button> }</div>
+      <div class="left"><span>In the sample, but not sent:</span>@for (f of view().not_sent.slice(0, 12); track f) { <button class="chip mono to" [title]="'Add ' + f" (click)="add(f)"><app-icon name="plus" />{{ spoken(f) }}</button> }</div>
     }
-    <div class="foot">
-      @if (adding()) {
-        <form (submit)="$event.preventDefault(); add(fresh.value)"><input #fresh class="mono" aria-label="Name of the new field" [placeholder]="example()" /><button class="btn">Add</button><button type="button" class="btn plain" (click)="adding.set(false)">Cancel</button></form>
-      } @else { <button class="btn plain" (click)="start($event)"><app-icon name="plus" />Add a field</button> }
-      @if (!guarding() && !view().checks.length) { <button class="btn plain" (click)="guarding.set(true)"><app-icon name="check" />Add a check</button> }
-    </div>
+    <ng-template #fresh>
+      @if (adding(); as what) {
+        <form class="new" (submit)="$event.preventDefault(); make()" (keydown.escape)="$event.stopPropagation(); adding.set(null)">
+          <label>{{ what === 'field' ? 'Name' : what === 'group' ? 'Name of the group' : 'Name of the list' }}<input id="new-name" class="mono" autocomplete="off" spellcheck="false" [placeholder]="what === 'field' ? 'newField' : what === 'group' ? 'customer' : 'items'" [value]="named()" (input)="named.set($any($event.target).value)" /></label>
+          @if (what !== 'field') { <label>{{ what === 'group' ? 'Its first field' : 'What each item has' }}<input id="new-inner" class="mono" autocomplete="off" spellcheck="false" [placeholder]="what === 'group' ? 'name' : 'code'" [value]="inner()" (input)="inner.set($any($event.target).value)" /></label> }
+          @if (inside().length) { <label>Inside<select id="new-inside" (change)="where.set($any($event.target).value)"><option value="" [selected]="!where()">{{ view().target_format === 'JSON' ? 'The top level' : 'Where the others are' }}</option>@for (p of inside(); track p.path) { <option [value]="p.path" [selected]="p.path === where()">{{ p.name }}</option> }</select></label> }
+          <div class="ends"><button class="btn" [disabled]="!named().trim()">Add</button><button type="button" class="btn plain" (click)="adding.set(null)">Cancel</button></div>
+        </form>
+      }
+    </ng-template>
+    @if (!still()) {
+      <div class="foot">
+        @if (adding() && under() < 0) { <ng-container [ngTemplateOutlet]="fresh" /> }
+        <button class="btn plain" (click)="start('field')"><app-icon name="plus" />Add a field</button>
+        @if (lined()) { <button class="btn plain" title="An object with fields of its own, such as customer" (click)="start('group')"><app-icon name="plus" />Add a group</button><button class="btn plain" title="Something that can be there several times, such as items" (click)="start('list')"><app-icon name="plus" />Add a list</button> }
+        @if (!guarding() && !view().checks.length) { <button class="btn plain" (click)="guarding.set(true)"><app-icon name="check" />Add a check</button> }
+      </div>
+    }
     @if (view().checks.length || guarding()) {
       <section>
-        <h3>Stops before sending when</h3>
+        <h3>Checks <small>It stops when one of them is not met</small></h3>
         <ul class="checks">@for (c of view().checks; track $index) { <li><span class="grow" [title]="c.condition">{{ c.message }}</span><button class="ico s" [attr.aria-label]="'Remove: ' + c.message" (click)="apply({ drop_check: $index })"><app-icon name="close" /></button></li> }</ul>
         @if (guarding()) {
-          <form class="guard" (submit)="$event.preventDefault(); guard(field.value, type.value, limit.value)">
-            <select #field class="mono" aria-label="Field">@for (s of view().sources; track s.name) { <option [value]="s.name">{{ bare(s.name) }}</option> }</select>
+          <form class="guard" (submit)="$event.preventDefault(); guard(field.value, type.value, limit.value, told.value)">
+            <select #field class="mono" aria-label="Field">@for (s of view().sources; track s.name) { <option [value]="s.name">{{ spoken(s.name) }}</option> }</select>
             <select #type aria-label="Check" (change)="kind.set(type.value)">@for (c of checks; track c[0]) { <option [value]="c[0]">{{ c[1] }}</option> }</select>
-            <input #limit class="mono" aria-label="Limit" [hidden]="kind() === 'required'" [value]="limitOf()" />
+            <input #limit class="mono" aria-label="Limit" [hidden]="!limitOf()" [value]="limitOf()" />
+            <input #told class="told" aria-label="What it says when it stops" placeholder="What it says when it stops, if you like" maxlength="300" />
             <button class="btn">Add</button><button type="button" class="btn plain" (click)="guarding.set(false)">Cancel</button>
           </form>
         } @else { <button class="btn plain" (click)="guarding.set(true)"><app-icon name="plus" />Another one</button> }
@@ -87,7 +129,9 @@ const CHECKS: [string, string, string][] = [['required', 'is required', ''], ['m
     .say-it { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: .5rem; padding: .375rem .5rem .375rem 1rem; min-height: 3.125rem; background: var(--card); border-bottom: 1px solid var(--line); border-radius: .875rem .875rem 0 0; } .say-it > app-icon { color: var(--muted); width: 1.0625rem; height: 1.0625rem; } .say-it input { flex: 1; border: 0 !important; box-shadow: none !important; background: none; padding: .375rem 0 !important; }
     .ask { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .625rem 1rem; background: var(--ours-soft); } .ask p { font-weight: 560; margin-right: .25rem; } .ask .btn { min-height: 1.875rem; padding: .125rem .625rem; }
     .all { display: flex; align-items: center; gap: .75rem; padding: .5rem .5rem .5rem 1rem; border-bottom: 1px solid var(--line); color: var(--warn); font-weight: 560; } .all span { flex: 1; } .all .btn { min-height: 2rem; color: var(--ink); }
-    h3.mono { padding: .875rem 1rem .25rem; color: var(--muted); font-weight: 500; } section h3 { padding: 0 0 .25rem; }
+    h3.mono { display: flex; align-items: center; gap: .125rem; min-height: 2.5rem; padding: .625rem 1rem 0; color: var(--muted); font-weight: 500; } h3 span { margin-right: .375rem; overflow-wrap: anywhere; } h3 :is(small, .each) { font-family: 'Archivo Variable', sans-serif; font-weight: 400; } .each { padding: 0 .25rem !important; border-color: transparent; background: none; color: var(--muted); font-size: .8125rem; } .each:hover, .each:focus { border-color: var(--line-strong); color: var(--ink); } h3 .ico { opacity: 0; } h3:hover .ico, h3 .ico:focus-visible { opacity: 1; } section h3 { padding: 0 0 .25rem; }
+    .into { display: inline-flex; align-items: center; gap: .25rem; color: var(--ours); font-weight: 560; } .into app-icon { width: .9375rem; height: .9375rem; } .line:disabled { opacity: 1; }
+    .new { display: flex; flex-wrap: wrap; align-items: end; gap: .625rem .75rem; margin: .25rem .5rem .5rem; padding: .75rem .875rem .875rem; border-radius: .75rem; background: var(--paper); border: 1px solid var(--line); } .new label { display: grid; gap: .1875rem; font-size: .875rem; font-weight: 560; } .new :is(input, select) { font-weight: 400; background: var(--card); } .new input { width: 12rem; } .new select { max-width: 15rem; } .ends { display: flex; gap: .25rem; } .foot .new { flex-basis: 100%; margin: 0 0 .25rem; }
     li { position: relative; } .line { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(6rem, 1.15fr) minmax(8rem, 1.3fr); gap: .875rem; align-items: baseline; width: 100%; padding: .4375rem 1rem; text-align: left; } .line:hover, li.open > .line { background: var(--hover); } .line:focus-visible { outline-offset: -2px; border-radius: .5rem; }
     .name { color: var(--to); font-weight: 600; overflow-wrap: anywhere; } .value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .value app-icon { width: .9375rem; height: .9375rem; margin-right: .3125rem; vertical-align: -.15rem; color: var(--good); } .none { color: var(--muted); font-style: italic; }
     .source { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .75rem; min-width: 0; overflow-wrap: anywhere; } .source > * { min-width: 0; } .from { color: var(--from); font-weight: 560; } .to { color: var(--to); } .quiet { color: var(--muted); } .rule { color: var(--soft); font-size: .875rem; } small { font-size: .8125rem; color: var(--muted); } .lost { color: var(--bad); }
@@ -95,17 +139,19 @@ const CHECKS: [string, string, string][] = [['required', 'is required', ''], ['m
     .look { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; padding: 0 .625rem .5rem; } .look > span { color: var(--warn); font-size: .875rem; margin-right: .25rem; }
     .chip { display: inline-flex; align-items: center; gap: .375rem; max-width: 20rem; min-height: 1.75rem; padding: .125rem .625rem; border: 1px solid var(--line-strong); border-radius: 1rem; background: var(--card); font-size: .8125rem; font-weight: 560; } .chip:hover { border-color: var(--ink); } .chip .mono { font-size: .8125rem; } .chip i { font-style: normal; font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .chip app-icon { width: .875rem; height: .875rem; }
     .left { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; padding: .75rem 1rem .25rem; } .left > span { color: var(--soft); font-size: .875rem; }
-    .foot { display: flex; flex-wrap: wrap; gap: .25rem; padding: .5rem; } .foot form, .guard { display: flex; flex-wrap: wrap; gap: .375rem; padding: .25rem .5rem; } .foot input { width: 15rem; } .guard { padding: .375rem 0; } .guard input { width: 9rem; } .guard select.mono { max-width: 14rem; }
+    .foot { display: flex; flex-wrap: wrap; gap: .25rem; padding: .5rem; } .guard { display: flex; flex-wrap: wrap; gap: .375rem; padding: .375rem 0; } .guard input { width: 9rem; } .guard select.mono { max-width: 14rem; } .guard .told { flex: 1 1 15rem; }
     section { margin: 0 1rem; padding: .875rem 0 1rem; border-top: 1px solid var(--line); } .checks li { display: flex; align-items: center; min-height: 2rem; } section > .btn { margin-left: -.875rem; } .nothing { padding: 1rem; color: var(--muted); }
-    @media (max-width: 720px) { .line { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: .125rem .75rem; padding-block: .625rem; } .source { grid-column: 1 / -1; } h3.mono { padding-top: 1rem; } .say-it input::placeholder { font-size: .875rem; } }
+    @media (hover: none) { h3 .ico { opacity: 1; } }
+    @media (max-width: 720px) { .new :is(input, select) { width: 100%; max-width: none; } .new label { flex: 1 1 100%; } .line { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: .125rem .75rem; padding-block: .625rem; } .source { grid-column: 1 / -1; } h3.mono { padding-top: 1rem; } .say-it input::placeholder { font-size: .875rem; } }
   `,
 })
 export class FieldTable {
+  private readonly desk = inject(Desk);
   private readonly works = inject(Works);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly work = input.required<Work>();
   readonly side = input.required<Side>();
-  protected readonly bare = bare;
+  protected readonly spoken = spoken;
   protected readonly leaf = leaf;
   protected readonly checks = CHECKS;
   protected readonly sent = computed(() => this.side() === 'request');
@@ -116,15 +162,29 @@ export class FieldTable {
   protected readonly editing = linkedSignal<string, string>({ source: this.identity, computation: () => '' });
   protected readonly said = linkedSignal<string, string>({ source: this.identity, computation: () => '' });
   protected readonly question = signal<Asked['question']>(undefined);
-  protected readonly adding = signal(false);
+  /** Only the output is known, because the template can only be changed in the code. */
+  protected readonly still = computed(() => !!this.view().unreadable);
+  /** What is being added, below which group, where to, and what it is called. */
+  protected readonly adding = linkedSignal<string, 'field' | 'group' | 'list' | null>({ source: this.identity, computation: () => null });
+  protected readonly under = signal(-1);
+  protected readonly where = signal('');
+  protected readonly named = signal('');
+  protected readonly inner = signal('');
+  protected readonly inside = computed(() => (this.lined() ? places(this.view().rows) : []));
+  /** Can a field have fields of its own? ISO lines cannot. */
+  protected readonly lined = computed(() => this.view().target_format !== 'ISO');
   protected readonly guarding = signal(false);
+  /** The list whose items are being chosen, and the condition as it is typed. */
+  protected readonly choosing = linkedSignal<string, string>({ source: this.identity, computation: () => '' });
+  protected readonly only = signal({ field: '', operator: 'eq', value: '' });
+  protected readonly operators = OPERATORS;
   protected readonly kind = signal('required');
   protected readonly limitOf = computed(() => CHECKS.find((c) => c[0] === this.kind())?.[2] ?? '');
 
   /** While the words fit a field, they are looked for. Otherwise they are something to do. */
   private readonly hits = computed(() => {
     const words = this.said().trim().toLowerCase();
-    return words ? this.view().rows.filter((r) => [bare(r.target_field), bare(r.source_field), r.value ?? ''].some((t) => t.toLowerCase().includes(words))) : [];
+    return words ? this.view().rows.filter((r) => [r.target_field, r.source_field].flatMap((name) => [bare(name), spoken(name)]).concat(r.value ?? '').some((t) => t.toLowerCase().includes(words))) : [];
   });
   protected readonly finding = computed(() => !!this.hits().length || (!!this.said().trim() && !this.said().trim().includes(' ')));
   protected readonly groups = computed(() => grouped(this.finding() ? this.hits() : this.view().rows, this.view().target_format));
@@ -149,18 +209,26 @@ export class FieldTable {
   protected others(row: Row) {
     return (row.suggestions ?? []).filter((n) => n !== row.source_field).slice(0, 4).map((name) => ({ name, value: this.view().sources.find((s) => s.name === name)?.value ?? '' }));
   }
+  /** The list of the output that these fields stand in directly, when they are its items. */
+  protected listed(row: Row) {
+    const at = holder(row.target_field);
+    return this.view().lists?.find((l) => at === `${bare(l.target)}.0` || (this.plain(row) && at === bare(l.target)));
+  }
+  /** The lists of the input that something can be sent for each of. */
+  protected readonly inputs = computed(() => [...new Set(this.view().sources.flatMap((s) => [...s.name.matchAll(/\.0(?=\.|$)/g)].map((m) => s.name.slice(0, m.index))))]);
   protected reads(row: Row) {
-    return row.reads!.slice(0, 3).map(bare).join(', ') + (row.reads!.length > 3 ? ' and more' : '');
+    return row.reads!.slice(0, 3).map(spoken).join(', ') + (row.reads!.length > 3 ? ' and more' : '');
   }
   protected tip(row: Row) {
-    return [bare(row.target_field), row.sample !== null && row.same === false ? `The partner's sample has ${row.sample || 'nothing'}` : '', row.reason].filter(Boolean).join('\n');
-  }
-  protected example() {
-    const near = this.view().rows.find((r) => r.target_field.includes('.'))?.target_field;
-    return near ? bare(near).replace(/[^.]+$/, 'newField') : 'newField';
+    return [spoken(row.target_field), row.sample !== null && row.same === false ? `The partner's sample has ${row.sample || 'nothing'}` : '', row.reason].filter(Boolean).join('\n');
   }
 
-  protected open(row: Row) {
+  /** Everything that can be chosen for this field. */
+  show(target: string) {
+    this.editing.set(target);
+  }
+  protected open(row: Row, at = -1) {
+    if (row.kind === 'empty') return this.start('field', bare(row.target_field) + (row.source_field === '=[]' ? '.0' : ''), at);
     this.editing.update((now) => (now === row.target_field ? '' : row.target_field));
   }
   protected async finish(change: Change | null) {
@@ -181,20 +249,74 @@ export class FieldTable {
     if (answer === 'done') this.clear();
     else this.question.set(answer);
   }
-  protected start(event: Event) {
-    const here = (event.target as HTMLElement).closest('.foot')!;
-    this.adding.set(true);
-    setTimeout(() => here.querySelector('input')?.focus());
+  /** The form for something new, right below the group it goes into. */
+  protected start(what: 'field' | 'group' | 'list', where = '', under = -1) {
+    this.editing.set('');
+    this.where.set(where);
+    this.under.set(under);
+    this.named.set('');
+    this.inner.set('');
+    this.adding.set(what);
+    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('#new-name')?.focus());
+  }
+  protected make() {
+    const [what, name, inner] = [this.adding(), this.named().trim(), this.inner().trim()];
+    if (!name) return undefined;
+    const path = [this.where(), name, what === 'list' ? '0' : '', what === 'group' ? inner || 'newField' : what === 'list' ? inner : ''].filter(Boolean).join('.');
+    // At the top level of JSON is a place of its own. In XML there is one element around everything.
+    return this.add(path, this.view().target_format === 'JSON');
   }
   /** The new field is filled by itself when something fits, and opened to change it. */
-  protected async add(name: string) {
+  protected async add(name: string, exact = false) {
     if (!name.trim()) return;
     const before = new Set(this.view().rows.map((r) => r.target_field));
-    if (!(await this.apply({ add: name.trim() }))) return;
-    this.adding.set(false);
+    if (!(await this.apply({ add: name.trim(), ...(exact ? { exact } : {}) }))) return;
+    this.adding.set(null);
     this.editing.set(this.view().rows.find((r) => !before.has(r.target_field))?.target_field ?? '');
   }
-  protected async guard(field: string, type: string, limit: string) {
-    if (await this.apply({ check: { field, type, ...(type === 'required' ? {} : { value: limit }) } })) this.guarding.set(false);
+  /** One of several values, as in ["USSD", "APP"]. */
+  protected plain(row: Row) {
+    return /\.\d+$/.test(row.target_field);
+  }
+  protected into(rows: Row[], at: number) {
+    const inside = holder(rows[0].target_field);
+    return this.plain(rows[0]) ? void this.add(`${inside}.${rows.length}`, true) : this.start('field', inside, at);
+  }
+  /** The object of this field, or its whole list, with everything in it. */
+  protected drop(field: string) {
+    return this.apply({ target: field.split('.').slice(0, -1).join('.').replace(/\.0$/, ''), remove: true });
+  }
+  protected async guard(field: string, check: string, limit: string, told: string) {
+    const [type, fixed] = check.split(':');
+    if (await this.apply({ check: { field, type, ...(fixed ? { value: fixed } : this.limitOf() ? { value: limit } : {}), ...(told.trim() ? { message: told.trim() } : {}) } })) this.guarding.set(false);
+  }
+
+  /** What each item of the input has, for choosing which of them are sent. */
+  protected own(list: Filled) {
+    const at = [`${list.each}.0.`, ...(this.view().source_format === 'XML' ? [`${list.each}.`] : [])];
+    return this.view().sources.flatMap((s) => {
+      const begin = s.name === `${list.each}.0` ? s.name : at.find((one) => s.name.startsWith(one));
+      const short = begin && (s.name.slice(begin.length) || 'its value');
+      return short && !/\.\d+(\.|$)/.test(short) ? [{ name: s.name, short, value: s.value ?? '' }] : [];
+    });
+  }
+  protected sampleOf(name: string) {
+    return this.view().sources.find((s) => s.name === name)?.value ?? '';
+  }
+  protected chosen(list: Filled) {
+    const { field = '', operator = '', value } = list.only ?? {};
+    return [this.own(list).find((n) => n.name === field)?.short ?? leaf(field), OPERATORS.find((o) => o[0] === operator)?.[1], Array.isArray(value) ? value.join(', ') : value].filter((said) => said !== undefined && said !== null).join(' ');
+  }
+  protected narrow(list: Filled) {
+    const first = this.own(list)[0];
+    if (!first && !list.only) return void this.desk.say(`The items of ${spoken(list.each)} have no fields in the sample.`, 'bad');
+    const { field, operator, value } = list.only ?? {};
+    this.only.set({ field: field ?? first.name, operator: operator ?? 'eq', value: list.only ? (Array.isArray(value) ? value.join(', ') : String(value ?? '')) : first.value });
+    this.choosing.update((now) => (now === list.target ? '' : list.target));
+    setTimeout(() => document.getElementById('only-field')?.focus());
+  }
+  protected async keep(list: Filled, all = false) {
+    const { field, operator, value } = this.only();
+    if (await this.apply({ target: list.target, only: all ? null : { field, operator, ...(operator.includes('exists') ? {} : { value: valueOf(operator, value.trim()) }) } })) this.choosing.set('');
   }
 }

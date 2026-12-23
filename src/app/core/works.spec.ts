@@ -50,6 +50,73 @@ describe('what someone works on', () => {
     expect([t.nav.page(), t.works.ours()]).toEqual(['t', '']);
   });
 
+  it('is built from our own request and response when someone entered them, also when it is built again', async () => {
+    const build = vi.fn(async (_: { ours?: object }) => built({ preset: null, sides: { request: side('one', { source: '{"id": 1}', headers: { 'x-till': '4' } }), response: side('two', { direction: 'RESPONSE', source: '{"ok": 1}', target: '{"state": 1}' }) } }));
+    const open = vi.fn(async (part: View) => ({ ...side(part.template), ...part }));
+    const t = start({ build, open });
+    const ours = { request: '{"inputRequest": {"id": 1}, "inputHeaders": {"x-till": "4"}}', response: '{"state": 1}' };
+    await t.works.make({ request: '{"x": 1}', response: '{"ok": 1}', ours: { ...ours, failure: ' ' } as never }, 'Zuri', 'KE', { url: 'https://zuri.example', httpMethod: 'PUT', status: 'DISABLED' });
+    expect(build).toHaveBeenLastCalledWith({ request: '{"x": 1}', response: '{"ok": 1}', ours });
+    expect([t.now().ours, t.now().preset, t.now().url, t.now().method, t.now().settings, t.now().who]).toEqual([ours, null, 'https://zuri.example', 'PUT', { status: 'DISABLED' }, 'Zuri']);
+    // Headers go along, and what someone changed on the page is what counts.
+    await t.works.edit(t.now(), 'response', { target: '{"state": 1, "kwh": 2}' });
+    await t.works.rebuild(t.now());
+    expect(build.mock.lastCall![0].ours).toEqual({ request: '{"inputRequest":"{\\"id\\": 1}","inputHeaders":{"x-till":"4"},"additionalProperties":{}}', response: '{"state": 1, "kwh": 2}' });
+    // One of our APIs that someone chooses takes its place.
+    build.mockResolvedValue(built());
+    await t.works.rebuild(t.now(), 'ProcessTxn');
+    expect([build.mock.lastCall![0], t.now().ours, t.now().preset!.id]).toEqual([expect.objectContaining({ preset: 'ProcessTxn', ours: {} }), undefined, 'ProcessTxn']);
+  });
+
+  it('keeps our request once someone changed it, and leaves it to one of our APIs until then', async () => {
+    const build = vi.fn(async (_: { ours?: object }) => built());
+    const t = start({ build, open: async (part: View) => ({ ...side(part.template), ...part }), change: async (part: View) => side(part.template, { source: '{"a": 1, "orderDetails": {"plan": "GOLD"}}', said: [] }) });
+    await t.works.begin('x');
+    await t.works.rebuild(t.now());
+    expect(build.mock.lastCall![0].ours).toEqual({});
+    // One more field in our request, asked for with a click.
+    await t.works.change(t.now(), 'request', [{ target: 'x', ask: 'orderDetails.plan' }]);
+    await t.works.rebuild(t.now());
+    expect(build.mock.lastCall![0].ours).toEqual({ request: '{"a": 1, "orderDetails": {"plan": "GOLD"}}' });
+    // The other side, with a response of our own.
+    build.mockResolvedValue(built({ sides: { response: side('r', { direction: 'RESPONSE' }) } }));
+    await t.works.addSide(t.now(), 'response', '{"ok": 1}', '{"state": 1}');
+    expect([build.mock.lastCall![0], t.now().ours!.response, t.now().side]).toEqual([{ response: '{"ok": 1}', preset: 'ProcessTxn', ours: { response: '{"state": 1}' }, country: '' }, '{"state": 1}', 'response']);
+  });
+
+  it('builds a live template again from what it has itself, and still knows that its sample was made up', async () => {
+    const build = vi.fn(async (_: { ours?: object }) => built({ preset: null }));
+    const t = start({ build, live: async () => ({ kind: 'live', name: 'acme-ke-Pay', params: { id: 'acme-ke-Pay', tenantId: 'KE' }, record: {}, sides: { request: side('live', { made: true }) } }) });
+    await t.works.openLive('KE', 'acme-ke-Pay', 'KE');
+    await t.works.rebuild(t.now());
+    expect([build.mock.lastCall![0].ours, t.now().sides.request!.view.made]).toEqual([{ request: '{"a": 1}' }, true]);
+  });
+
+  it('starts from nothing with a template that is ready for its first field', async () => {
+    const open = vi.fn(async (part: View) => ({ ...side(part.template, { rows: [] }), ...part }));
+    const t = start({ open });
+    await t.works.blank('Zuri', 'KE', { flowName: 'zuri-ke-Pay', headers: { a: '1' } });
+    expect([t.now().name, t.now().opco, t.now().flow, t.now().headers, t.template()]).toEqual(['Zuri', 'KE', 'zuri-ke-Pay', { a: '1' }, '<#assign body = JsonUtils.getJsonAsMap(input)>\n{\n}']);
+    await t.works.blank('', 'KE', {}, { request: '<Pay><id>1</id></Pay>', response: '' }, 'XML');
+    expect([open.mock.lastCall![0], t.now().ours]).toEqual([expect.objectContaining({ source_format: 'XML', target_format: 'XML', source: '<Pay><id>1</id></Pay>', template: "<#assign body = xml['child::node()']>\n" }), { request: '<Pay><id>1</id></Pay>' }]);
+  });
+
+  it('keeps every other field of the flow template with it, but never a key in this browser', async () => {
+    const record = { url: 'https://a.example', status: 'ENABLED', headers: { 'x-api-key': '••••••' }, requestTemplate: 'live' };
+    const draft = vi.fn(async (_: object) => ({}));
+    const t = start({ live: async () => ({ kind: 'live', name: 'acme-ke-Pay', params: { id: 'acme-ke-Pay', tenantId: 'KE' }, record, sides: { request: side('live') } }), draftTemplate: draft });
+    await t.works.openLive('KE', 'acme-ke-Pay', 'KE');
+    t.works.set(t.now(), 'status', 'DISABLED');
+    t.works.set(t.now(), 'headers', { 'x-api-key': 'demo-key-not-real', 'x-till': '4' });
+    expect([t.works.dirty(t.now()), t.now().settings]).toEqual([true, { status: 'DISABLED', headers: { 'x-api-key': 'demo-key-not-real', 'x-till': '4' } }]);
+    const kept = Object.values({ ...localStorage }).join();
+    expect([kept.includes('DISABLED'), kept.includes('demo-key-not-real')]).toEqual([true, false]);
+    // What is as it was is no change any more.
+    t.works.set(t.now(), 'status', 'ENABLED');
+    t.works.set(t.now(), 'headers', { 'x-api-key': '••••••' });
+    expect([t.works.dirty(t.now()), t.now().settings]).toEqual([false, undefined]);
+  });
+
   it('goes back and forward through every change, and says what is not saved', async () => {
     const change = vi.fn(async (part: View, changes: object[]) => side(part.template + '+' + Object.values(changes[0])[0], { said: ['x now comes from b'] }));
     const t = start({ build: async () => built(), change });

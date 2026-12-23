@@ -3,6 +3,7 @@ import { Field, getAt, groups, HIDDEN, parse, show } from '../core/fields';
 import { nice } from '../core/labels';
 import { Kind } from '../core/models';
 import { KEY, Records } from '../core/records';
+import { Branch, isBranch, Tree } from './tree';
 
 /** What people change most, in this order. Everything else is one click or a few letters away. */
 export const FIRST: Record<Kind, string[]> = {
@@ -15,6 +16,7 @@ export const FIRST: Record<Kind, string[]> = {
 /** The values of one record. They are changed right where they stand; saving comes once, for the whole page. */
 @Component({
   selector: 'app-sheet',
+  imports: [Tree],
   template: `
     @if (total() > 14) { <input class="find" type="text" placeholder="Find any of its {{ total() }} settings" aria-label="Find a setting" [value]="query()" (input)="query.set($any($event.target).value)" /> }
     @for (g of shown(); track g.name + $index) {
@@ -34,12 +36,15 @@ export const FIRST: Record<Kind, string[]> = {
           </div>
         }
       </section>
-    } @empty { <p class="muted">No setting matches “{{ query() }}”.</p> }
-    @if (!query() && rest()) { <button type="button" class="btn plain all" (click)="all.set(!all())">{{ all() ? 'Show less' : rest() + ' more settings' }}</button> }
+    } @empty { @if (query()) { <p class="muted">No setting matches “{{ query() }}”.</p> } }
+    @if (all() && !query()) {
+      @for (b of branches(); track b.key) { <section class="branch"><h3 [title]="b.key">{{ nice(b.key) }}</h3><app-tree [value]="b.value" [before]="fresh() ? undefined : b.before ?? {}" [name]="nice(b.key)" (changed)="records.set(at(), [b.key], $event)" /></section> }
+    }
+    @if (!query() && rest() && !whole()) { <button type="button" class="btn plain all" (click)="all.set(!all())">{{ all() ? 'Show less' : rest() + ' more settings' }}</button> }
   `,
   styles: `
     :host { display: block; } .find { width: min(100%, 24rem); margin-bottom: .75rem; }
-    h3 { padding: .875rem 0 .25rem; } .field { display: grid; grid-template-columns: minmax(8rem, 13rem) minmax(0, 26rem) minmax(0, auto); gap: .125rem 1rem; align-items: center; min-height: 2.625rem; }
+    h3 { padding: .875rem 0 .25rem; } .branch app-tree { max-width: 46rem; } .field { display: grid; grid-template-columns: minmax(8rem, 13rem) minmax(0, 26rem) minmax(0, auto); gap: .125rem 1rem; align-items: center; min-height: 2.625rem; }
     label { color: var(--soft); overflow-wrap: anywhere; } input:not(.find), textarea { width: 100%; } .field input, .field textarea, .field select { background: transparent; border-color: var(--line); padding: .3125rem .625rem; } .field:hover :is(input, textarea, select) { border-color: var(--line-strong); } .field :is(input, textarea, select):focus { border-color: var(--ours); background: var(--card); } textarea { resize: vertical; }
     .edited label { color: var(--ink); font-weight: 600; } .edited :is(input, textarea, select) { background: var(--ours-soft) !important; } .was { font-size: .8125rem; color: var(--muted); max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     output { color: var(--muted); overflow-wrap: anywhere; padding: .25rem 0 .25rem .625rem; } .field p { grid-column: 2; color: var(--bad); font-size: .875rem; }
@@ -53,7 +58,9 @@ export class SheetFields {
   readonly at = input.required<number>();
   protected readonly hidden = HIDDEN;
   protected readonly nice = nice;
-  protected readonly all = signal(false);
+  /** Everything at once, for a new record. */
+  readonly whole = input(false);
+  protected readonly all = linkedSignal(() => this.whole());
   protected readonly sheet = computed(() => this.records.opened()!.sheets[this.at()]);
   private readonly identity = computed(() => this.sheet().kind + this.sheet().params.id);
   protected readonly query = linkedSignal({ source: this.identity, computation: () => '' });
@@ -75,7 +82,15 @@ export class SheetFields {
     const known = new Set(first.map((f) => f.key));
     // A value that was changed stays in sight.
     const touched = this.all() ? [] : this.every().flatMap((g) => g.fields.filter((f) => !known.has(f.key) && this.edited(f)));
-    return [{ name: '', fields: [...first, ...touched] }, ...(this.all() ? this.every().map((g) => ({ ...g, fields: g.fields.filter((f) => !known.has(f.key)) })).filter((g) => g.fields.length) : [])].filter((g) => g.fields.length);
+    // Everything that has more in it stands below, as it is built: there things can be added and taken away.
+    const deep = new Set(this.branches().map((b) => b.key));
+    return [{ name: '', fields: [...first, ...touched] }, ...(this.all() ? this.every().map((g) => ({ ...g, fields: g.fields.filter((f) => !known.has(f.key) && !deep.has(String(f.path[0]))) })).filter((g) => g.fields.length) : [])].filter((g) => g.fields.length);
+  });
+  /** Objects, and lists of them. A list of words is one field, and so is a value. */
+  protected readonly branches = computed(() => {
+    const { body, record, kind } = this.sheet();
+    return Object.entries(body).filter(([key, value]) => isBranch(value) && !(kind === 'biller' && key === 'apiMappings') && !(Array.isArray(value) && value.length && value.every((v) => !isBranch(v))))
+      .map(([key, value]) => ({ key, value: value as Branch, before: record[key] }));
   });
 
   protected id(f: Field) {

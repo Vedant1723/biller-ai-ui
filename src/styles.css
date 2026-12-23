@@ -105,7 +105,7 @@ select { cursor: pointer; text-overflow: ellipsis; }
 /* Two or more views of one thing. */
 .tabs { display: inline-flex; gap: .125rem; max-width: 100%; padding: .1875rem; border-radius: .625rem; background: var(--well); overflow-x: auto; scrollbar-width: none; }
 .tabs button { flex: none; display: inline-flex; align-items: center; gap: .4375rem; min-height: 1.875rem; padding: .1875rem .75rem; border-radius: .4375rem; color: var(--soft); font-weight: 560; white-space: nowrap; transition: background var(--quick), color var(--quick); }
-.tabs button:hover { color: var(--ink); } .tabs [aria-selected='true'] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgb(16 24 31 / .12); }
+.tabs button:hover { color: var(--ink); } .tabs :is([aria-selected='true'], [aria-pressed='true']) { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgb(16 24 31 / .12); }
 
 /* A state, always with words beside the colour. */
 .state { display: inline-flex; align-items: center; gap: .4375rem; font-weight: 560; } .state::before { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; flex: none; }

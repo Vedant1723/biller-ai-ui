@@ -1,24 +1,28 @@
-import { Component, computed, effect, HostListener, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, HostListener, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { Api } from '../core/api';
 import { Desk } from '../core/desk';
-import { Preset, Side, View } from '../core/models';
+import { Json, Preset, Side, View } from '../core/models';
 import { Nav } from '../core/nav';
 import { Partners } from '../core/partners';
 import { bare, isPaste, verdict } from '../core/text';
 import { SIDES, Work, Works } from '../core/works';
 import { save, zip } from '../core/zip';
+import { Bench } from '../ui/bench';
 import { History } from '../ui/history';
 import { Icon } from '../ui/icon';
-import { Pane } from '../ui/pane';
+import { Pane, Shown } from '../ui/pane';
 import { Replicate } from '../ui/replicate';
+import { Sample } from '../ui/sample';
 import { Save, slug } from '../ui/save';
+import { Settings, TEXTS } from '../ui/settings';
 import { FieldTable } from '../ui/table';
+import { Wires } from '../ui/wires';
 
 const LEARNED = /^(?:Learned from|As in |You approved)/;
 
 @Component({
   selector: 'app-work-page',
-  imports: [FieldTable, History, Icon, Pane, Replicate, Save],
+  imports: [Bench, FieldTable, History, Icon, Pane, Replicate, Sample, Save, Settings, Wires],
   template: `
     @if (work(); as w) {
       <div class="top">
@@ -30,8 +34,8 @@ const LEARNED = /^(?:Learned from|As in |You approved)/;
               <span>Live in {{ desk.country(w.opco) }}@if (w.also?.length) {, also in @for (t of w.also!.slice(0, 4); track t.opco; let last = $last, i = $index) {<button class="link" [title]="t.flow" (click)="works.openLive(t.opco, t.flow, t.tenant)">{{ desk.country(t.opco) }}</button>{{ last ? '' : ', ' }}}@if (w.also!.length > 4) { and {{ w.also!.length - 4 }} more}}</span>
               @if (w.whose; as p) { <a class="link" [href]="'#/live/' + p.id">All {{ p.templates }} of {{ p.name }}</a> }
             }
-            @else if (w.preset) {
-              <label>Filled from our <select aria-label="Our standard API" (mousedown)="load()" (focus)="load()" (change)="works.rebuild(w, $any($event.target).value)">@for (p of presets(); track p.id) { <option [value]="p.id" [selected]="p.id === w.preset!.id">{{ p.name }}</option> }</select></label>
+            @else if (w.preset || w.ours) {
+              <label>Filled from our <select aria-label="Our standard API" (mousedown)="load()" (focus)="load()" (change)="$any($event.target).value && works.rebuild(w, $any($event.target).value)">@if (!w.preset) { <option value="" selected>own samples</option> }@for (p of presets(); track p.id) { <option [value]="p.id" [selected]="p.id === w.preset?.id">{{ p.name }}</option> }</select></label>
             }
             @if (w.url) { <span class="mono wide" [title]="w.url">{{ w.method }} {{ w.url }}</span> }
           </p>
@@ -60,27 +64,41 @@ const LEARNED = /^(?:Learned from|As in |You approved)/;
       <div class="sides">
         <div class="tabs" role="tablist" aria-label="Sides">
           @for (s of sides; track s) {
-            <button role="tab" [attr.aria-selected]="side() === s" (click)="works.patch(w.id, { side: s }, false); view.set('fields')">{{ s === 'request' ? 'Request' : 'Response' }}@if (w.sides[s]; as d) { @if (state(w, s, d.view); as v) { <span class="state" [class]="v.tone">{{ v.text }}</span> } } @else if (awake()) { <app-icon name="plus" /> }</button>
+            <button role="tab" [attr.aria-selected]="side() === s && tab() === 'side'" (click)="tab.set('side'); first.set(null); works.patch(w.id, { side: s }, false); view.set('fields')">{{ s === 'request' ? 'Request' : 'Response' }}@if (w.sides[s]; as d) { @if (state(w, s, d.view); as v) { <span class="state" [class]="v.tone">{{ v.text }}</span> } } @else if (awake()) { <app-icon name="plus" /> }</button>
           }
+          <button role="tab" title="Try it with an input of your own, or with inputs that are worth trying" [attr.aria-selected]="tab() === 'test'" (click)="test()"><app-icon name="play" />Test</button>
+          <button role="tab" title="Every other field of the flow template: address, headers, status and more" [attr.aria-selected]="tab() === 'all'" (click)="settings()">All fields@if (changes(w); as n) { <span class="state warn">{{ n }} changed</span> }</button>
         </div>
-        @if (hint()) { <p class="hint wide">{{ hint() }}</p> }
+        @if (hint() && tab() === 'side') { <p class="hint wide">{{ hint() }}</p> }
+        @if (tab() === 'side' && now()?.view?.rows?.length && !now()!.view.unreadable) { <div class="tabs how" role="group" aria-label="How the fields are shown"><button [attr.aria-pressed]="!drawn()" (click)="drawn.set(false)">List</button><button [attr.aria-pressed]="drawn()" title="What fills what, as lines between both sides" (click)="drawn.set(true)">Lines</button></div> }
       </div>
-      @if (now(); as n) {
+      @if (tab() === 'test' && now()) {
+        <section class="card" aria-label="Test"><app-bench [work]="w" [side]="side()" /></section>
+      } @else if (tab() === 'all') {
+        @if (w.live ? w.record : works.beginning(); as record) {
+          <section class="card all" aria-label="All fields of the flow template"><app-settings [record]="record" [values]="filled(w)" [fresh]="!w.live" [texts]="texts(w)" (changed)="works.set(w, $event.key, $event.value)" (open)="show($event)" /></section>
+        } @else if (works.unread().includes(w.id)) { <div class="card empty"><p class="muted">The fields could not be read. <button class="link" (click)="works.refill(w)">Try again</button></p></div> }
+        @else { <div class="card empty"><p class="muted">{{ desk.connected() ? 'Reading the fields' : 'The systems of the organisation are not connected, so the fields of a flow template are not known here.' }}</p></div> }
+      } @else if (now(); as n) {
         @for (r of works.remarks(w, side()); track r.kind + r.field) {
           <div class="say warn remark"><app-icon name="alert" /><p>{{ r.text }}</p>@if (r.fix) { <button class="btn" (click)="works.fix(w, r)">{{ r.fix.label }}</button> }<button class="ico s" aria-label="Leave it as it is" title="Leave it as it is" (click)="works.leave(w, r)"><app-icon name="close" /></button></div>
         }
         <div class="tabs small" role="tablist" aria-label="View">@for (v of [['fields', 'Fields'], ['texts', 'Output and texts']]; track v[0]) { <button role="tab" [attr.aria-selected]="view() === v[0]" (click)="view.set($any(v[0]))">{{ v[1] }}</button> }</div>
-        <div class="cols" [class.code]="n.view.unreadable" [class.texts]="view() === 'texts'">
-          @if (n.view.unreadable) { <div class="say why"><app-icon name="info" /><p>{{ n.view.unreadable }}</p></div> }
-          @else { <section class="card fields" [attr.aria-label]="side() === 'request' ? 'What the partner gets' : 'What we get back'"><app-table [work]="w" [side]="side()" /></section> }
-          <aside class="card"><app-pane [work]="w" [side]="side()" [first]="n.view.unreadable ? 'template' : 'output'" /></aside>
+        <div class="cols" [class.code]="n.view.unreadable && !n.view.rows.length" [class.texts]="view() === 'texts'">
+          @if (n.view.unreadable) { <div class="say why"><app-icon name="info" /><p>{{ n.view.unreadable }}{{ n.view.rows.length ? ' This is what it writes.' : '' }}</p></div> }
+          @if (!n.view.unreadable || n.view.rows.length) { <section class="card fields" [attr.aria-label]="side() === 'request' ? 'What the partner gets' : 'What we get back'">@if (drawn() && !n.view.unreadable) { <app-wires [work]="w" [side]="side()" (more)="choose($event)" /> } @else { <app-table [work]="w" [side]="side()" /> }</section> }
+          <aside class="card"><app-pane [work]="w" [side]="side()" [first]="first() ?? (n.view.unreadable ? 'template' : 'output')" /></aside>
         </div>
       } @else if (awake()) {
-        <div class="card empty">
+        <form class="card empty" (submit)="$event.preventDefault(); add(there(), here())">
           <h2>{{ side() === 'request' ? 'What does the partner need to receive?' : 'What does the partner answer?' }}</h2>
-          <p class="muted">Paste a sample{{ side() === 'request' ? ' of its request' : ' of its reply' }}. JSON, XML or ISO lines all work, and the template is built at once.</p>
-          <textarea class="mono" [attr.aria-label]="side() === 'request' ? 'A sample of the partner request' : 'A sample of the partner reply'" placeholder="Paste it here" (input)="add($any($event.target).value)"></textarea>
-        </div>
+          <div class="pair" [class.turn]="side() === 'request'">
+            <app-sample class="theirs" name="side-theirs" [label]="side() === 'request' ? 'Partner’s request' : 'Partner’s response'" [rows]="13" hint="Paste a sample: JSON, XML or ISO lines" [text]="there()" (typed)="there.set($event)" />
+            <app-icon name="to" />
+            <app-sample class="ours" name="side-ours" [label]="side() === 'request' ? 'Our request' : 'Our response'" [rows]="13" [hint]="'Left empty, it is taken from ' + (w.preset?.name ?? 'the one of our APIs that fits') + '. Or paste your own: JSON or XML'" [text]="here()" (typed)="here.set($event)" />
+          </div>
+          <button class="btn main" [disabled]="!sample(there()) || !!desk.busy()">Build it</button>
+        </form>
       }
       @if (past() && w.live) { <app-history kind="template" [opco]="w.opco" [params]="w.live" [name]="w.name" (done)="past.set(false)" /> }
       @if (saving()) { <app-save [work]="w" (done)="saving.set(false)" /> }
@@ -95,15 +113,15 @@ const LEARNED = /^(?:Learned from|As in |You approved)/;
     .title p { display: flex; align-items: center; gap: .375rem 1rem; margin-top: .25rem; color: var(--soft); min-width: 0; } .title .mono { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .title select { padding: .125rem .375rem !important; border-color: transparent; background: none; font-weight: 560; color: var(--ours); } .title select:hover { border-color: var(--line-strong); } label { white-space: nowrap; }
     .from { display: inline-flex; align-items: center; gap: .125rem; color: var(--soft); text-decoration: none; font-weight: 560; font-size: .875rem; } .from:hover { color: var(--ink); } .from app-icon { width: 1rem; height: 1rem; margin-left: -.25rem; }
     .acts { display: flex; align-items: center; gap: .25rem; } .acts .copy { margin-left: .5rem; } .acts .main { margin-left: .25rem; } .more { position: relative; } .more .pop { right: 0; top: calc(100% + .25rem); width: 18rem; padding: .375rem; } .more .opt app-icon { width: 1.0625rem; height: 1.0625rem; color: var(--muted); }
-    .sides { display: flex; align-items: center; gap: 1rem; } .sides .state { font-size: .8125rem; } .sides app-icon { width: 1rem; height: 1rem; } .hint { color: var(--muted); font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sides { display: flex; align-items: center; gap: 1rem; } .sides .state { font-size: .8125rem; } .sides app-icon { width: 1rem; height: 1rem; } .sides > .tabs { flex: none; } .how { margin-left: auto; } .hint { min-width: 0; color: var(--muted); font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .remark { align-items: center; flex-wrap: wrap; padding-block: .4375rem; } .remark p { flex: 1 1 14rem; } .remark .btn { min-height: 2rem; background: var(--card); }
     .small { display: none; align-self: start; font-size: .875rem; }
     .cols { flex: 1; display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); gap: .75rem; align-items: start; } .cols.code { grid-template-columns: 1fr; } .why { grid-column: 1 / -1; }
     aside { position: sticky; top: calc(var(--bar) + .75rem); min-height: 24rem; max-height: calc(100dvh - var(--bar) - 1.5rem); overflow: hidden; display: flex; } aside app-pane { flex: 1; } .code aside { height: calc(100dvh - var(--bar) - 13rem); }
-    .fields { min-width: 0; }
-    .empty { display: grid; gap: .5rem; padding: 1.5rem; max-width: 56rem; width: 100%; } .empty textarea { min-height: 18rem; margin-top: .5rem; resize: vertical; }
+    .fields { min-width: 0; } .all { padding: 1.25rem 1.375rem 1.5rem; }
+    .empty { display: grid; gap: 1rem; padding: 1.5rem; max-width: 76rem; width: 100%; } .empty .btn { justify-self: end; } .pair { display: grid; grid-template-columns: minmax(0, 1fr) 1.25rem minmax(0, 1fr); gap: .875rem; } .pair > app-icon { align-self: center; width: 1.25rem; height: 1.25rem; color: var(--muted); } .turn .ours { order: -1; } .turn app-icon { order: 0; } .turn .theirs { order: 1; } .theirs { --voice: var(--theirs); } .ours { --voice: var(--ours); }
     @media (max-width: 1080px) { .small { display: inline-flex; } .cols { grid-template-columns: 1fr; } .cols aside { display: none; position: static; height: 70dvh; } .cols.texts aside, .cols.code aside { display: flex; } .cols.texts .fields { display: none; } }
-    @media (max-width: 720px) { .top { flex-wrap: wrap; } .title { flex-basis: 100%; } .acts { width: 100%; } .acts .main { margin-left: auto; } .sides .tabs { flex: 1; } .sides .tabs button { flex: 1; flex-direction: column; gap: 0; padding-block: .3125rem; } }
+    @media (max-width: 720px) { .pair { grid-template-columns: minmax(0, 1fr); gap: .5rem; } .pair > app-icon { rotate: 90deg; justify-self: center; } .top { flex-wrap: wrap; } .title { flex-basis: 100%; } .acts { width: 100%; } .acts .main { margin-left: auto; } .sides { flex-wrap: wrap; gap: .5rem; } .sides .hint { display: none; } .sides > .tabs:first-child { flex: 1 1 100%; } .sides > .tabs:first-child button { flex: 1; flex-direction: column; gap: 0; padding-block: .3125rem; } }
   `,
 })
 export class WorkPage {
@@ -119,6 +137,12 @@ export class WorkPage {
   protected readonly saving = signal(false);
   protected readonly past = signal(false);
   protected readonly view = signal<'fields' | 'texts'>('fields');
+  /** Which work is open. What someone looks at stays while its values change. */
+  private readonly id = computed(() => this.works.current()?.id);
+  /** One side, a test of it, or all fields of the flow template. */
+  protected readonly tab = linkedSignal<string | undefined, 'side' | 'test' | 'all'>({ source: this.id, computation: () => 'side' });
+  /** The text that someone asked for, from there. */
+  protected readonly first = linkedSignal<string | undefined, Shown | null>({ source: this.id, computation: () => null });
   private readonly loaded = signal<Preset[]>([]);
   protected readonly work = this.works.current;
   protected readonly side = computed<Side>(() => this.work()!.side);
@@ -141,6 +165,55 @@ export class WorkPage {
       const id = this.work()?.id;
       if (id) untracked(() => void this.works.wake(id));
     });
+    effect(() => {
+      // After a reload it can take a moment until the systems of the organisation are there.
+      const work = this.work();
+      if (work?.live && !work.record && this.desk.connected() && !this.works.asleep(work.id) && !this.works.unread().includes(work.id)) untracked(() => void this.works.refill(work));
+    });
+  }
+
+  /** The fields as a picture, with lines between both sides. */
+  protected readonly drawn = signal(false);
+  private readonly table = viewChild(FieldTable);
+  /** Back to the list, with everything that can be chosen for this field. */
+  protected choose(target: string) {
+    this.drawn.set(false);
+    setTimeout(() => this.table()?.show(target));
+  }
+  /** The side that is there is tested, when the other one is still to be built. */
+  protected test() {
+    const work = this.work()!;
+    const there = SIDES.find((s) => work.sides[s]);
+    if (!work.sides[this.side()] && there) this.works.patch(work.id, { side: there }, false);
+    this.tab.set('test');
+  }
+  protected settings() {
+    this.tab.set('all');
+    if (!this.work()!.live) void this.works.begins();
+  }
+  /** What a new template has for the fields that a work keeps in places of their own, and everything that was changed. */
+  protected filled(work: Work): Json {
+    return { ...(work.live ? {} : { url: work.url, httpMethod: work.method, headers: work.headers ?? {}, flowName: work.flow ?? '' }), ...work.settings };
+  }
+  protected changes(work: Work) {
+    return work.live ? Object.keys(work.settings ?? {}).length : 0;
+  }
+  /** The templates and samples as they are on the page now. */
+  protected texts(work: Work): Json {
+    const { request, response } = work.sides;
+    const type = (view?: View) => (view ? `${view.source_format}TO${view.target_format}` : '');
+    return {
+      requestTemplate: request?.view.template ?? '', requestInput: request?.view.made ? '' : request?.view.source ?? '', idealRequestOutput: request?.view.target ?? '', requestTransformationType: type(request?.view),
+      responseTemplate: response?.view.template ?? '', responsePayload: response?.view.made ? '' : response?.view.source ?? '', responseIdealResponse: response?.view.target ?? '', responseTransformationType: type(response?.view),
+    };
+  }
+  /** A template or a sample, where it is changed. */
+  protected show(key: string) {
+    const [side, shown] = TEXTS[key];
+    this.tab.set('side');
+    this.first.set(shown);
+    this.view.set('texts');
+    this.works.patch(this.work()!.id, { side }, false);
   }
 
   /** A side that works can still have something that is worth a look. */
@@ -168,8 +241,15 @@ export class WorkPage {
   protected load() {
     if (!this.loaded().length) void this.api.presets().then((all) => this.loaded.set(all)).catch(() => undefined);
   }
-  protected add(text: string) {
-    if (isPaste(text) || text.includes('=')) void this.works.addSide(this.work()!, this.side(), text);
+  /** The partner's sample for the side that is not there yet, while it is typed. */
+  protected readonly there = linkedSignal<string, string>({ source: computed(() => (this.works.current()?.id ?? '') + this.works.current()?.side), computation: () => '' });
+  /** Our own sample for it, when it is none of our APIs. */
+  protected readonly here = linkedSignal<string, string>({ source: computed(() => (this.works.current()?.id ?? '') + this.works.current()?.side), computation: () => '' });
+  protected sample(text: string) {
+    return isPaste(text) || text.includes('=');
+  }
+  protected add(text: string, ours: string) {
+    if (this.sample(text)) void this.works.addSide(this.work()!, this.side(), text, ours);
   }
   protected download() {
     const work = this.work()!;

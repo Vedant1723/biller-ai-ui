@@ -6,7 +6,7 @@ import { nice } from './labels';
 import { Json, Row, View } from './models';
 import { Nav } from './nav';
 import { cleanAuuid, Session } from './session';
-import { ago, bare, firstLine, grouped, isPaste, isRequest, leaf, parent, pretty, prettyJson, verdict } from './text';
+import { ago, bare, firstLine, grouped, isPaste, isRequest, leaf, parent, places, pretty, prettyJson, spoken, verdict } from './text';
 import { Theme } from './theme';
 import { zip } from './zip';
 
@@ -26,6 +26,10 @@ describe('names of fields', () => {
     expect(grouped([row('id'), row('a.x'), row('a.y'), row('b')], 'JSON').map((g) => [g.name, g.rows.length])).toEqual([['', 1], ['a', 2], ['', 1]]);
     expect(grouped([row('Env.Body.Pay.Ref'), row('Env.Body.Pay.Cust.No')], 'XML').map((g) => g.name)).toEqual(['Pay', 'Pay.Cust']);
     expect(grouped([row('Env.Ref')], 'XML').map((g) => g.name)).toEqual(['Env']);
+    // Everything that a field can be added to, and how people say it.
+    expect(places([row('a.b.c'), row('items.0.code'), row('tags.0'), { ...row('extra'), kind: 'empty', source_field: '={}' }, { ...row('list'), kind: 'empty', source_field: '=[]' }])).toEqual(
+      [['a', 'a'], ['a.b', 'a.b'], ['items.0', 'items[]'], ['extra', 'extra'], ['list.0', 'list[]']].map(([path, name]) => ({ path, name })));
+    expect(['items.0.code', 'tags.0', 'a.1.b', '0.x', '{urn:x}Bills.Bill.0.id', 'v1.0beta'].map(spoken)).toEqual(['items[].code', 'tags[]', 'a.1.b', '0.x', 'Bills.Bill[].id', 'v1.0beta']);
   });
   it('are said the way people say them', () => expect([nice('responseTimeout'), nice('metadata.connect-timeout'), nice('apiMappings.0.seq')]).toEqual(['Response timeout', 'Settings, Connect timeout in ms', 'APIs, #1, Order']));
 });

@@ -1,13 +1,18 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Api, partOf } from './api';
+import { HIDDEN } from './fields';
 import { Desk } from './desk';
 import { Answer, Asked, Built, Change, Draft, Json, Params, Part, Remark, Side, Twin, View } from './models';
 import { nice } from './labels';
 import { Nav } from './nav';
 import { Session } from './session';
-import { leaf } from './text';
+import { leaf, unwrap } from './text';
 
 export const SIDES: Side[] = ['request', 'response'];
+export type Ours = Partial<Record<Side, string>>;
+/** Which text of a side is ours: what we send, and what we return. */
+const OUR = { request: 'source', response: 'target' } as const;
+const said = (ours: Ours = {}): Ours => Object.fromEntries(Object.entries(ours).filter(([, text]) => text?.trim()));
 /** One side in work: how it is now, and the steps back and forward. */
 export interface Desked {
   view: View;
@@ -36,7 +41,9 @@ export interface Work {
   method: string;
   /** Headers of a cURL command. The value of a secret one was left out. */
   headers?: Json;
-  preset?: { id: string; name: string };
+  preset?: { id: string; name: string } | null;
+  /** Our own request and response, as someone entered or changed them. Without them, one of our APIs stands for our side. */
+  ours?: Ours;
   sides: Partial<Record<Side, Desked>>;
   side: Side;
   updated: number;
@@ -50,14 +57,23 @@ export interface Work {
   whose?: { id: string; name: string; templates: number };
   /** Put braces around references that are live without them. */
   complete?: boolean;
-  /** Another address than the live one, from an earlier version that was brought back. */
-  settings?: { url: string; httpMethod: string };
+  /** Other fields of the flow template that someone changed, by their name in Sculpt. */
+  settings?: Json;
 }
 type Kept = Omit<Work, 'sides' | 'record'> & { sides: Partial<Record<Side, { part: Part; first: string; failure?: string }>> };
 
 const KEY = 'biller-ai.works';
 const MOST = 40;
 const STEPS = 60;
+
+const other = (a: unknown, b: unknown) => JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
+/** The fields of a record that are neither a template, a sample nor kept by Sculpt itself. */
+const OWN = /^(?:(?:request|response)Template|requestInput|responsePayload|idealRequestOutput|responseIdealResponse|(?:request|response)TransformationType|flowName|tenantId|reason|_?id|opt[lL]ock|version|(?:created|updated|lastModified)\w*)$/;
+const SECRET = /authori[sz]ation|api-?_?key|secret|token|password|passwd|credential|subscription-?key/i;
+/** A key or a password that someone typed. It is never kept in this browser. */
+const typedSecret = (value: unknown, key = ''): boolean => (value && typeof value === 'object' ? Object.entries(value).some(([name, inner]) => typedSecret(inner, Array.isArray(value) ? key : name)) : SECRET.test(key) && typeof value === 'string' && value !== '' && value !== HIDDEN);
+/** Without a field that has one: an empty value in its place would be saved over the live one. */
+const discreet = (settings: Json) => Object.fromEntries(Object.entries(settings).filter(([key, value]) => !typedSecret(value, key)));
 
 /** The partner, as far as its address says: api.kilima-power.example is Kilima power. */
 export function partnerOf(built: Built): string {
@@ -70,6 +86,14 @@ export function about(built: Built): string {
   return (built.sides?.request ?? built.sides?.response)?.rows.slice(0, 3).map((r) => leaf(r.target_field)).join(', ') ?? '';
 }
 export const titled = (work: Work) => work.name || 'New partner';
+
+/** What someone filled in for a new template, in the places where a work keeps it. */
+export function apart({ url, httpMethod, headers, flowName, ...rest }: Json): Partial<Work> {
+  return {
+    ...(url === undefined ? {} : { url: String(url ?? '') }), ...(httpMethod === undefined ? {} : { method: String(httpMethod) }), ...(headers === undefined ? {} : { headers: headers as Json }),
+    ...(flowName === undefined ? {} : { flow: String(flowName ?? '') || undefined }), ...(Object.keys(rest).length ? { settings: rest } : {}),
+  };
+}
 
 /** Everything someone works on, kept in this browser under their AUUID. */
 @Injectable({ providedIn: 'root' })
@@ -112,7 +136,7 @@ export class Works {
     if (built.kind === 'ours') this.ours.set(built.ours ?? '');
     if (built.sides) {
       this.ours.set('');
-      this.show(this.from(built));
+      this.show(this.from(built, ours ? { ours: { request: ours } } : {}));
       this.finished(built, began);
     }
     return built;
@@ -124,19 +148,43 @@ export class Works {
     const seconds = (performance.now() - began) / 1000;
     this.desk.say(`${sides.length > 1 ? 'Both templates are' : `The ${sides[0]} template is`} built and tested. That took ${seconds < 10 ? Math.max(seconds, .1).toFixed(1) : Math.round(seconds)} seconds.`, 'good');
   }
-  /** From the form for a new template: the partner and the country are known already. */
-  async make(request: Parameters<Api['build']>[0], partner: string, opco: string) {
-    const began = performance.now();
-    const built = await this.desk.run('Building', () => this.api.build(request));
+  /** From the form for a new template: the partner and the country are known already, and whatever else was filled in there. */
+  async make(request: Parameters<Api['build']>[0], partner: string, opco: string, settings: Json = {}) {
+    const [began, ours] = [performance.now(), said(request.ours)];
+    const built = await this.desk.run('Building', () => this.api.build({ ...request, ours }));
     if (!built?.sides) return void (built && this.desk.say('There is no sample in it that could be read.', 'bad'));
-    this.show(this.from(built, { opco, ...(partner ? { name: partner, who: partner } : {}) }));
+    this.show(this.from(built, { opco, ...(partner ? { name: partner, who: partner } : {}), ...(Object.keys(ours).length ? { ours } : {}), ...apart(settings) }));
     this.finished(built, began);
+    const wrong = Object.entries(built.problems ?? {}).map(([side, why]) => `The ${side} is not built. ${why}`);
+    if (wrong.length) this.desk.say(wrong.join(' '), 'bad');
   }
-  /** A template from nothing: one empty field to start with. */
-  async blank() {
-    const template = '<#assign body = JsonUtils.getJsonAsMap(input)>\n{\n  "newField": ""\n}';
-    const view = await this.desk.run('Starting a template', () => this.api.open({ direction: 'REQUEST', source_format: 'JSON', target_format: 'JSON', template, source: '', headers: {}, properties: {}, target: '', notes: {} }));
-    if (view) this.show(this.from({ kind: 'opened', sides: { request: view } }));
+  /** A template from nothing. Its fields, groups and lists are added on the page, and filled from our own request when it is there. */
+  async blank(partner = '', opco = this.desk.opco(), settings: Json = {}, ours: Ours = {}, format: 'JSON' | 'XML' = 'JSON') {
+    const { source: own, headers, properties } = unwrap(said(ours).request ?? '');
+    const from = own.trimStart().startsWith('<') ? 'XML' : 'JSON';
+    const template = `<#assign body = ${from === 'XML' ? "xml['child::node()']" : 'JsonUtils.getJsonAsMap(input)'}>\n${format === 'JSON' ? '{\n}' : ''}`;
+    const view = await this.desk.run('Starting a template', () => this.api.open({ direction: 'REQUEST', source_format: from, target_format: format, template, source: own, headers, properties, target: '', notes: {} }));
+    if (view) this.show(this.from({ kind: 'opened', sides: { request: view } }, { opco, ...(partner ? { name: partner, who: partner } : {}), ...(Object.keys(said(ours)).length ? { ours: said(ours) } : {}), ...apart(settings) }));
+  }
+  /** What is known of a new template already, for the form: samples of an API in a document, for example. */
+  readonly seed = signal<{ partner: string; opco: string; request: string; response: string; failure: string } | null>(null);
+  /** How the record of a new template begins: every field that Sculpt knows, with what it usually has. */
+  readonly beginning = signal<Json | null>(null);
+  async begins() {
+    const opco = this.desk.opco() || this.desk.opcos()[0]?.code;
+    if (this.beginning() || !opco) return;
+    const draft = await this.api.create('template', opco, {}).catch(() => null);
+    if (draft) this.beginning.set({ ...draft.body, tenantId: '' });
+  }
+  /** Another value for a field of the flow template. The address, the method, the headers and the name of a new one have a place of their own. */
+  set(work: Work, key: string, value: unknown) {
+    if (!work.live) {
+      const { settings, ...own } = apart({ [key]: value });
+      if (!settings) return this.patch(work.id, own);
+    }
+    const settings = { ...work.settings, [key]: value };
+    if (!other(value, (work.live ? work.record : this.beginning())?.[key])) delete settings[key];
+    this.patch(work.id, { settings: Object.keys(settings).length ? settings : undefined });
   }
 
   from(built: Built, extra: Partial<Work> = {}): Work {
@@ -200,10 +248,19 @@ export class Works {
     }
     const sides = Object.fromEntries(opened.map(([s, view]) => [s, { view, first: kept.sides[s]!.first, past: [], future: [] }]));
     this.put({ ...work, sides }, false);
-    if (work.live && this.desk.connected()) {
-      const answer = await this.api.read('template', work.opco, work.live).catch(() => null);
-      if (answer?.record) this.patch(id, { record: answer.record }, false);
-    }
+  }
+  /** Live templates whose other fields could not be read. */
+  readonly unread = signal<string[]>([]);
+  private readonly reading = new Set<string>();
+  /** The other fields of a live template. They are not kept in the browser, so after a reload they are read again. */
+  async refill(work: Work) {
+    if (!work.live || work.record || this.reading.has(work.id)) return;
+    this.reading.add(work.id);
+    this.unread.update((all) => all.filter((id) => id !== work.id));
+    const answer = await this.api.read('template', work.opco, work.live).catch(() => null);
+    this.reading.delete(work.id);
+    if (answer?.record) this.patch(work.id, { record: answer.record }, false);
+    else this.unread.update((all) => [...all, work.id]);
   }
 
   // ---------------------------------------------------------------- changing
@@ -219,6 +276,8 @@ export class Works {
     if (!answer) return undefined;
     if (answer.question) return answer.question;
     this.step(work.id, side, { ...answer, failure: now.view.failure });
+    // A field that was added to our own request is ours from now on.
+    if (side === 'request' && !answer.made && answer.source !== now.view.source) this.patch(work.id, { ours: { ...work.ours, request: answer.source } });
     const said = answer.said.length > 2 ? `${answer.said.length} fields are changed` : answer.said.join('. ');
     if (said) this.desk.say(said + '.', 'good', { name: 'Undo', run: () => this.undo(work.id, side) });
     return 'done';
@@ -251,8 +310,8 @@ export class Works {
     if (!views) return;
     // References without braces are completed for the page, so the texts are compared as the page shows them.
     sides.forEach((s, i) => (views[i].template === work.sides[s]!.view.template ? undefined : this.step(work.id, s, { ...views[i], failure: work.sides[s]!.view.failure })));
-    const [now, then] = [work.record ?? {}, { url: String(record['url'] ?? ''), httpMethod: String(record['httpMethod'] ?? '') }];
-    if (then.url && (then.url !== now['url'] || then.httpMethod !== now['httpMethod'])) this.patch(work.id, { settings: then });
+    const settings = Object.fromEntries(Object.entries(record).filter(([key, value]) => !OWN.test(key) && other(value, work.record?.[key])));
+    this.patch(work.id, { settings: Object.keys(settings).length ? settings : undefined });
     const back = this.all().find((w) => w.id === work.id)!;
     this.patch(work.id, { side: sides.find((s) => back.sides[s]!.view.template !== back.sides[s]!.first) ?? work.side });
     this.desk.say(this.dirty(back) ? 'This is how it was. It is live again once you save it.' : 'It is the same as what is live now.', this.dirty(back) ? 'good' : 'info');
@@ -264,8 +323,12 @@ export class Works {
     // A sample that someone wrote is a real one.
     const own = part.source === undefined ? {} : { made: false };
     const view = await this.desk.run('Reading', () => this.api.open({ ...now.view, ...part, ...own }));
-    if (view) this.step(work.id, side, { ...view, failure: now.view.failure });
-    return !!view;
+    if (!view) return false;
+    this.step(work.id, side, { ...view, failure: now.view.failure });
+    // From now on this is our side, also when the template is built again.
+    const ours = part[OUR[side]];
+    if (ours !== undefined) this.patch(work.id, { ours: said({ ...this.all().find((w) => w.id === work.id)?.ours, [side]: ours }) });
+    return true;
   }
   /** Something that is only kept with a side and changes nothing in it. */
   patchView(id: string, side: Side, values: Partial<View>) {
@@ -305,27 +368,41 @@ export class Works {
     const { request, response } = work.sides;
     return { request: request?.view.target ?? '', response: response?.view.source ?? '', failure: response?.view.failure ?? '' };
   }
-  /** Build again from the partner's samples, for another standard API or after a sample changed. */
-  async rebuild(work: Work, preset = work.preset?.id ?? '', samples: Partial<Record<'request' | 'response' | 'failure', string>> = {}) {
-    const built = await this.desk.run('Building', () => this.api.build({ ...this.samples(work), ...samples, preset, country: work.opco }));
+  /** Our side as it is now: what someone entered, or what a live template has. */
+  private own(work: Work): Ours {
+    const [request, response] = [work.sides.request?.view, work.sides.response?.view];
+    const more = request && Object.keys({ ...request.headers, ...request.properties }).length > 0;
+    return said({
+      ...work.ours,
+      // Headers and extra properties go along, the way Sculpt keeps them.
+      ...(request && (work.live || work.ours?.request) ? { request: more ? JSON.stringify({ inputRequest: request.source, inputHeaders: request.headers, additionalProperties: request.properties }) : request.source } : {}),
+      ...(response && (work.live || work.ours?.response) ? { response: response.target || response.test.output } : {}),
+    });
+  }
+  /** Build again from the partner's samples, after a sample changed. preset: from now on for this one of our APIs. */
+  async rebuild(work: Work, preset?: string) {
+    const ours = preset ? {} : this.own(work);
+    const built = await this.desk.run('Building', () => this.api.build({ ...this.samples(work), preset: preset ?? work.preset?.id ?? '', ours, country: work.opco }));
     if (!built?.sides) return false;
-    for (const side of SIDES) if (built.sides[side]) this.step(work.id, side, built.sides[side]!);
-    this.patch(work.id, { preset: built.preset, side: built.sides[work.side] ? work.side : built.sides.request ? 'request' : 'response' });
+    // A sample that was made up stays one, so that nobody saves it.
+    for (const side of SIDES) if (built.sides[side]) this.step(work.id, side, { ...built.sides[side]!, ...(side === 'request' && work.sides[side]?.view.made && !work.ours?.request && !preset ? { made: true } : {}) });
+    this.patch(work.id, { preset: built.preset, ...(preset ? { ours: undefined } : {}), side: built.sides[work.side] ? work.side : built.sides.request ? 'request' : 'response' });
     return true;
   }
-  /** The other side, from a sample that was pasted into it. */
-  async addSide(work: Work, side: Side, text: string) {
-    const built = await this.desk.run('Building', () => this.api.build({ [side]: text, preset: work.preset?.id ?? '', country: work.opco }));
+  /** The other side, from a sample that was pasted into it. ours: our own side of it, when it is none of our APIs. */
+  async addSide(work: Work, side: Side, text: string, ours = '') {
+    const own = said({ ...this.own(work), ...(ours.trim() ? { [side]: ours } : {}) });
+    const built = await this.desk.run('Building', () => this.api.build({ [side]: text, preset: work.preset?.id ?? '', ...(own[side] ? { ours: { [side]: own[side] } } : {}), country: work.opco }));
     if (!built?.sides?.[side]) return;
     this.step(work.id, side, built.sides[side]!);
-    this.patch(work.id, { side, preset: work.preset ?? built.preset });
+    this.patch(work.id, { side, preset: work.preset ?? built.preset, ...(ours.trim() ? { ours: { ...work.ours, [side]: ours } } : {}) });
   }
 
   // ---------------------------------------------------------------- saving
 
   /** Is there anything that Sculpt does not have? */
   dirty(work: Work): boolean {
-    return !!work.complete || !!work.settings || SIDES.some((s) => work.sides[s] && work.sides[s]!.view.template !== work.sides[s]!.first);
+    return !!work.complete || !!Object.keys(work.settings ?? {}).length || SIDES.some((s) => work.sides[s] && work.sides[s]!.view.template !== work.sides[s]!.first);
   }
   parts(work: Work): Part[] {
     return SIDES.filter((s) => work.sides[s]).map((s) => partOf(work.sides[s]!.view));
@@ -406,7 +483,8 @@ export class Works {
     // The oldest make room, those with changes that nobody saved last.
     if (list.length > MOST) list = list.slice(0, MOST);
     const flat = (w: Work): Kept => {
-      const { record, sides, ...rest } = w;
+      const { record, sides, ...all } = w;
+      const rest = { ...all, ...(w.settings ? { settings: discreet(w.settings) } : {}), ...(w.headers ? { headers: Object.fromEntries(Object.entries(w.headers).map(([key, value]) => [key, typedSecret(value, key) ? '' : value])) } : {}) };
       const kept = this.kept.get(w.id);
       return kept ? { ...kept, ...rest, sides: kept.sides } : { ...rest, sides: Object.fromEntries(SIDES.filter((s) => sides[s]).map((s) => [s, { part: partOf(sides[s]!.view), first: sides[s]!.first, failure: sides[s]!.view.failure }])) };
     };

@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Api } from '../core/api';
 import { Desk } from '../core/desk';
-import { Operation, Preset } from '../core/models';
+import { Operation, Partner, Preset } from '../core/models';
 import { Nav } from '../core/nav';
 import { Partners } from '../core/partners';
 import { verdict } from '../core/text';
@@ -26,15 +26,15 @@ import { Icon } from '../ui/icon';
               <div class="top">
                 <div class="grow"><h2>{{ o.name }}</h2><p class="mono">{{ [o.method, o.url].join(' ') }}@if (o.page) { <span class="page-no">page {{ o.page }}</span> }</p></div>
                 @if (partners.building() === o.id) { <span class="wait"><span class="spin"></span>Building</span> }
-                @else if (o.preset) { <label>Filled from our <select [attr.aria-label]="'Our standard API for ' + o.name" (change)="partners.build(p.id, o.id, $any($event.target).value)">@for (s of choices(o); track s.id) { <option [value]="s.id" [selected]="s.id === o.preset">{{ s.name }}</option> }</select></label> }
+                @else if (o.preset) { <label>Filled from our <select [attr.aria-label]="'Our standard API for ' + o.name" (change)="$any($event.target).value ? partners.build(p.id, o.id, $any($event.target).value) : enter(p, o)">@for (s of choices(o); track s.id) { <option [value]="s.id" [selected]="s.id === o.preset">{{ s.name }}</option> }<option value="">None of these, I enter it</option></select></label> }
               </div>
               @if (o.plan?.evidence) { <blockquote>{{ o.plan!.evidence }}</blockquote> }
               @if (work(o); as w) {
                 <a class="open" [href]="'#/t/' + w.id">@for (s of sides; track s) { @if (w.sides[s]; as d) { <span><b>{{ s === 'request' ? 'Request' : 'Response' }}</b> <span class="state" [class]="verdict(d.view).tone">{{ verdict(d.view).text }}</span></span> } @else if (works.asleep(w.id)) { <span><b>{{ s === 'request' ? 'Request' : 'Response' }}</b></span> } }<span class="grow"></span><span class="btn">Open</span></a>
               } @else if (o.skipped) {
-                <div class="skip"><p>{{ o.skipped.reason }}</p>@if (partners.building() !== o.id) { <span>Build it anyway from our</span>@for (s of presets(); track s.id) { <button class="btn" (click)="partners.build(p.id, o.id, s.id)">{{ s.name }}</button> } }</div>
+                <div class="skip"><p>{{ o.skipped.reason }}</p>@if (partners.building() !== o.id) { <span>Build it anyway from our</span>@for (s of presets(); track s.id) { <button class="btn" (click)="partners.build(p.id, o.id, s.id)">{{ s.name }}</button> }<button class="btn" (click)="enter(p, o)">None of these, I enter it</button> }</div>
               } @else if (!o.preset && partners.building() !== o.id) {
-                <div class="skip"><p>It is not clear which of our APIs this is.</p>@for (s of presets(); track s.id) { <button class="btn" (click)="partners.build(p.id, o.id, s.id)">{{ s.name }}</button> }</div>
+                <div class="skip"><p>It is not clear which of our APIs this is.</p>@for (s of presets(); track s.id) { <button class="btn" (click)="partners.build(p.id, o.id, s.id)">{{ s.name }}</button> }<button class="btn" (click)="enter(p, o)">None of these, I enter it</button></div>
               }
               @if (o.problem) { <div class="say warn"><app-icon name="alert" /><p>{{ o.problem }}</p></div> }
               @if (o.review?.length) { <div class="asks"><h3>Ask the partner</h3><ul>@for (r of o.review; track $index) { <li [class.must]="r.blocking">{{ r.question }}</li> }</ul></div> }
@@ -73,6 +73,12 @@ export class PartnerPage {
   }
   protected choices(o: Operation) {
     return this.presets().length ? this.presets() : [{ id: o.preset!, name: o.preset!.replace(/([a-z])([A-Z])/g, '$1 $2') }];
+  }
+  /** To the form for a new template, with the samples of this API. There our own request and response can be entered. */
+  protected enter(partner: Partner, o: Operation) {
+    const said = (sample?: { payload: unknown } | null) => (!sample ? '' : typeof sample.payload === 'string' ? sample.payload : JSON.stringify(sample.payload, null, 2));
+    this.works.seed.set({ partner: partner.partner, opco: partner.opco, request: said(o.request), response: said(o.response), failure: said(o.errorResponse) });
+    this.nav.go('new', 'template');
   }
   protected load() {
     if (!this.presets().length) void this.api.presets().then((all) => this.presets.set(all)).catch(() => undefined);

@@ -1,6 +1,6 @@
 import { Component, computed, input, linkedSignal, output } from '@angular/core';
 import { Branch, Rule, Scalar, View } from '../core/models';
-import { bare } from '../core/text';
+import { spoken } from '../core/text';
 import { Icon } from './icon';
 
 export const OPERATORS: [string, string][] = [
@@ -27,8 +27,8 @@ export function valueOf(operator: string, text: string): Scalar | Scalar[] | und
           <span>{{ i ? 'or when' : 'When' }}</span>
           <div>
             <select class="mono" aria-label="Field" (change)="set(i, { field: $any($event.target).value })">
-              @if (!names().includes(b.field)) { <option [value]="b.field" selected>{{ b.field ? bare(b.field) : 'Choose a field' }}</option> }
-              @for (s of view().sources; track s.name) { <option [value]="s.name" [selected]="s.name === b.field">{{ bare(s.name) }}{{ s.value ? '  =  ' + s.value.slice(0, 24) : '' }}</option> }
+              @if (!names().includes(b.field)) { <option [value]="b.field" selected>{{ b.field ? spoken(b.field) : 'Choose a field' }}</option> }
+              @for (s of view().sources; track s.name) { <option [value]="s.name" [selected]="s.name === b.field">{{ spoken(s.name) }}{{ s.value ? '  =  ' + s.value.slice(0, 24) : '' }}</option> }
             </select>
             <select aria-label="Comparison" (change)="set(i, { operator: $any($event.target).value })">@for (o of operators; track o[0]) { <option [value]="o[0]" [selected]="o[0] === b.operator">{{ o[1] }}</option> }</select>
             @if (!b.operator.includes('exists')) { <input class="mono" aria-label="Value" [placeholder]="b.operator.includes('in') ? '00, 000' : 'value'" [value]="b.value" (input)="set(i, { value: $any($event.target).value })" /> }
@@ -51,7 +51,7 @@ export class RuleForm {
   readonly view = input.required<View>();
   readonly rule = input<Rule>();
   readonly made = output<Rule>();
-  protected readonly bare = bare;
+  protected readonly spoken = spoken;
   protected readonly operators = OPERATORS;
   protected readonly names = computed(() => this.view().sources.map((s) => s.name));
   protected readonly branches = linkedSignal(() => (this.rule()?.branches ?? [{ field: '', operator: 'eq', value: '', then: '' } as Branch]).map((b) => ({ field: b.field, operator: b.operator, value: show(b.value), then: show(b.then) })));

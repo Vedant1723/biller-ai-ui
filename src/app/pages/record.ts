@@ -74,7 +74,7 @@ const plain = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
         }
         @if (o.fresh) {
           <section class="card form"><app-form [(all)]="all" /></section>
-          @if (all()) { <section class="card pad"><h2>All settings</h2><app-sheet [at]="0" /></section> }
+          @if (all()) { <section class="card pad"><h2>All settings</h2><app-sheet [at]="0" [whole]="true" /></section> }
         } @else { <section class="card pad"><h2>{{ o.kind === 'biller' ? 'Settings of the biller' : 'Settings' }}</h2><app-sheet [at]="0" /></section> }
       </div>
       @if (records.edits(); as n) {
