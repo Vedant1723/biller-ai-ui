@@ -4,14 +4,14 @@ import { Desk } from '../core/desk';
 import { Json, Preset, Side, View } from '../core/models';
 import { Nav } from '../core/nav';
 import { Partners } from '../core/partners';
-import { bare, isPaste, verdict } from '../core/text';
+import { bare, isPaste, object, verdict } from '../core/text';
 import { SIDES, Work, Works } from '../core/works';
-import { save, zip } from '../core/zip';
+import { save as deliver, zip } from '../core/zip';
 import { Bench } from '../ui/bench';
 import { History } from '../ui/history';
 import { Icon } from '../ui/icon';
 import { Pane, Shown } from '../ui/pane';
-import { Replicate } from '../ui/replicate';
+import { Raw } from '../ui/raw';
 import { Sample } from '../ui/sample';
 import { Save, slug } from '../ui/save';
 import { Settings, TEXTS } from '../ui/settings';
@@ -22,7 +22,7 @@ const LEARNED = /^(?:Learned from|As in |You approved)/;
 
 @Component({
   selector: 'app-work-page',
-  imports: [Bench, FieldTable, History, Icon, Pane, Replicate, Sample, Save, Settings, Wires],
+  imports: [Bench, FieldTable, History, Icon, Pane, Raw, Sample, Save, Settings, Wires],
   template: `
     @if (work(); as w) {
       <div class="top">
@@ -57,8 +57,8 @@ const LEARNED = /^(?:Learned from|As in |You approved)/;
               </div>
             }
           </div>
-          @if (w.live && awake()) { <button class="btn copy" aria-label="Replicate" title="The same template in other countries" (click)="works.copying.set({ to: [] })"><app-icon name="copy" /><span class="wide">Replicate</span></button> }
-          <button class="btn main" [disabled]="!w.live ? false : !works.dirty(w)" (click)="saving.set(true)">{{ w.live && !works.dirty(w) ? 'Saved in Sculpt' : 'Save to Sculpt' }}</button>
+          @if (w.live && awake()) { <button class="btn copy" aria-label="Replicate" title="The same template in other countries" (click)="works.replicate([{ opco: w.opco, flow: w.live.id, tenant: w.live.tenantId || w.opco }])"><app-icon name="copy" /><span class="wide">Replicate</span></button> }
+          <button class="btn main" [disabled]="w.live && !unsaved(w)" (click)="save()">{{ w.live && !unsaved(w) ? 'Saved in Sculpt' : 'Save to Sculpt' }}</button>
         </div>
       </div>
       <div class="sides">
@@ -68,15 +68,17 @@ const LEARNED = /^(?:Learned from|As in |You approved)/;
           }
           <button role="tab" title="Try it with an input of your own, or with inputs that are worth trying" [attr.aria-selected]="tab() === 'test'" (click)="test()"><app-icon name="play" />Test</button>
           <button role="tab" title="Every other field of the flow template: address, headers, status and more" [attr.aria-selected]="tab() === 'all'" (click)="settings()">All fields@if (changes(w); as n) { <span class="state warn">{{ n }} changed</span> }</button>
+          <button role="tab" title="The whole flow template as Sculpt keeps it, to look at, to copy and to change" [attr.aria-selected]="tab() === 'json'" (click)="settings('json')">JSON@if (draft() !== null && tab() !== 'json') { <span class="state warn">Not used yet</span> }</button>
         </div>
         @if (hint() && tab() === 'side') { <p class="hint wide">{{ hint() }}</p> }
         @if (tab() === 'side' && now()?.view?.rows?.length && !now()!.view.unreadable) { <div class="tabs how" role="group" aria-label="How the fields are shown"><button [attr.aria-pressed]="!drawn()" (click)="drawn.set(false)">List</button><button [attr.aria-pressed]="drawn()" title="What fills what, as lines between both sides" (click)="drawn.set(true)">Lines</button></div> }
       </div>
       @if (tab() === 'test' && now()) {
         <section class="card" aria-label="Test"><app-bench [work]="w" [side]="side()" /></section>
-      } @else if (tab() === 'all') {
+      } @else if (tab() === 'all' || tab() === 'json') {
         @if (w.live ? w.record : works.beginning(); as record) {
-          <section class="card all" aria-label="All fields of the flow template"><app-settings [record]="record" [values]="filled(w)" [fresh]="!w.live" [texts]="texts(w)" (changed)="works.set(w, $event.key, $event.value)" (open)="show($event)" /></section>
+          @if (tab() === 'json') { <section class="card" aria-label="The flow template as JSON"><app-raw [value]="raw()" [about]="aboutRaw(w)" [(draft)]="draft" (used)="use($event)" /></section> }
+          @else { <section class="card all" aria-label="All fields of the flow template"><app-settings [record]="record" [values]="filled(w)" [fresh]="!w.live" [texts]="texts(w)" (changed)="works.set(w, $event.key, $event.value)" (open)="show($event)" /></section> }
         } @else if (works.unread().includes(w.id)) { <div class="card empty"><p class="muted">The fields could not be read. <button class="link" (click)="works.refill(w)">Try again</button></p></div> }
         @else { <div class="card empty"><p class="muted">{{ desk.connected() ? 'Reading the fields' : 'The systems of the organisation are not connected, so the fields of a flow template are not known here.' }}</p></div> }
       } @else if (now(); as n) {
@@ -102,7 +104,6 @@ const LEARNED = /^(?:Learned from|As in |You approved)/;
       }
       @if (past() && w.live) { <app-history kind="template" [opco]="w.opco" [params]="w.live" [name]="w.name" (done)="past.set(false)" /> }
       @if (saving()) { <app-save [work]="w" (done)="saving.set(false)" /> }
-      @if (w.live && awake() && works.copying(); as c) { <app-replicate [work]="w" [to]="c.to" [all]="!!c.all" (done)="works.copying.set(null)" /> }
     } @else {
       <div class="page"><h1>This is not in your list any more</h1><p class="muted">It may have been removed, or it was made in another browser. <a class="link" href="#/">Go to the start page</a></p></div>
     }
@@ -121,7 +122,7 @@ const LEARNED = /^(?:Learned from|As in |You approved)/;
     .fields { min-width: 0; } .all { padding: 1.25rem 1.375rem 1.5rem; }
     .empty { display: grid; gap: 1rem; padding: 1.5rem; max-width: 76rem; width: 100%; } .empty .btn { justify-self: end; } .pair { display: grid; grid-template-columns: minmax(0, 1fr) 1.25rem minmax(0, 1fr); gap: .875rem; } .pair > app-icon { align-self: center; width: 1.25rem; height: 1.25rem; color: var(--muted); } .turn .ours { order: -1; } .turn app-icon { order: 0; } .turn .theirs { order: 1; } .theirs { --voice: var(--theirs); } .ours { --voice: var(--ours); }
     @media (max-width: 1080px) { .small { display: inline-flex; } .cols { grid-template-columns: 1fr; } .cols aside { display: none; position: static; height: 70dvh; } .cols.texts aside, .cols.code aside { display: flex; } .cols.texts .fields { display: none; } }
-    @media (max-width: 720px) { .pair { grid-template-columns: minmax(0, 1fr); gap: .5rem; } .pair > app-icon { rotate: 90deg; justify-self: center; } .top { flex-wrap: wrap; } .title { flex-basis: 100%; } .acts { width: 100%; } .acts .main { margin-left: auto; } .sides { flex-wrap: wrap; gap: .5rem; } .sides .hint { display: none; } .sides > .tabs:first-child { flex: 1 1 100%; } .sides > .tabs:first-child button { flex: 1; flex-direction: column; gap: 0; padding-block: .3125rem; } }
+    @media (max-width: 720px) { .pair { grid-template-columns: minmax(0, 1fr); gap: .5rem; } .pair > app-icon { rotate: 90deg; justify-self: center; } .top { flex-wrap: wrap; } .title { flex-basis: 100%; } .acts { width: 100%; } .acts .main { margin-left: auto; } .sides { flex-wrap: wrap; gap: .5rem; } .sides .hint { display: none; } .sides > .tabs:first-child { flex: 1 1 100%; } .sides > .tabs:first-child button { flex: 1 0 auto; flex-direction: column; gap: 0; padding: .3125rem .5rem; } .sides > .tabs:first-child button > app-icon { display: none; } }
   `,
 })
 export class WorkPage {
@@ -139,8 +140,11 @@ export class WorkPage {
   protected readonly view = signal<'fields' | 'texts'>('fields');
   /** Which work is open. What someone looks at stays while its values change. */
   private readonly id = computed(() => this.works.current()?.id);
-  /** One side, a test of it, or all fields of the flow template. */
-  protected readonly tab = linkedSignal<string | undefined, 'side' | 'test' | 'all'>({ source: this.id, computation: () => 'side' });
+  /** One side, a test of it, all fields of the flow template, or its record as JSON. */
+  protected readonly tab = linkedSignal<string | undefined, 'side' | 'test' | 'all' | 'json'>({ source: this.id, computation: () => 'side' });
+  /** The JSON of the whole record as someone typed it, until it is used. */
+  protected readonly draft = linkedSignal<string | undefined, string | null>({ source: this.id, computation: () => null });
+  protected readonly raw = computed<Json>(() => this.works.raw(this.work()!));
   /** The text that someone asked for, from there. */
   protected readonly first = linkedSignal<string | undefined, Shown | null>({ source: this.id, computation: () => null });
   private readonly loaded = signal<Preset[]>([]);
@@ -187,8 +191,8 @@ export class WorkPage {
     if (!work.sides[this.side()] && there) this.works.patch(work.id, { side: there }, false);
     this.tab.set('test');
   }
-  protected settings() {
-    this.tab.set('all');
+  protected settings(tab: 'all' | 'json' = 'all') {
+    this.tab.set(tab);
     if (!this.work()!.live) void this.works.begins();
   }
   /** What a new template has for the fields that a work keeps in places of their own, and everything that was changed. */
@@ -206,6 +210,36 @@ export class WorkPage {
       requestTemplate: request?.view.template ?? '', requestInput: request?.view.made ? '' : request?.view.source ?? '', idealRequestOutput: request?.view.target ?? '', requestTransformationType: type(request?.view),
       responseTemplate: response?.view.template ?? '', responsePayload: response?.view.made ? '' : response?.view.source ?? '', responseIdealResponse: response?.view.target ?? '', responseTransformationType: type(response?.view),
     };
+  }
+  protected aboutRaw(work: Work) {
+    return !work.live ? 'The whole record as it would be created. You can change it here too.' : this.works.dirty(work) ? 'The whole record with your changes, which are not saved yet.' : `The whole record as it is live in ${this.desk.country(work.opco)}. You can change it here too.`;
+  }
+  /** The whole record, as someone changed it as JSON. */
+  protected async use(value: Json): Promise<boolean> {
+    const work = this.work()!;
+    const { fixed, failed } = await this.works.rewrite(work, value);
+    if (failed) return false;
+    if (work.id === this.id()) this.draft.set(null);
+    const names = new Intl.ListFormat('en-GB').format(fixed);
+    if (fixed.length) this.desk.say(fixed.some((key) => key === 'flowName' || key === 'tenantId') ? `${names} cannot be changed in a live template. To have it under another name, replicate it.` : `${names} ${fixed.length === 1 ? 'is' : 'are'} set by Sculpt and cannot be changed.`, 'info');
+    return true;
+  }
+  protected unsaved(work: Work) {
+    return this.draft() !== null || this.works.dirty(work);
+  }
+  /** What someone typed as JSON goes along. */
+  protected async save() {
+    const draft = this.draft();
+    if (draft !== null) {
+      const value = draft.trim() ? object(draft) : null;
+      if (!value) {
+        this.tab.set('json');
+        return this.desk.say('The JSON has a mistake in it. Put it right or discard it first.', 'bad');
+      }
+      if (!(await this.use(value))) return;
+    }
+    const work = this.work();
+    if (work && (!work.live || this.works.dirty(work))) this.saving.set(true);
   }
   /** A template or a sample, where it is changed. */
   protected show(key: string) {
@@ -227,10 +261,10 @@ export class WorkPage {
   }
   @HostListener('document:keydown', ['$event']) protected keys(event: KeyboardEvent) {
     const [work, key] = [this.work(), event.key.toLowerCase()];
-    if (!work || !(event.ctrlKey || event.metaKey) || this.saving() || this.works.copying()) return;
+    if (!work || !(event.ctrlKey || event.metaKey) || this.saving()) return;
     if (key === 's') {
       event.preventDefault();
-      if (!work.live || this.works.dirty(work)) this.saving.set(true);
+      void this.save();
     } else if ((key === 'z' || key === 'y') && !/^(?:INPUT|TEXTAREA)$/.test((event.target as HTMLElement).tagName)) {
       event.preventDefault();
       if (key === 'y' || event.shiftKey) this.works.redo(work.id, this.side());
@@ -263,6 +297,6 @@ export class WorkPage {
       if (view.target) files[`${side}-sample.${kind(view.target_format)}`] = view.target;
       if (view.test.output) files[`${side}-output.${kind(view.target_format)}`] = view.test.output;
     }
-    save(zip(Object.entries(files).map(([name, text]) => ({ name, text }))), (slug(work.name || work.about || '') || 'template') + '.zip');
+    deliver(zip(Object.entries(files).map(([name, text]) => ({ name, text }))), (slug(work.name || work.about || '') || 'template') + '.zip');
   }
 }

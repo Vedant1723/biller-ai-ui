@@ -2,7 +2,7 @@ import { Component, computed, effect, ElementRef, inject, input, linkedSignal, s
 import { Api, partOf } from '../core/api';
 import { Desk } from '../core/desk';
 import { Fix, Json, Side, TestInput, TestRun } from '../core/models';
-import { object, pretty, unwrap } from '../core/text';
+import { object, pretty, unwrap, wrap } from '../core/text';
 import { SIDES, Work, Works } from '../core/works';
 import { Code } from './code';
 import { Icon } from './icon';
@@ -50,9 +50,9 @@ function mended(template: string, fixes: Fix[]) {
         } @empty { <p class="muted">{{ failed() || 'Looking for inputs worth trying' }}</p> }
       </nav>
       <section class="in" [attr.aria-label]="'Input: ' + name()">
-        <div class="head"><h3>{{ side() === 'request' ? 'Our request' : 'Partner’s response' }}</h3>@if (edited()) { <button class="link" (click)="reset()">Undo my changes</button> }<span class="grow"></span><button class="btn main" title="Ctrl Enter" [disabled]="running() || !typed().source.trim()" (click)="run()">@if (running() === at()) { <span class="spin"></span> } @else { <app-icon name="play" /> }Run</button></div>
-        <app-code [text]="typed().source" [direction]="side() === 'request' ? 'RESPONSE' : 'REQUEST'" [editable]="true" [label]="side() === 'request' ? 'Our request to try' : 'Partner’s response to try'" (typed)="type({ source: $event })" />
-        @if (side() === 'request') {
+        <div class="head"><h3>{{ side() === 'request' ? 'Our request' : 'Partner’s response' }}</h3>@if (edited()) { <button class="link" (click)="reset()">Undo my changes</button> }<span class="grow"></span>@if (side() === 'request') { <button class="link" [title]="joined() ? 'The request, its headers and its additional properties one below the other' : 'The request with its headers and additional properties, the way Sculpt keeps it'" (click)="joined.set(!joined())">{{ joined() ? 'Show them apart' : 'As one JSON' }}</button> }<button class="btn main" title="Ctrl Enter" [disabled]="running() || !typed().source.trim()" (click)="run()">@if (running() === at()) { <span class="spin"></span> } @else { <app-icon name="play" /> }Run</button></div>
+        <app-code [text]="together() ? whole() : typed().source" [direction]="side() === 'request' ? 'RESPONSE' : 'REQUEST'" [editable]="true" [label]="side() === 'request' ? 'Our request to try' : 'Partner’s response to try'" (typed)="together() ? write($event) : type({ source: $event })" />
+        @if (side() === 'request' && !together()) {
           <details [open]="!!typed().headers"><summary>Headers</summary><app-code class="short" [text]="typed().headers" [editable]="true" direction="RESPONSE" label="Headers to try" (typed)="type({ headers: $event })" /></details>
           <details [open]="!!typed().properties"><summary>Additional properties</summary><app-code class="short" [text]="typed().properties" [editable]="true" direction="RESPONSE" label="Additional properties to try" (typed)="type({ properties: $event })" /></details>
         }
@@ -115,6 +115,21 @@ export class Bench {
   private readonly chosen = computed(() => this.inputs().find((one) => one.id === this.at()));
   protected readonly name = computed(() => this.chosen()?.name ?? 'Your own input');
   protected readonly typed = computed<Typed>(() => this.changed()[this.at()] ?? typedOf(this.chosen() ?? this.view()));
+  /** The request with its headers and additional properties in one JSON, as in the record of a flow template. */
+  protected readonly joined = signal(false);
+  protected readonly together = computed(() => this.joined() && this.side() === 'request');
+  /** That JSON. While someone types in it, it stays the way they type it. */
+  protected readonly whole = linkedSignal<string, string>({
+    source: () => [this.bench(), this.at(), this.together(), this.edited(), this.inputs().length].join('\0'),
+    computation: () => {
+      const { source, headers, properties } = untracked(this.typed);
+      return /"inputRequest"/.test(source) ? source : wrap(source, object(headers) ?? {}, object(properties) ?? {});
+    },
+  });
+  protected write(text: string) {
+    this.type(typedOf(unwrap(text)));
+    this.whole.set(text);
+  }
   protected readonly edited = computed(() => !!this.changed()[this.at()]);
   protected readonly result = computed(() => this.runs()[this.at()]);
   protected readonly tally = computed(() => {

@@ -246,6 +246,8 @@ export interface Origin {
   id: string;
   tenantId: string;
 }
+/** A live template that is to be replicated. */
+export interface Source extends Twin {}
 export interface Along {
   flow: string;
   tenant: string;
@@ -257,6 +259,8 @@ export interface Copy {
   name: string;
   flow: string;
   tenant: string;
+  /** It is there already, and switched off. */
+  off?: boolean;
   /** new: it is created. there: it is live there, and its texts are replaced. taken: another one has this name. */
   state: 'new' | 'there' | 'same' | 'taken' | 'failed';
   why: string;
@@ -297,7 +301,8 @@ export interface LivePartner {
   name: string;
   templates: number;
   countries: string[];
-  apis: { api: string; name: string; live: (Twin & { off: boolean })[] }[];
+  /** known: one of our APIs, or one that the name says. Otherwise it is the name of the template without its country. */
+  apis: { api: string; name: string; known?: boolean; live: (Twin & { off: boolean })[] }[];
   billers: { opco: string; code: string; name: string; off: boolean }[];
 }
 /** What a form for a new record offers in one country. */

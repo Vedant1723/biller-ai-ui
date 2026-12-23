@@ -11,6 +11,7 @@ import { Lines } from './lines';
 import { Locked } from './locked';
 
 const list = (names: string[]) => new Intl.ListFormat('en-GB').format(names);
+const SAMPLES: Record<string, string> = { requestInput: 'our request', idealRequestOutput: 'the partner’s request', responsePayload: 'the partner’s response', responseIdealResponse: 'our response' };
 
 /**
  * One last look at what changes in Sculpt, and one button. A new template needs its partner, country and address, and gets its name from them.
@@ -48,6 +49,7 @@ const list = (names: string[]) => new Intl.ListFormat('en-GB').format(names);
           @if (others().length) {
             <section><h3>Also</h3><dl>@for (c of others(); track c.path) { <dt [title]="c.path">{{ nice(c.path) }}</dt><dd class="mono"><s>{{ cut(c.before) }}</s> {{ cut(c.after) }}</dd> }</dl></section>
           }
+          @if (samples(); as text) { <p class="called">{{ text }}</p> }
           @if (places().length) {
             <section>
               <h3>The same change elsewhere</h3>
@@ -119,6 +121,10 @@ export class Save implements OnInit {
   protected readonly changedSides = computed<Side[]>(() => SIDES.filter((s) => this.work().live && this.draft()?.lines?.[s]?.length));
   /** Templates and samples are shown on the page already. */
   protected readonly others = computed(() => (this.draft()?.changes ?? []).filter((c) => !/^(?:requestTemplate|responseTemplate|requestInput|responsePayload|idealRequestOutput|responseIdealResponse)$/.test(c.path)));
+  protected readonly samples = computed(() => {
+    const names = (this.work().live ? (this.draft()?.changes ?? []) : []).flatMap((c) => SAMPLES[c.path] ?? []);
+    return names.length ? `The ${names.length === 1 ? 'sample' : 'samples'} of ${list(names)} ${names.length === 1 ? 'changes' : 'change'}${this.changedSides().length || this.others().length ? ' too' : ''}.` : '';
+  });
   private readonly blank = computed(() => {
     try {
       return Object.entries(JSON.parse(this.headers() || '{}')).filter(([, value]) => value === '').map(([name]) => name);
