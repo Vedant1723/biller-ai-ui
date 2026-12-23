@@ -1,13 +1,13 @@
 import { inject, Injectable } from '@angular/core';
 import { ApiError } from './api-error';
-import { Answer, Asked, Built, Change, Choices, Copies, Draft, Guess, Json, Kind, Knowledge, LearningStatus, LivePartner, Onboarded, Operation, Params, Part, Past, Place, Preset, Search, Side, Sought, Status, View, Worth } from './models';
+import { Answer, Asked, Built, Change, Choices, Copies, Draft, Guess, Json, Kind, Knowledge, LearningStatus, LivePartner, Onboarded, Operation, Params, Part, Past, Place, Preset, Room, Search, Side, Sought, Status, View, Worth } from './models';
 import { Session } from './session';
 import { Progress, Uploader } from './upload';
 
 export { ApiError };
 
 /** The backend this page needs: API_LEVEL in the backend's app/version.py. Raise both together. */
-export const NEEDS_API_LEVEL = 3;
+export const NEEDS_API_LEVEL = 4;
 
 interface Envelope<T> {
   st: boolean;
@@ -37,8 +37,8 @@ function describe(status: number, data: unknown): string {
 
 /** The fields the backend takes. What it worked out itself is not sent back. */
 export function partOf(view: Part): Part {
-  const { direction, source_format, target_format, template, source, headers, properties, target, notes } = view;
-  return { direction, source_format, target_format, template, source, headers, properties, target, notes: notes ?? {} };
+  const { direction, source_format, target_format, template, source, headers, properties, made, target, notes } = view;
+  return { direction, source_format, target_format, template, source, headers, properties, made, target, notes: notes ?? {} };
 }
 
 @Injectable({ providedIn: 'root' })
@@ -134,6 +134,18 @@ export class Api {
   }
   async history() {
     return (await this.call<{ changes: Past[] }>('biller-ai/history')).changes;
+  }
+  /** Every change of one record that was saved from here, whoever made it. */
+  async changes(kind: Kind, opco: string, params: Params) {
+    return (await this.call<{ changes: Past[] }>('biller-ai/changes', { kind, opco, id: params.id, routeId: params.routeId ?? '', tenantId: params.tenantId ?? '' })).changes;
+  }
+  /** The record as it was before a change. Nothing is saved. */
+  back(change: number) {
+    return this.call<{ kind: Kind; opco: string; params: Params; record: Json }>('biller-ai/back', { change });
+  }
+  /** Every partner in every country at a glance. */
+  room() {
+    return this.call<Room>('biller-ai/room');
   }
 
   // ---------------------------------------------------------------- documents and standard APIs

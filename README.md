@@ -61,6 +61,10 @@ Templates and partners are found in every country at once. Billers, routes and p
 it at the top, or press its button. A whole name can be opened directly. A **partner** opens as a table of its APIs and countries, and shows where one is
 missing.
 
+**The control room** shows every partner in every country at a glance. Each lamp is one API, always in the same place: green is live, amber is worth a look,
+hollow is switched off. A click on a partner opens it. A click on an empty place opens it with that country, and one button puts everything it has there.
+Below stands what was changed last, and by whom.
+
 **A new partner.** Paste a sample into the box: JSON, XML, ISO lines or cURL, the request, the reply or both. Nothing has to be chosen first.
 **New**, **Template** is the same as a form, for someone who wants to name the partner, the country and our API first.
 
@@ -83,7 +87,10 @@ A change touches one expression and nothing else, and a template that cannot be 
 - **Replicate** puts the whole template into one or more other countries. The window shows what it is, where its partner is live, and for each chosen
   country the name, address, method, headers, tenant and texts, all of which can be changed. Currency, dialling code and country are changed already, and
   the address and keys come from another template of the partner in that country, when there is one. What needs a look says so. One button saves all of
-  them, and one that fails stays open to try again. It also makes a copy with another name in the same country.
+  them, and one that fails stays open to try again. It also makes a copy with another name in the same country. The partner's other templates can go along
+  under **Also replicate**. One of them that is live there already stays as it is, unless you say *Replace it*.
+- **History**, in the menu with the three dots, shows every change that was saved from here: when, by whom, and line by line. **Go back to before this**
+  brings that version back as a change that you look at and save. Billers, routes and pass-throughs have the same, and so has **Activity**.
 
 | To do this | Do that |
 |---|---|
@@ -113,6 +120,17 @@ opened, found or saved here. When nothing was read yet, or by an earlier version
 created or replicated until it is `"true"`.
 
 Keyboard: Ctrl+K goes to the box, arrows and Enter choose, Ctrl+S saves, Ctrl+Z and Ctrl+Y go back and forward, Escape closes.
+
+## Logo
+
+The logo stands beside the name, on the sign-in page and in the browser tab. It is `public/logo.svg`, named in `public/config.json`:
+
+```json
+{ "apiBase": "/transformation-agent", "logo": "logo.svg" }
+```
+
+For another one, replace the file or name another: SVG, or PNG with a transparent ground. Without `logo`, or when the file is missing, the mark of Biller AI
+is shown. On the dark theme the logo gets a white ground.
 
 ## Deploy
 

@@ -2,7 +2,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { Api } from './api';
 import { Desk } from './desk';
 import { changed, setAt, Path } from './fields';
-import { Answer, Choices, Draft, Finding, Json, Kind, Params, Sought } from './models';
+import { Answer, Choices, Draft, Finding, Json, Kind, Params, Past, Sought } from './models';
 import { Nav } from './nav';
 import { Works } from './works';
 
@@ -204,6 +204,29 @@ export class Records {
       const flows = body['flows'];
       return { ...body, apiMappings: left, ...(Array.isArray(flows) && !left.some((m) => m['apiName'] === gone) ? { flows: flows.filter((f) => f !== gone) } : {}) };
     });
+  }
+  /** Open a record as it was before a change. That is a change like any other: it is looked at, and saved with the button. */
+  async putBack(past: Past): Promise<boolean> {
+    const then = await this.desk.run('Bringing it back', () => this.api.back(past.id));
+    if (!then) return false;
+    if (then.kind === 'template') {
+      const now = this.works.current();
+      if (now?.live?.id !== then.params.id || now.opco !== then.opco) await this.works.openLive(then.opco, then.params.id, then.params.tenantId);
+      const work = this.works.current();
+      if (work?.live?.id !== then.params.id) return false;
+      await this.works.putBack(work, then.record);
+      return true;
+    }
+    const at = (o: Opened | null) => (o && o.opco === then.opco ? o.sheets.findIndex((s) => s.kind === then.kind && s.params.id === then.params.id) : -1);
+    // It may be a part of the biller that is open.
+    if (this.nav.page() !== this.opened()?.kind || at(this.opened()) < 0) {
+      await this.load(then.kind, then.opco, then.params, true);
+      if (at(this.opened()) < 0) return false;
+      this.go(then.kind, then.opco, then.params);
+    }
+    this.write(at(this.opened()), () => then.record);
+    this.desk.say(this.edits() ? 'This is how it was. It is so again once you save it.' : 'It is the same as what is live now.', this.edits() ? 'good' : 'info');
+    return true;
   }
   reset() {
     this.opened.update((o) => o && { ...o, sheets: o.sheets.map((s) => ({ ...s, body: s.record })) });

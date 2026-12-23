@@ -9,6 +9,7 @@ import { NOUN, Records } from '../core/records';
 import { Works } from '../core/works';
 import { Connect } from '../ui/connect';
 import { NewForm } from '../ui/form';
+import { History } from '../ui/history';
 import { Icon } from '../ui/icon';
 import { Review } from '../ui/review';
 import { SheetFields } from '../ui/sheet';
@@ -18,7 +19,7 @@ const plain = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
 /** A biller with everything that belongs to it, or one route or pass-through. */
 @Component({
   selector: 'app-record-page',
-  imports: [Connect, Icon, NewForm, Review, SheetFields],
+  imports: [Connect, History, Icon, NewForm, Review, SheetFields],
   template: `
     @if (records.opened(); as o) {
       <div class="page" [class.slim]="o.fresh">
@@ -33,6 +34,7 @@ const plain = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
               }</p>
             }
           </div>
+          @if (!o.fresh) { <button class="btn plain" title="Who changed it, and how it was before" (click)="past.set(true)"><app-icon name="clock" />History</button> }
           @if (on() !== null && !o.fresh) { <button class="power" role="switch" [attr.aria-checked]="on()" [attr.aria-label]="'Enabled'" (click)="flip()"><i></i>{{ on() ? 'Enabled' : 'Disabled' }}</button> }
         </header>
         @for (f of o.findings; track f.text) { <div class="say" [class]="f.level === 'info' ? '' : f.level"><app-icon [name]="f.level === 'info' ? 'info' : 'alert'" /><p>{{ f.text }}</p></div> }
@@ -78,6 +80,7 @@ const plain = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
       @if (records.edits(); as n) {
         <div class="bar" role="region" aria-label="Changes"><p><b>{{ n }}</b> {{ n === 1 ? 'change is' : 'changes are' }} not saved</p><button class="btn plain" (click)="records.reset()">Undo {{ n === 1 ? 'it' : 'all' }}</button><button class="btn main" [disabled]="!!desk.busy()" (click)="records.review()">{{ desk.locked() ? 'Review' : 'Review and save' }}</button></div>
       }
+      @if (past() && !o.fresh) { <app-history [kind]="o.kind" [opco]="o.opco" [params]="o.params" [name]="title()" (done)="past.set(false)" /> }
       @if (records.drafts()) { <app-review /> }
     } @else if (nav.page() === 'new' && !nav.parts()[1] && desk.status()) {
       <div class="page slim"><h1>New {{ asked() }}</h1><p class="muted">In which country?</p><div class="options">@for (c of desk.opcos(); track c.code) { <button class="btn" (click)="records.move(c.code)">{{ c.name }}</button> }</div></div>
@@ -103,6 +106,7 @@ export class RecordPage {
   /** Every setting of a new record, for someone who needs more than the form asks for. */
   protected readonly all = signal(false);
   protected readonly noun = NOUN;
+  protected readonly past = linkedSignal<string, boolean>({ source: () => this.nav.parts().join(), computation: () => false });
   /** What is about to be created, while its country is not known. */
   protected readonly asked = computed(() => NOUN[this.nav.parts()[0] as Kind] ?? 'record');
   protected readonly apiName = apiName;

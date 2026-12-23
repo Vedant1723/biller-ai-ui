@@ -25,7 +25,10 @@ import { Teach } from '../ui/teach';
       @if (desk.status(); as s) {
         @if (!desk.connected()) {
           <div class="say warn"><app-icon name="alert" /><p>The organisation's systems are not connected, so billers and live templates cannot be opened. Building from samples works. @if (s.missing?.length) { Missing on the backend: <span class="mono">{{ s.missing!.join(', ') }}</span> }</p></div>
-        } @else if (s.simulated) { <p class="demo">Practice data on this computer. Nothing here is a real biller.</p> }
+        } @else {
+          @if (worth()?.live?.templates) { <a class="room" href="#/room"><app-icon name="room" /><span><b>{{ number(worth()!.live!.templates) }}</b> live {{ worth()!.live!.templates === 1 ? 'template' : 'templates' }} of <b>{{ number(worth()!.live!.partners) }}</b> partners in {{ desk.opco() ? desk.country(desk.opco()) : worth()!.live!.countries + ' countries' }}</span><app-icon name="right" /></a> }
+          @if (s.simulated) { <p class="demo">Practice data on this computer. Nothing here is a real biller.</p> }
+        }
       }
     </section>
     @if (items().length) {
@@ -56,7 +59,7 @@ import { Teach } from '../ui/teach';
   styles: `
     :host { display: block; padding: clamp(2rem, 11vh, 7.5rem) 1rem 4rem; }
     .ask { max-width: 46rem; margin: 0 auto; display: grid; gap: 1.125rem; justify-items: center; text-align: center; } .ask > app-box { text-align: left; }
-    h1 { font-size: clamp(1.625rem, 1.1rem + 2.2vw, 2.375rem); font-weight: 660; font-stretch: 118%; letter-spacing: -.03em; margin-bottom: .25rem; } .ask > p { color: var(--muted); max-width: 40rem; text-wrap: balance; } .ask .say { text-align: left; } .demo { font-size: .875rem; }
+    h1 { font-size: clamp(1.625rem, 1.1rem + 2.2vw, 2.375rem); font-weight: 660; font-stretch: 118%; letter-spacing: -.03em; margin-bottom: .25rem; } .ask > p { color: var(--muted); max-width: 40rem; text-wrap: balance; } .ask .say { text-align: left; } .demo { font-size: .875rem; } .room { display: inline-flex; align-items: center; gap: .625rem; margin-top: .25rem; padding: .4375rem .625rem .4375rem .875rem; border-radius: 2rem; color: var(--soft); text-decoration: none; background: var(--card); border: 1px solid var(--line); transition: border-color var(--quick), color var(--quick); } .room:hover { border-color: var(--muted); color: var(--ink); } .room b { color: var(--ink); font-weight: 600; } .room app-icon { width: 1.0625rem; height: 1.0625rem; color: var(--muted); }
     .sending { display: flex; align-items: center; gap: .625rem; font-weight: 560; }
     .list { max-width: 58rem; margin: clamp(2rem, 7vh, 4.5rem) auto 0; } .list + .list { margin-top: 2.25rem; } .list h2 { margin: 0 0 .625rem .25rem; } .head { display: flex; align-items: baseline; justify-content: space-between; } .head .link { font-size: .9375rem; margin-right: .25rem; } .card { overflow: hidden; }
     li { display: flex; align-items: center; padding-right: .5rem; } li + li { border-top: 1px solid var(--line); } li:hover { background: var(--hover); } li .ico { opacity: 0; } li:hover .ico, li .ico:focus-visible { opacity: 1; }
@@ -89,6 +92,9 @@ export class Home {
   }
   protected example() {
     return this.works.begin(EXAMPLE);
+  }
+  protected number(n: number) {
+    return n.toLocaleString('en-GB');
   }
 
   protected readonly items = computed(() => {

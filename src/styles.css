@@ -24,6 +24,7 @@
   --good-soft: #e2f3e9;
   --warn: #855200;
   --warn-soft: #fcf1da;
+  --warn-lamp: #e59a1c;
   --bad: #b3261e;
   --bad-soft: #fce8e6;
   --shade: rgb(16 24 31 / .28);
@@ -49,6 +50,7 @@
   --good-soft: #15301f;
   --warn: #f0bf68;
   --warn-soft: #362a12;
+  --warn-lamp: #f0b34a;
   --bad: #ff9b90;
   --bad-soft: #421d1b;
   --shade: rgb(4 7 10 / .6);

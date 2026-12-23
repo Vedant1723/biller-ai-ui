@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Api } from './api';
+import { Api, partOf } from './api';
 import { Desk } from './desk';
 import { Built, Draft, Remark, Row, Side, View } from './models';
 import { Nav } from './nav';
@@ -108,6 +108,18 @@ describe('what someone works on', () => {
     expect([live.mock.calls.length, t.template()]).toEqual([1, 'changed']);
     await t.works.openLive('KE', 'acme-pay', 'KE', true);
     expect([live.mock.calls.length, t.template(), t.works.all().length]).toEqual([2, 'one', 1]);
+  });
+
+  it('says whether the input was made up, until someone writes a real one', async () => {
+    const open = vi.fn(async (part: View) => side(part.template, { made: part.made }));
+    const change = vi.fn(async (part: View) => side('changed', { made: part.made }));
+    const t = start({ build: async () => built({ sides: { request: side('one', { made: true }) } }), open, change });
+    await t.works.begin('x');
+    await t.works.change(t.now(), 'request', [{ target: 'x', source: 'b' }]);
+    await t.works.edit(t.now(), 'request', { target: '{"x": 2}' });
+    expect([partOf(t.now().sides.request!.view).made, open.mock.lastCall![0].made]).toEqual([true, true]);
+    await t.works.edit(t.now(), 'request', { source: '{"a": 2}' });
+    expect(partOf(t.now().sides.request!.view).made).toBe(false);
   });
 
   it('becomes a live template when it is saved', async () => {

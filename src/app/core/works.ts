@@ -50,6 +50,8 @@ export interface Work {
   whose?: { id: string; name: string; templates: number };
   /** Put braces around references that are live without them. */
   complete?: boolean;
+  /** Another address than the live one, from an earlier version that was brought back. */
+  settings?: { url: string; httpMethod: string };
 }
 type Kept = Omit<Work, 'sides' | 'record'> & { sides: Partial<Record<Side, { part: Part; first: string; failure?: string }>> };
 
@@ -81,8 +83,8 @@ export class Works {
   readonly current = computed(() => (this.nav.page() === 't' ? this.all().find((w) => w.id === this.nav.parts()[0]) : undefined));
   /** Our own request that was pasted on its own, waiting for the partner's sample. */
   readonly ours = signal('');
-  /** The window for replicating the open template. The countries that were named already are in it. */
-  readonly copying = signal<string[] | null>(null);
+  /** The window for replicating the open template: the countries that were named already, and whether everything of the partner goes along. */
+  readonly copying = signal<{ to: string[]; all?: boolean } | null>(null);
   /** Sides whose table and output still have to be read again after a reload. */
   private readonly kept = new Map<string, Kept>();
 
@@ -104,21 +106,31 @@ export class Works {
 
   /** From anything pasted or typed to something to work on. Returns what it was. */
   async begin(text: string): Promise<Built | undefined> {
-    const ours = this.ours();
+    const [ours, began] = [this.ours(), performance.now()];
     const built = await this.desk.run('Reading what you pasted', () => this.api.build({ text, country: this.desk.opco(), ...(ours ? { ours: { request: ours } } : {}) }));
     if (!built) return undefined;
     if (built.kind === 'ours') this.ours.set(built.ours ?? '');
     if (built.sides) {
       this.ours.set('');
       this.show(this.from(built));
+      this.finished(built, began);
     }
     return built;
   }
+  /** What was done, and how long it took. */
+  private finished(built: Built, began: number) {
+    const sides = SIDES.filter((s) => built.sides?.[s]);
+    if (built.kind !== 'built' || !sides.every((s) => built.sides![s]!.test.status === 'passed')) return;
+    const seconds = (performance.now() - began) / 1000;
+    this.desk.say(`${sides.length > 1 ? 'Both templates are' : `The ${sides[0]} template is`} built and tested. That took ${seconds < 10 ? Math.max(seconds, .1).toFixed(1) : Math.round(seconds)} seconds.`, 'good');
+  }
   /** From the form for a new template: the partner and the country are known already. */
   async make(request: Parameters<Api['build']>[0], partner: string, opco: string) {
+    const began = performance.now();
     const built = await this.desk.run('Building', () => this.api.build(request));
     if (!built?.sides) return void (built && this.desk.say('There is no sample in it that could be read.', 'bad'));
     this.show(this.from(built, { opco, ...(partner ? { name: partner, who: partner } : {}) }));
+    this.finished(built, began);
   }
   /** A template from nothing: one empty field to start with. */
   async blank() {
@@ -164,10 +176,10 @@ export class Works {
     this.show({ ...work, side: first?.side ?? work.side });
   }
   /** Open it with the window for replicating, as in “copy template x to Uganda”. */
-  async replicate(opco: string, flow: string, tenant = '', to: string[] = []) {
+  async replicate(opco: string, flow: string, tenant = '', to: string[] = [], all = false) {
     this.copying.set(null);
     await this.openLive(opco, flow, tenant);
-    if (this.current()?.live?.id === flow || this.current()?.name === flow) this.copying.set(to);
+    if (this.current()?.live?.id === flow || this.current()?.name === flow) this.copying.set({ to, all });
   }
   private wasChanged(id: string) {
     const kept = this.kept.get(id);
@@ -231,11 +243,27 @@ export class Works {
   leave(work: Work, remark: Remark) {
     this.patch(work.id, { found: work.found?.filter((r) => r !== remark) }, false);
   }
+  /** A live template as it was before a change, as a step that can be undone. It is live again once it is saved. */
+  async putBack(work: Work, record: Json) {
+    const text = (side: Side) => String(record[side === 'request' ? 'requestTemplate' : 'responseTemplate'] ?? '');
+    const sides = SIDES.filter((s) => work.sides[s] && text(s));
+    const views = await this.desk.run('Bringing it back', () => Promise.all(sides.map((s) => this.api.open({ ...work.sides[s]!.view, template: text(s) }))));
+    if (!views) return;
+    // References without braces are completed for the page, so the texts are compared as the page shows them.
+    sides.forEach((s, i) => (views[i].template === work.sides[s]!.view.template ? undefined : this.step(work.id, s, { ...views[i], failure: work.sides[s]!.view.failure })));
+    const [now, then] = [work.record ?? {}, { url: String(record['url'] ?? ''), httpMethod: String(record['httpMethod'] ?? '') }];
+    if (then.url && (then.url !== now['url'] || then.httpMethod !== now['httpMethod'])) this.patch(work.id, { settings: then });
+    const back = this.all().find((w) => w.id === work.id)!;
+    this.patch(work.id, { side: sides.find((s) => back.sides[s]!.view.template !== back.sides[s]!.first) ?? work.side });
+    this.desk.say(this.dirty(back) ? 'This is how it was. It is live again once you save it.' : 'It is the same as what is live now.', this.dirty(back) ? 'good' : 'info');
+  }
   /** The code or a sample was edited by hand. The table and the output follow. */
   async edit(work: Work, side: Side, part: Partial<Part>): Promise<boolean> {
     const now = work.sides[side];
     if (!now) return false;
-    const view = await this.desk.run('Reading', () => this.api.open({ ...now.view, ...part }));
+    // A sample that someone wrote is a real one.
+    const own = part.source === undefined ? {} : { made: false };
+    const view = await this.desk.run('Reading', () => this.api.open({ ...now.view, ...part, ...own }));
     if (view) this.step(work.id, side, { ...view, failure: now.view.failure });
     return !!view;
   }
@@ -297,7 +325,7 @@ export class Works {
 
   /** Is there anything that Sculpt does not have? */
   dirty(work: Work): boolean {
-    return !!work.complete || SIDES.some((s) => work.sides[s] && work.sides[s]!.view.template !== work.sides[s]!.first);
+    return !!work.complete || !!work.settings || SIDES.some((s) => work.sides[s] && work.sides[s]!.view.template !== work.sides[s]!.first);
   }
   parts(work: Work): Part[] {
     return SIDES.filter((s) => work.sides[s]).map((s) => partOf(work.sides[s]!.view));
@@ -310,7 +338,8 @@ export class Works {
     return this.api.elsewhere(work.opco, this.parts(work), work.live!);
   }
   /** This live template in other countries, a draft for each. Without countries: where it and its partner are live. */
-  copies(work: Work, to: { opco: string; name?: string; tenant?: string; texts?: Record<string, string> }[] = []) {
+  copies(work: Work, to: { opco: string; name?: string; tenant?: string; texts?: Record<string, string> }[] = [], other?: { flow: string; tenant: string }) {
+    if (other) return this.api.replicate(work.opco, { id: other.flow, tenantId: other.tenant }, [], to);
     // What was changed here and not saved yet goes along. Otherwise it is copied as it is live.
     return this.api.replicate(work.opco, work.live!, to.length && this.dirty(work) ? this.parts(work) : [], to);
   }
@@ -334,7 +363,7 @@ export class Works {
     const now = this.all().find((w) => w.id === work.id) ?? work;
     const sides = Object.fromEntries(SIDES.filter((s) => now.sides[s]).map((s) => [s, { ...now.sides[s]!, first: now.sides[s]!.view.template }]));
     this.all.update((all) => all.filter((w) => w.id !== work.id && w.id !== id));
-    this.put({ ...now, id, sides, complete: false, found: now.found?.filter((r) => r.kind !== 'bare' || !now.complete), live: params, name: params.id, opco: draft.opco, record: answer.record ?? draft.body, url: String(draft.body['url'] ?? now.url), savedAt: Date.now(), updated: Date.now() });
+    this.put({ ...now, id, sides, complete: false, settings: undefined, found: now.found?.filter((r) => r.kind !== 'bare' || !now.complete), live: params, name: params.id, opco: draft.opco, record: answer.record ?? draft.body, url: String(draft.body['url'] ?? now.url), savedAt: Date.now(), updated: Date.now() });
     if (this.nav.page() === 't') this.nav.replace('t', id);
     return answer;
   }
