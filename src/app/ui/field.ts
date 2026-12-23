@@ -1,6 +1,6 @@
 import { afterNextRender, Component, computed, ElementRef, HostListener, inject, input, output, signal, viewChild } from '@angular/core';
 import { Change, Row, Rule, View } from '../core/models';
-import { bare, leaf } from '../core/text';
+import { bare, leaf, spoken } from '../core/text';
 import { Icon, IconName } from './icon';
 import { RuleForm } from './rule';
 
@@ -39,7 +39,7 @@ interface Choice {
       <div class="list" id="field-list" role="listbox" aria-label="What fills it">
         @for (c of choices(); track c.key; let i = $index) {
           <button class="opt" role="option" tabindex="-1" [id]="'field-' + i" [class.on]="i === at()" [attr.aria-selected]="i === at()" (mousemove)="at.set(i)" (click)="pick(c)">
-            @if (c.field) { <span class="mono from grow">{{ bare(c.field) }}</span> } @else { @if (c.icon) { <app-icon [name]="c.icon" /> }<span class="grow">{{ c.name }}</span> }
+            @if (c.field) { <span class="mono from grow">{{ spoken(c.field) }}</span> } @else { @if (c.icon) { <app-icon [name]="c.icon" /> }<span class="grow">{{ c.name }}</span> }
             @if (c.field === row().source_field) { <app-icon class="now" name="check" /> }
             <span class="value mono">{{ c.detail }}</span>
           </button>
@@ -51,6 +51,12 @@ interface Choice {
           @for (c of row().choices!; track c.value) { <button [attr.aria-pressed]="row().format === c.value" (click)="format(c.value)">{{ short(c.label) }}</button> }
         </div>
       }
+      @if (row().kind === 'field' && row().absent !== undefined) {
+        <div class="ways" role="group" aria-label="When the input does not have it"><span>When it is missing</span>
+          <button [attr.aria-pressed]="row().absent === null" (click)="absent(null)">{{ view().direction === 'REQUEST' ? 'send nothing at all' : 'stop with an error' }}</button><button [attr.aria-pressed]="row().absent === ''" (click)="absent('')">leave it empty</button>
+          <input #other class="mono" autocomplete="off" spellcheck="false" aria-label="What is sent when it is missing" placeholder="or send this" [class.on]="!!row().absent" [value]="row().absent || ''" (change)="absent(other.value.trim())" />
+        </div>
+      }
       <footer><button class="btn plain" (click)="mode.set('name')"><app-icon name="edit" />Rename</button><button class="btn plain danger" (click)="done.emit({ target: row().target_field, remove: true })"><app-icon name="trash" />Remove</button></footer>
     }
   `,
@@ -59,7 +65,7 @@ interface Choice {
     .search { display: flex; align-items: center; gap: .5rem; padding: .25rem .875rem; border-bottom: 1px solid var(--line); } .search app-icon { width: 1.0625rem; height: 1.0625rem; color: var(--muted); } .search input { flex: 1; border: 0 !important; box-shadow: none !important; padding: .5rem 0 !important; background: none; }
     .why { display: flex; gap: .625rem; padding: .5rem .875rem 0; color: var(--soft); font-size: .875rem; } .why b { font-weight: 600; color: var(--ink); } .why + .ways { border-top: 0; border-bottom: 1px solid var(--line); padding-block: .5rem; }
     .list { max-height: 17rem; overflow-y: auto; padding: .375rem; } .opt { min-height: 2.125rem; } .opt > app-icon { width: 1.0625rem; height: 1.0625rem; color: var(--muted); } .from { color: var(--from); font-weight: 560; } .opt .value { color: var(--muted); max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .opt .now { color: var(--good); } .none { padding: .5rem .75rem; color: var(--muted); }
-    .ways { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .375rem; padding: .625rem .875rem; border-top: 1px solid var(--line); } .search + .ways { border-top: 0; border-bottom: 1px solid var(--line); padding-block: .5rem; } .ways span { color: var(--muted); margin-right: .25rem; } .ways button { padding: .1875rem .625rem; border-radius: 1rem; border: 1px solid var(--line-strong); font-size: .875rem; } .ways button:hover { background: var(--hover); } .ways [aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--card); }
+    .ways { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .375rem; padding: .625rem .875rem; border-top: 1px solid var(--line); } .search + .ways { border-top: 0; border-bottom: 1px solid var(--line); padding-block: .5rem; } .ways span { color: var(--muted); margin-right: .25rem; } .ways button { padding: .1875rem .625rem; border-radius: 1rem; border: 1px solid var(--line-strong); font-size: .875rem; } .ways button:hover { background: var(--hover); } .ways input { width: 9rem; padding: .125rem .625rem !important; border-radius: 1rem; font-size: .875rem; } .ways input.on { border-color: var(--ink); } .ways [aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--card); }
     footer { display: flex; gap: .25rem; padding: .375rem; border-top: 1px solid var(--line); background: var(--paper); } footer .btn { min-height: 2rem; } header { padding: .375rem; border-bottom: 1px solid var(--line); } .body { padding: .75rem; } .name { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; } .name input { flex: 1; min-width: 8rem; } .name label { font-weight: 560; }
     @media (max-width: 720px) { :host { position: fixed; left: 0; right: 0; top: auto; bottom: 0; max-width: none; border-radius: 1rem 1rem 0 0; z-index: 50; padding-bottom: env(safe-area-inset-bottom); } .list { max-height: 45dvh; } .opt { min-height: 2.75rem; } }
   `,
@@ -70,7 +76,7 @@ export class FieldEditor {
   readonly view = input.required<View>();
   /** A finished change, or null when it was closed. */
   readonly done = output<Change | null>();
-  protected readonly bare = bare;
+  protected readonly spoken = spoken;
   protected readonly leaf = leaf;
   private readonly box = viewChild<ElementRef<HTMLInputElement>>('box');
   protected readonly typed = signal('');
@@ -92,10 +98,10 @@ export class FieldEditor {
     const field = (name: string): Choice => ({ key: name, field: name, name, detail: view.sources.find((s) => s.name === name)?.value ?? '', change: { target, source: name } });
     const names = view.sources.map((s) => s.name);
     const first = said ? [] : [...new Set([row.source_field, ...(row.suggestions ?? [])])].filter((n) => names.includes(n));
-    const named = view.sources.filter((s) => !first.includes(s.name) && words.every((w) => bare(s.name).toLowerCase().includes(w))).map((s) => s.name);
+    const named = view.sources.filter((s) => !first.includes(s.name) && words.every((w) => `${bare(s.name)} ${spoken(s.name)}`.toLowerCase().includes(w))).map((s) => s.name);
     // Fields that only hold what was typed come last: someone who types 3.0 means the value.
     const holding = said ? view.sources.filter((s) => !named.includes(s.name) && (s.value ?? '').toLowerCase().includes(said.toLowerCase())).map((s) => s.name) : [];
-    const inside = [...said.matchAll(/\{([^{}]+)\}/g)].map((m) => names.find((n) => n === m[1] || bare(n) === m[1] || bare(n).endsWith('.' + m[1])));
+    const inside = [...said.matchAll(/\{([^{}]+)\}/g)].map((m) => names.find((n) => n === m[1] || bare(n) === m[1] || spoken(n) === m[1] || bare(n).endsWith('.' + m[1])));
     const always: Choice = { key: '=', icon: 'pin', name: `Always “${said}”`, detail: '', change: { target, source: '=' + said } };
     const text = inside.length && inside.every(Boolean) ? said.replace(/\{([^{}]+)\}/g, () => `{${inside.shift()}}`) : '';
     return [
@@ -153,6 +159,10 @@ export class FieldEditor {
   }
   protected format(format: string) {
     this.done.emit((this.row().format ?? '') === format ? null : { target: this.row().target_field, format: format || 'none' });
+  }
+  /** What is written when the input does not have it. null: nothing is sent then. */
+  protected absent(value: string | null) {
+    this.done.emit(value === this.row().absent ? null : { target: this.row().target_field, absent: value });
   }
   protected rule(rule: Rule) {
     this.done.emit({ target: this.row().target_field, rule });

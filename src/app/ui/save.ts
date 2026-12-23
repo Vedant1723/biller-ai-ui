@@ -151,12 +151,12 @@ export class Save implements OnInit {
     this.partner.set(work.who ?? '');
     this.complete.set(!!work.complete);
     this.opco.set(work.opco || this.desk.opco());
-    this.address.set(work.live ? (work.settings?.url ?? said('url')) : work.url.replace(/[?#].*$/, ''));
-    this.http.set((work.live ? (work.settings?.httpMethod ?? said('httpMethod')) : work.method) || 'POST');
-    const headers = (work.live ? work.record?.['headers'] : work.headers) as Json | undefined;
+    this.address.set(work.live ? String(work.settings?.['url'] ?? said('url')) : work.url.replace(/[?#].*$/, ''));
+    this.http.set((work.live ? String(work.settings?.['httpMethod'] ?? said('httpMethod')) : work.method) || 'POST');
+    const headers = (work.live ? (work.settings?.['headers'] ?? work.record?.['headers']) : work.headers) as Json | undefined;
     this.headers.set(headers && Object.keys(headers).length ? JSON.stringify(headers, null, 2) : '');
     // A key that was left out of the cURL command has to be put in.
-    this.more.set(!!work.settings || (!work.live && this.blank().length > 0));
+    this.more.set(work.live ? ['url', 'httpMethod', 'headers'].some((key) => key in (work.settings ?? {})) : this.blank().length > 0);
     void this.look();
     if (work.live && this.desk.connected()) void this.search();
   }
@@ -188,7 +188,7 @@ export class Save implements OnInit {
     }
     const turn = ++this.turn;
     const live = this.work().live;
-    const values = live && !this.more() ? {} : { url: this.address(), httpMethod: this.http(), headers };
+    const values = { ...this.work().settings, ...(live && !this.more() ? {} : { url: this.address(), httpMethod: this.http(), headers }) };
     try {
       const draft = await this.works.draft({ ...this.work(), opco: this.opco() }, values, { ...called, complete: this.complete() });
       if (turn === this.turn) this.draft.set(draft);

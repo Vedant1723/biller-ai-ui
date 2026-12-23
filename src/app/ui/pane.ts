@@ -52,12 +52,12 @@ export type Shown = 'output' | 'template' | 'input' | 'sample';
           }
         }
         @if (fault()) { <p class="note bad">{{ fault() }}</p> }
-        @if (side() === 'response' && stale()) { <div class="again"><p>The sample changed. The table shows the template with it. Fields that are new are not in the template yet.</p><button class="btn" (click)="again()">Build again from this sample</button></div> }
+        @if (stale()) { <div class="again"><p>{{ side() === 'request' ? 'Our request has other fields now. The template still reads those it read before.' : 'The sample changed. The table shows the template with it. Fields that are new are not in the template yet.' }}</p><button class="btn" (click)="again()">Build again from this sample</button></div> }
       }
       @case ('sample') {
         <app-code [text]="text('target')" [direction]="view().direction" [editable]="true" [label]="tabs()[3][1]" (typed)="edit('target', $event)" />
         @if (!text('target')) { <p class="note">Paste a sample here, and every value is compared with it.</p> }
-        @if (side() === 'request' && stale()) { <div class="again"><p>The sample changed. Values are compared with it. Fields that are new are not in the template yet.</p><button class="btn" (click)="again()">Build again from this sample</button></div> }
+        @if (stale()) { <div class="again"><p>{{ side() === 'request' ? 'The sample changed. Values are compared with it. Fields that are new are not in the template yet.' : 'Our response has other fields now. The template still writes those it wrote before.' }}</p><button class="btn" (click)="again()">Build again from this sample</button></div> }
       }
     }
   `,
@@ -87,7 +87,7 @@ export class Pane {
   protected readonly fault = signal('');
   protected readonly view = computed(() => this.work().sides[this.side()]!.view);
   protected readonly tabs = computed<[Shown, string][]>(() =>
-    this.side() === 'request' ? [['output', 'Output'], ['template', 'Template'], ['input', 'Our request'], ['sample', 'Partner sample']] : [['output', 'Output'], ['template', 'Template'], ['input', "Partner's reply"], ['sample', 'Our format']],
+    this.side() === 'request' ? [['output', 'Output'], ['template', 'Template'], ['input', 'Our request'], ['sample', 'Partner’s request']] : [['output', 'Output'], ['template', 'Template'], ['input', 'Partner’s response'], ['sample', 'Our response']],
   );
   /** What is being typed, until the backend has read it. */
   private readonly typing = signal<{ key: string; text: string } | null>(null);
@@ -144,9 +144,22 @@ export class Pane {
         return this.fault.set('This is not valid JSON yet.');
       }
     }
+    const before = this.fields();
     const kept = await this.works.edit(this.work(), side, { [key]: value });
-    if (kept && ((key === 'target' && side === 'request') || (key === 'source' && side === 'response'))) this.stale.set(true);
+    // Of our own side only other fields matter, and only for a template that is being made.
+    const theirs = (key === 'target') === (side === 'request');
+    if (kept && (key === 'target' || key === 'source') && (theirs || (!this.work().live && !!text.trim() && this.fields() !== before && this.hasPartner()))) this.stale.set(true);
     if (kept && this.typing()?.text === text) this.typing.set(null);
+  }
+  /** The names in both samples, to see whether one of them has other fields than before. */
+  private fields() {
+    const view = this.view();
+    return JSON.stringify([view.sources.map((s) => s.name), view.rows.map((r) => r.sample !== null && r.sample !== undefined), view.not_sent]);
+  }
+  /** Without a sample of the partner, there is nothing to build from. */
+  private hasPartner() {
+    const { request, response } = this.work().sides;
+    return !!(request?.view.target.trim() || response?.view.source.trim());
   }
   protected async again() {
     if (await this.works.rebuild(this.work())) this.stale.set(false);

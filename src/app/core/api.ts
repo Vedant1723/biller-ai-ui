@@ -1,13 +1,13 @@
 import { inject, Injectable } from '@angular/core';
 import { ApiError } from './api-error';
-import { Answer, Asked, Built, Change, Choices, Copies, Draft, Guess, Json, Kind, Knowledge, LearningStatus, LivePartner, Onboarded, Operation, Params, Part, Past, Place, Preset, Room, Search, Side, Sought, Status, View, Worth } from './models';
+import { Answer, Asked, Built, Change, Choices, Copies, Draft, Guess, Json, Kind, Knowledge, LearningStatus, LivePartner, Onboarded, Operation, Params, Part, Past, Place, Preset, Room, Search, Side, Sought, Status, TestInput, TestRun, View, Worth } from './models';
 import { Session } from './session';
 import { Progress, Uploader } from './upload';
 
 export { ApiError };
 
 /** The backend this page needs: API_LEVEL in the backend's app/version.py. Raise both together. */
-export const NEEDS_API_LEVEL = 4;
+export const NEEDS_API_LEVEL = 5;
 
 interface Envelope<T> {
   st: boolean;
@@ -75,6 +75,10 @@ export class Api {
   }
   change(part: Part, changes: Change[], text = '') {
     return this.call<View & Asked>('workbench/change', { part: partOf(part), changes, text });
+  }
+  /** Try a template with these inputs. Without inputs, those worth trying are suggested. Nothing is saved. */
+  test(part: Part, inputs: TestInput[] = [], opco = '') {
+    return this.call<{ inputs: TestInput[]; runs: TestRun[] }>('workbench/test', { part: partOf(part), inputs, opco });
   }
   build(request: { text?: string; request?: string; response?: string; failure?: string; preset?: string; ours?: Partial<Record<Side, string>>; country?: string }) {
     return this.call<Built>('workbench/build', request);

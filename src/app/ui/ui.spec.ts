@@ -26,6 +26,7 @@ import { Mark } from './mark';
 import { Replicate } from './replicate';
 import { valueOf } from './rule';
 import { slug } from './save';
+import { Tree } from './tree';
 import { WorthALook } from './worth';
 
 const row = (target_field: string, more: Partial<Row> = {}): Row => ({ target_field, source_field: '', kind: 'field', value: '1', sample: '1', input: '1', reason: '', confidence: 1, line: 1, ...more });
@@ -41,7 +42,7 @@ let api: Record<string, ReturnType<typeof vi.fn>>;
 /** A part of the page with a backend that answers what a test says. */
 async function show<T>(type: Type<T>, answers: Record<string, unknown> = {}, before: () => void = () => undefined, inputs: Record<string, unknown> | (() => Record<string, unknown>) = {}) {
   TestBed.resetTestingModule();
-  api = Object.fromEntries(Object.entries({ find: async () => ({ items: [], loading: false, countries: [], problem: '' }), presets: async () => [], ...answers }).map(([name, answer]) => [name, vi.fn(answer as () => unknown)]));
+  api = Object.fromEntries(Object.entries({ find: async () => ({ items: [], loading: false, countries: [], problem: '' }), presets: async () => [], read: async () => ({}), ...answers }).map(([name, answer]) => [name, vi.fn(answer as () => unknown)]));
   TestBed.configureTestingModule({ providers: [{ provide: Api, useValue: api }] });
   TestBed.inject(Session).signIn('B0000001');
   const desk = TestBed.inject(Desk);
@@ -120,6 +121,49 @@ describe('the fields of a template', () => {
     await ui.click('app-field .opt', 'payer.name');
     expect(api['change'].mock.calls[0].slice(1)).toEqual([[{ target: 'pay.phone', source: 'payer.name' }], '']);
     expect([ui.root.querySelector('app-field'), ui.desk.toast()!.text]).toEqual([null, 'pay.phone now comes from payer.name.']);
+  });
+
+  it('say what is sent when the input does not have them, and that can be changed', async () => {
+    const change = vi.fn(async (part: View, _: object[]) => ({ ...part, said: ['Done'] }));
+    const rows = [row('ref', { source_field: 'txn.ref', absent: null }), row('currency', { source_field: 'payer.name', absent: 'KES' }), row('note', { source_field: 'payer.name' })];
+    const ui = await show(WorkPage, { change }, work(view({ rows })));
+    expect(ui.text('app-table .source')).toEqual(['txn.ref', 'payer.name KES when it is missing', 'payer.name']);
+    const group = '[aria-label="When the input does not have it"]';
+    await ui.click('app-table .line', 'ref');
+    expect(ui.text(`${group} [aria-pressed=true]`)).toEqual(['send nothing at all']);
+    await ui.click(`${group} button`, 'leave it empty');
+    expect(change.mock.calls[0][1]).toEqual([{ target: 'ref', absent: '' }]);
+    await ui.click('app-table .line', 'currency');
+    const other = ui.find(`${group} input`) as HTMLInputElement;
+    expect(other.value).toBe('KES');
+    other.value = 'UGX';
+    other.dispatchEvent(new Event('change', { bubbles: true }));
+    await ui.settle();
+    expect(change.mock.calls[1][1]).toEqual([{ target: 'currency', absent: 'UGX' }]);
+    // When the template decides it in its own way, that is not asked.
+    await ui.click('app-table .line', 'note');
+    expect(ui.root.querySelector(group)).toBeNull();
+  });
+
+  it('are checked before anything is sent, with words of their own', async () => {
+    const change = vi.fn(async (part: View, _: object[]) => ({ ...part, said: ['Done'] }));
+    const ui = await show(WorkPage, { change }, work(view()));
+    const add = async (kind: string, limit?: string, told?: string) => {
+      await ui.click('app-table .btn', 'Add a check');
+      const type = ui.find('.guard select', 'Check') as HTMLSelectElement;
+      type.value = kind;
+      type.dispatchEvent(new Event('change', { bubbles: true }));
+      await ui.settle();
+      const box = ui.find('.guard input', 'Limit') as HTMLInputElement;
+      expect(box.hidden).toBe(limit === undefined);
+      if (limit !== undefined) box.value = limit;
+      if (told) (ui.find('.guard input', 'What it says') as HTMLInputElement).value = told;
+      await ui.click('.guard .btn', 'Add');
+      return change.mock.calls.at(-1)![1];
+    };
+    expect(await add('length', '10', 'The meter has 10 digits')).toEqual([{ check: { field: 'txn.ref', type: 'length', value: '10', message: 'The meter has 10 digits' } }]);
+    expect(await add('type:number')).toEqual([{ check: { field: 'txn.ref', type: 'type', value: 'number' } }]);
+    expect(await add('email')).toEqual([{ check: { field: 'txn.ref', type: 'email' } }]);
   });
 
   it('say why they are filled like that, when it was worked out', async () => {
@@ -211,6 +255,231 @@ describe('the fields of a template', () => {
     expect(api['change'].mock.calls[0][1]).toEqual([{ add: 'email' }]);
     // And it is open, to choose something else.
     expect(ui.find('app-field').getAttribute('aria-label')).toBe('Change email');
+  });
+});
+
+describe('the fields as lines', () => {
+  const lines = async (answers = {}, more: Partial<View> = {}) => {
+    const rows = [...view().rows, row('st', { kind: 'rule', rule_text: 'A when txn.ref is 1', rule: { target: 'st', branches: [{ field: 'txn.ref', operator: 'eq', value: '1', then: 'A' }], else: 'B' } }), row('v', { kind: 'fixed', source_field: '=2.0' }), row('t', { kind: 'text', source_field: '@text:Bill {payer.name} {gone}' })];
+    const ui = await show(WorkPage, answers, work(view({ rows, ...more })));
+    await ui.click('.how button', 'Lines');
+    return ui;
+  };
+
+  it('show what fills what, also in a condition and in a text, and what the sample does not have', async () => {
+    const ui = await lines();
+    expect(ui.text('app-wires .left .end')).toEqual(['txn. ref', 'payer. msisdn', 'payer. name', 'gone']);
+    expect(ui.text('app-wires .right .end')).toEqual(['ref', 'pay. phone', 'st A when txn.ref is 1', 'v always 2.0', 't Bill {payer.name} {gone}']);
+    expect([...ui.root.querySelectorAll('app-wires path')].map((p) => p.getAttribute('d')!.split(' ')[1] + '>' + p.getAttribute('d')!.split(' ').at(-1))).toEqual(['17>17', '51>51', '17>85', '85>153', '119>153']);
+    // What belongs to the field under the pointer stands out.
+    ui.find('.right .end', 'ref, from').dispatchEvent(new MouseEvent('mouseenter'));
+    await ui.settle();
+    expect([ui.root.querySelectorAll('path.lit').length, ui.root.querySelectorAll('path.dim').length, ui.text('.left .lit')]).toEqual([1, 4, ['txn. ref']]);
+  });
+
+  it('are connected with one click on each side, from either of them', async () => {
+    const change = vi.fn(async (part: View, _: object[]) => ({ ...view(), ...part, said: ['Done'] }));
+    const ui = await lines({ change });
+    await ui.click('.left .end', 'payer.name');
+    expect(ui.text('app-wires .lead')).toEqual(['Now click what payer.name fills.']);
+    await ui.click('.right .end', 'pay.phone');
+    await ui.click('.right .end', 'v, always');
+    await ui.click('.left .end', 'txn.ref');
+    expect(change.mock.calls.map((c) => c[1])).toEqual([[{ target: 'pay.phone', source: 'payer.name' }], [{ target: 'v', source: 'txn.ref' }]]);
+    // Anything else that can be chosen is in the list.
+    await ui.click('.right .end', 'v, always');
+    await ui.click('app-wires .link');
+    await ui.settle(5);
+    expect([ui.root.querySelector('app-wires'), ui.find('app-field').getAttribute('aria-label')]).toEqual([null, 'Change v']);
+  });
+
+  it('leave out what nothing reads when there is a lot of it', async () => {
+    const ui = await lines({}, { rows: view().rows, sources: Array.from({ length: 60 }, (_, i) => ({ name: i ? 'extra.f' + i : 'txn.ref', value: '1', used: 0 })) });
+    expect(ui.text('app-wires .left .end')).toEqual(['txn. ref', 'payer. msisdn']);
+    await ui.click('app-wires .left .btn', '59 more that nothing reads');
+    expect(ui.root.querySelectorAll('app-wires .left .end')).toHaveLength(61);
+  });
+});
+
+describe('groups and lists of a template', () => {
+  const nested = view({
+    rows: [row('ref', { source_field: 'txn.ref' }), row('customer.name', { source_field: 'payer.name' }), row('items.0.code', { source_field: 'lines.0.sku' }), row('fees.0.kind', { kind: 'fixed', source_field: '=', value: '' }), row('extra', { kind: 'empty', source_field: '={}', value: '' })],
+    lists: [{ target: 'items', each: 'lines', one: false }, { target: 'fees', each: '', one: true }],
+    sources: [{ name: 'txn.ref', value: 'R-1', used: 1 }, { name: 'lines.0.sku', value: 'A1', used: 1 }, { name: 'lines.0.taxes.0.rate', value: '18', used: 0 }],
+  });
+  const change = () => vi.fn(async (part: View, _: object[]) => ({ ...part, said: ['Done'] }));
+
+  it('say what is in them and where a list comes from, and one can be repeated for every item', async () => {
+    const changed = change();
+    const ui = await show(WorkPage, { change: changed }, work(nested));
+    expect(ui.text('app-table h3 > span')).toEqual(['customer', 'items[]', 'fees[]']);
+    expect([ui.text('app-table h3 small'), ui.text('.each option'), ui.text('app-table .source')[2]]).toEqual([['one for each of lines'], ['once', 'for each of lines', 'for each of lines[].taxes'], 'lines[].sku']);
+    const often = ui.find('select.each') as HTMLSelectElement;
+    often.value = 'lines';
+    often.dispatchEvent(new Event('change', { bubbles: true }));
+    await ui.settle();
+    expect(changed.mock.calls[0][1]).toEqual([{ target: 'fees', each: 'lines' }]);
+  });
+
+  it('have only some of the items of the input, when someone says which', async () => {
+    const changed = change();
+    const sources = [{ name: 'lines.0.sku', value: 'A1', used: 1 }, { name: 'lines.0.type', value: 'BILL', used: 0 }, { name: 'lines.0.taxes.0.rate', value: '18', used: 0 }, { name: 'ref', value: '1', used: 0 }];
+    const ui = await show(WorkPage, { change: changed }, work({ ...nested, sources }));
+    await ui.click('button.each', 'all of them');
+    // The fields of one item, without those of the lists inside it.
+    expect(ui.text('#only-field option')).toEqual(['sku = A1', 'type = BILL']);
+    const [field, how] = [...ui.root.querySelectorAll<HTMLSelectElement>('.new select')];
+    const choose = async (list: HTMLSelectElement, value: string) => ((list.value = value), list.dispatchEvent(new Event('change', { bubbles: true })), await ui.settle());
+    await choose(field, 'lines.0.type');
+    expect((ui.find('.new input') as HTMLInputElement).value).toBe('BILL');
+    await choose(how, 'in');
+    await ui.type('.new input', 'BILL, FEE');
+    await ui.click('.new .btn', 'Send only these');
+    expect(changed.mock.calls[0][1]).toEqual([{ target: 'items', only: { field: 'lines.0.type', operator: 'in', value: ['BILL', 'FEE'] } }]);
+    expect(ui.root.querySelector('.new')).toBeNull();
+
+    const chosen = { ...nested, sources, lists: [{ target: 'items', each: 'lines', one: false, only: { field: 'lines.0.type', operator: 'eq', value: 'BILL' } }] };
+    const again = await show(WorkPage, { change: changed }, work(chosen));
+    expect(again.text('button.each')).toEqual(['only where type is BILL']);
+    await again.click('button.each');
+    expect([(again.find('#only-field') as HTMLSelectElement).value, (again.find('.new input') as HTMLInputElement).value]).toEqual(['lines.0.type', 'BILL']);
+    await again.click('.new .btn', 'Send all of them');
+    expect(changed.mock.calls.at(-1)![1]).toEqual([{ target: 'items', only: null }]);
+    // What the page cannot say in its own words is left to the code.
+    const code = await show(WorkPage, {}, work({ ...nested, lists: [{ target: 'items', each: 'lines', one: false, only: { code: 'l.a == l.b' } }] }));
+    expect([code.text('button.each'), code.text('app-table h3 small')]).toEqual([[], ['one for each of lines', 'only some of them, chosen in the code']]);
+  });
+
+  it('are added at the end, inside each other, and where they stand', async () => {
+    const changed = change();
+    const ui = await show(WorkPage, { change: changed }, work(nested));
+    const fill = async (name: string, inner?: string) => {
+      await ui.type('#new-name', name);
+      if (inner !== undefined) await ui.type('#new-inner', inner);
+      await ui.click('.new .btn', 'Add');
+      return changed.mock.calls.at(-1)![1];
+    };
+    await ui.click('.foot .btn', 'Add a group');
+    expect(await fill('address', 'city')).toEqual([{ add: 'address.city', exact: true }]);
+    await ui.click('.foot .btn', 'Add a list');
+    const inside = ui.find('#new-inside') as HTMLSelectElement;
+    expect([...inside.options].map((o) => o.text)).toEqual(['The top level', 'customer', 'items[]', 'fees[]', 'extra']);
+    inside.value = 'items.0';
+    inside.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(await fill('taxes', 'rate')).toEqual([{ add: 'items.0.taxes.0.rate', exact: true }]);
+    // The plus beside a group, a list of plain values, and something that is empty.
+    await ui.click('h3 .ico', 'Add a field to customer');
+    expect(await fill('address.city')).toEqual([{ add: 'customer.address.city', exact: true }]);
+    await ui.click('.foot .btn', 'Add a list');
+    expect(await fill('tags', '')).toEqual([{ add: 'tags.0', exact: true }]);
+    await ui.click('.line', 'extra');
+    expect(await fill('note')).toEqual([{ add: 'extra.note', exact: true }]);
+  });
+
+  it('go with everything in them', async () => {
+    const changed = change();
+    const ui = await show(WorkPage, { change: changed }, work(nested));
+    await ui.click('h3 .ico', 'Remove items[] and everything in it');
+    await ui.click('h3 .ico', 'Remove customer and everything in it');
+    expect(changed.mock.calls.map((c) => c[1])).toEqual([[{ target: 'items', remove: true }], [{ target: 'customer', remove: true }]]);
+  });
+
+  it('are shown when the template can only be changed in the code, without anything to press', async () => {
+    const ui = await show(WorkPage, {}, work({ ...nested, unreadable: 'This template can only be changed in the code: it is too deep.' }));
+    expect([ui.text('app-table h3 > span'), ui.root.querySelectorAll('app-table .ico, .foot').length, (ui.find('app-table .line') as HTMLButtonElement).disabled]).toEqual([['customer', 'items[]', 'fees[]'], 0, true]);
+    expect(ui.text('.why')).toEqual(['This template can only be changed in the code: it is too deep. This is what it writes.']);
+  });
+});
+
+describe('all fields of a flow template', () => {
+  const record = { flowName: 'acme-ke-ProcessTxn', tenantId: 'KE', url: 'https://a.example', httpMethod: 'POST', headers: { 'x-api-key': '••••••', 'x-till': '4' }, connectionDetails: { timeouts: { read: 30 } }, serviceNames: ['ESB'], requireValidation: true, status: 'ENABLED', optLock: 3, updatedBy: 'B1', somethingNew: null, requestTemplate: 'T', version: null };
+  const live = () => work(view({ made: false }), { live: { id: 'acme-ke-ProcessTxn', tenantId: 'KE' }, record, name: 'acme-ke-ProcessTxn' });
+  const put = async (ui: Awaited<ReturnType<typeof show>>, id: string, said: string) => {
+    const box = ui.find(id) as HTMLInputElement;
+    box.value = said;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    await ui.settle();
+  };
+
+  it('are there, whatever Sculpt calls them, and what is hidden stays hidden', async () => {
+    const ui = await show(WorkPage, {}, live());
+    await ui.click('.sides [role=tab]', 'All fields');
+    const names = ui.text('app-settings small');
+    expect(Object.keys(record).filter((name) => !names.includes(name))).toEqual([]);
+    expect(names.length).toBe(26);
+    expect([ui.text('app-settings h2'), (ui.find('app-settings input[type=password]') as HTMLInputElement).value, ui.root.textContent!.includes('••')]).toEqual([['The partner', 'The flow', 'Templates and samples', 'More', 'Set by Sculpt'], '', false]);
+    await ui.type('app-settings .find', 'lock');
+    expect(ui.text('app-settings small')).toEqual(['optLock']);
+  });
+
+  it('are changed in place, at every level, and wait to be saved', async () => {
+    const ui = await show(WorkPage, {}, live());
+    const now = () => TestBed.inject(Works).current()!.settings;
+    await ui.click('.sides [role=tab]', 'All fields');
+    await put(ui, '#set-url', 'https://b.example');
+    await put(ui, '#set-status', 'DISABLED');
+    await ui.click('[role=switch]');
+    await put(ui, '#set-serviceNames', 'ESB, USSD');
+    await put(ui, 'app-tree input[type=password]', 'demo-key-not-real');
+    const read = [...ui.root.querySelectorAll<HTMLInputElement>('app-tree app-tree input')][0];
+    read.value = 'soon';
+    read.dispatchEvent(new Event('change', { bubbles: true }));
+    await ui.settle();
+    expect(ui.text('app-tree [role=alert]')).toEqual(['Enter a number.']);
+    read.value = '45';
+    read.dispatchEvent(new Event('change', { bubbles: true }));
+    await ui.settle();
+    expect(now()).toEqual({ url: 'https://b.example', status: 'DISABLED', requireValidation: false, serviceNames: ['ESB', 'USSD'], headers: { 'x-api-key': 'demo-key-not-real', 'x-till': '4' }, connectionDetails: { timeouts: { read: 45 } } });
+    expect([ui.text('.sides [role=tab]').at(-1), ui.text('.acts .main')]).toEqual(['All fields 6 changed', ['Save to Sculpt']]);
+    // A key never stays in this browser, and what is as it was is no change.
+    expect(JSON.stringify(localStorage)).not.toContain('demo-key-not-real');
+    await ui.click('.was', 'was https://a.example');
+    await ui.click('app-tree button', 'Remove x-api-key');
+    expect([now()!['url'], now()!['headers']]).toEqual([undefined, { 'x-till': '4' }]);
+  });
+
+  it('are read again after a reload, as soon as the systems of the organisation are there', async () => {
+    const read = vi.fn().mockRejectedValueOnce(new Error('No answer.')).mockResolvedValue({ record });
+    const ui = await show(WorkPage, { read }, () => {
+      work(view({ made: false }), { live: { id: 'acme-ke-ProcessTxn', tenantId: 'KE' }, name: 'acme-ke-ProcessTxn' })();
+      TestBed.inject(Desk).status.set(null);
+    });
+    await ui.click('.sides [role=tab]', 'All fields');
+    expect(read).not.toHaveBeenCalled();
+    ui.desk.status.set(status);
+    await ui.settle(5);
+    expect([ui.text('.empty'), read.mock.calls]).toEqual([['The fields could not be read. Try again'], [['template', 'KE', { id: 'acme-ke-ProcessTxn', tenantId: 'KE' }]]]);
+    await ui.click('.empty .link', 'Try again');
+    await ui.settle(5);
+    expect([ui.text('app-settings small').length, read.mock.calls.length]).toEqual([26, 2]);
+  });
+
+  it('lead to the templates and samples, where they are changed', async () => {
+    const ui = await show(WorkPage, {}, live());
+    await ui.click('.sides [role=tab]', 'All fields');
+    await ui.click('#set-idealRequestOutput');
+    expect([ui.root.querySelector('app-settings'), ui.text('app-pane [aria-selected=true]')]).toEqual([null, ['Partner’s request']]);
+  });
+});
+
+describe('what a record holds', () => {
+  it('can be added to and taken from at every level', async () => {
+    const changed: unknown[] = [];
+    const ui = await show(Tree, {}, undefined, { value: { filters: [{ name: 'StripPrefix', args: { parts: 2 } }], on: true }, name: 'Route' });
+    (ui.fixture.componentRef.instance as Tree).changed.subscribe((value: unknown) => (changed.push(value), ui.fixture.componentRef.setInput('value', value)));
+    await ui.click('button', 'Add an item to filters');
+    expect(changed.at(-1)).toEqual({ filters: [{ name: 'StripPrefix', args: { parts: 2 } }, { name: '', args: { parts: 0 } }], on: true });
+    await ui.click('button', 'Remove item 1');
+    await ui.click('[role=switch]');
+    expect(changed.at(-1)).toEqual({ filters: [{ name: '', args: { parts: 0 } }], on: false });
+    await ui.click('button', 'Add a field to Route');
+    (ui.find('.adding input') as HTMLInputElement).value = 'on';
+    await ui.click('.adding .btn', 'Add');
+    expect(ui.text('.adding [role=alert]')).toEqual(['There is a field on already.']);
+    (ui.find('.adding input') as HTMLInputElement).value = 'metadata';
+    (ui.find('.adding select') as HTMLSelectElement).value = 'list';
+    await ui.click('.adding .btn', 'Add');
+    expect(changed.at(-1)).toEqual({ filters: [{ name: '', args: { parts: 0 } }], on: false, metadata: [] });
   });
 });
 
@@ -527,7 +796,7 @@ describe('the history of a record', () => {
     await ui.click('app-history .head .btn');
     await ui.settle();
     const now = TestBed.inject(Works).current()!;
-    expect([now.sides.request!.view.template, now.sides.request!.past.length, now.settings, TestBed.inject(Works).dirty(now), ui.text('.acts .main')]).toEqual(['OLD', 1, { url: 'https://then.example', httpMethod: 'POST' }, true, ['Save to Sculpt']]);
+    expect([now.sides.request!.view.template, now.sides.request!.past.length, now.settings, TestBed.inject(Works).dirty(now), ui.text('.acts .main')]).toEqual(['OLD', 1, { url: 'https://then.example' }, true, ['Save to Sculpt']]);
     // The address of then is in the last look before it is saved.
     await ui.click('.acts .main');
     await ui.settle(380);
@@ -820,25 +1089,141 @@ describe('the pass-throughs of a route', () => {
 });
 
 describe('a new template', () => {
+  const here = () => ((location.hash = '#/new/template/KE/Kilima%20Power'), window.dispatchEvent(new HashChangeEvent('hashchange')));
+  const presets = async () => [{ id: 'p1', name: 'Process transaction', request: { txn: { ref: 'R1' } }, response: { status: 'SUCCESS' } }, { id: 'p2', name: 'Customer details', request: { user: '1' }, response: { name: 'Jane' } }];
+  const value = (ui: Awaited<ReturnType<typeof show>>, id: string) => (ui.find(id) as HTMLInputElement).value;
+  const choose = async (ui: Awaited<ReturnType<typeof show>>, id: string, what: string) => {
+    const list = ui.find(id) as HTMLSelectElement;
+    list.value = what;
+    list.dispatchEvent(new Event('change', { bubbles: true }));
+    await ui.settle();
+  };
+  const making = async (answers = {}) => {
+    here();
+    const make = vi.fn(async (..._: unknown[]) => undefined);
+    const blank = vi.fn(async (..._: unknown[]) => undefined);
+    const ui = await show(CreatePage, { presets, ...answers }, () => (vi.spyOn(TestBed.inject(Works), 'make').mockImplementation(make as never), vi.spyOn(TestBed.inject(Works), 'blank').mockImplementation(blank as never)));
+    return { ui, make, blank, button: ui.find('form .btn.main') as HTMLButtonElement };
+  };
+
   it('is built from what the partner receives and answers, and knows its partner and country', async () => {
-    location.hash = '#/new/template/KE/Kilima%20Power';
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
-    const make = vi.fn(async () => undefined);
-    const ui = await show(CreatePage, { presets: async () => [{ id: 'p1', name: 'Process transaction' }] }, () => vi.spyOn(TestBed.inject(Works), 'make').mockImplementation(make as never));
-    const button = ui.find('form .btn.main') as HTMLButtonElement;
-    expect([(ui.find('#t-partner') as HTMLInputElement).value, (ui.find('#t-country') as HTMLSelectElement).value, button.disabled]).toEqual(['Kilima Power', 'KE', true]);
+    const { ui, make, button } = await making();
+    expect([value(ui, '#t-partner'), value(ui, '#t-country'), button.disabled]).toEqual(['Kilima Power', 'KE', true]);
     await ui.type('#t-request', '{"a": 1, "b": {"c": 2}}');
-    expect([ui.text('.two p'), button.disabled]).toEqual([['JSON, 2 fields'], false]);
+    expect([ui.text('.flow p').filter(Boolean), button.disabled]).toEqual([['JSON, 2 fields'], false]);
     await ui.type('#t-reply', '<r><ok>1</ok></r>');
     await ui.type('#t-failed', '<r><ok>0</ok></r>');
-    expect(ui.text('.two p')).toEqual(['JSON, 2 fields', 'XML']);
+    expect(ui.text('.flow p').filter(Boolean)).toEqual(['JSON, 2 fields', 'XML']);
     button.click();
     await ui.settle();
-    expect(make).toHaveBeenCalledWith({ request: '{"a": 1, "b": {"c": 2}}', response: '<r><ok>1</ok></r>', failure: '<r><ok>0</ok></r>', preset: '', country: 'KE' }, 'Kilima Power', 'KE');
+    expect(make).toHaveBeenCalledWith({ request: '{"a": 1, "b": {"c": 2}}', response: '<r><ok>1</ok></r>', failure: '<r><ok>0</ok></r>', preset: '', ours: {}, country: 'KE' }, 'Kilima Power', 'KE', {});
     await ui.type('#t-request', "curl -X POST https://acme.example -d '{\"a\":1}'");
     button.click();
     await ui.settle();
-    expect(make).toHaveBeenLastCalledWith(expect.objectContaining({ text: "curl -X POST https://acme.example -d '{\"a\":1}'" }), 'Kilima Power', 'KE');
+    expect(make).toHaveBeenLastCalledWith(expect.objectContaining({ text: "curl -X POST https://acme.example -d '{\"a\":1}'" }), 'Kilima Power', 'KE', {});
+  });
+
+  it('shows what the chosen API of ours has, and sends only what someone changed in it', async () => {
+    const { ui, make, button } = await making();
+    await choose(ui, '#t-api', 'p1');
+    expect([JSON.parse(value(ui, '#t-our-request')), JSON.parse(value(ui, '#t-our-reply')), ui.text('.ours p')]).toEqual([{ txn: { ref: 'R1' } }, { status: 'SUCCESS' }, ['JSON, 1 field, from Process transaction', 'JSON, 1 field, from Process transaction']]);
+    await ui.type('#t-request', '{"a": 1}');
+    button.click();
+    await ui.settle();
+    expect(make).toHaveBeenLastCalledWith(expect.objectContaining({ preset: 'p1', ours: {} }), 'Kilima Power', 'KE', {});
+    await ui.type('#t-our-request', '{"txn": {"ref": "R1", "till": "4"}}');
+    expect(ui.text('.ours p')[0]).toBe('JSON, 2 fields');
+    button.click();
+    await ui.settle();
+    expect(make).toHaveBeenLastCalledWith(expect.objectContaining({ preset: 'p1', ours: { request: '{"txn": {"ref": "R1", "till": "4"}}' } }), 'Kilima Power', 'KE', {});
+    // What someone entered is not lost with another API. The other side follows it.
+    await choose(ui, '#t-api', 'p2');
+    expect([JSON.parse(value(ui, '#t-our-request')).txn.till, JSON.parse(value(ui, '#t-our-reply'))]).toEqual(['4', { name: 'Jane' }]);
+  });
+
+  it('takes our own request and response when it is none of our APIs, and says what is missing', async () => {
+    const { ui, make, button } = await making();
+    await choose(ui, '#t-api', 'own');
+    expect([value(ui, '#t-our-request'), document.activeElement!.id]).toEqual(['', 't-our-request']);
+    await ui.type('#t-our-request', '{"id": "1"}');
+    expect([ui.text('.end p'), button.disabled]).toEqual([['Paste a sample of the partner’s request or response too, or begin from nothing below.'], true]);
+    await ui.type('#t-request', '{"ref": "1"}');
+    expect(button.disabled).toBe(false);
+    await ui.type('#t-reply', '{"code": "0"}');
+    expect([ui.text('.end p'), button.disabled]).toEqual([['Enter our response too, or choose one of our APIs.'], true]);
+    await ui.type('#t-our-reply', '{"ok": true}');
+    button.click();
+    await ui.settle();
+    expect(make).toHaveBeenCalledWith({ request: '{"ref": "1"}', response: '{"code": "0"}', failure: '', preset: '', ours: { request: '{"id": "1"}', response: '{"ok": true}' }, country: 'KE' }, 'Kilima Power', 'KE', {});
+  });
+
+  it('takes headers and additional properties along, also when the request itself is one of our APIs', async () => {
+    const { ui, make, blank, button } = await making();
+    await ui.type('#t-request', '{"ref": "1"}');
+    await ui.click('.link', 'Add headers');
+    await ui.type('#t-headers', '{"x-country": ');
+    expect([ui.text('.end p'), button.disabled]).toEqual([['The headers have to be JSON, such as {"name": "value"}.'], true]);
+    await ui.type('#t-headers', '{"x-country": "KE"}');
+    await ui.type('#t-properties', '{"partnerCode": "K1"}');
+    button.click();
+    await ui.settle();
+    const sent = () => JSON.parse((make.mock.calls.at(-1) as unknown as [{ ours: { request: string } }])[0].ours.request);
+    expect(sent()).toEqual({ inputRequest: '', inputHeaders: { 'x-country': 'KE' }, additionalProperties: { partnerCode: 'K1' } });
+    // A whole sample, as a flow template has it, brings its own. What stands in the two boxes counts.
+    await ui.type('#t-our-request', '{"inputRequest": {"id": 1}, "inputHeaders": {"x-country": "UG", "x-till": "4"}, "additionalProperties": {}}');
+    button.click();
+    await ui.settle();
+    expect(sent()).toEqual({ inputRequest: JSON.stringify({ id: 1 }, null, 2), inputHeaders: { 'x-country': 'KE', 'x-till': '4' }, additionalProperties: { partnerCode: 'K1' } });
+    await ui.click('.ways button', 'From nothing');
+    expect(JSON.parse((blank.mock.calls[0][3] as { request: string }).request).inputHeaders).toEqual({ 'x-country': 'KE', 'x-till': '4' });
+  });
+
+  it('takes a sample from a file, and lays out what comes in one line', async () => {
+    const { ui } = await making();
+    const box = ui.root.querySelector('#t-request')!.closest('app-sample')!;
+    const file = box.querySelector('input[type=file]') as HTMLInputElement;
+    const open = async (name: string, text: string) => (Object.defineProperty(file, 'files', { value: [Object.assign(new File([text], name), { text: async () => text })], configurable: true }), file.dispatchEvent(new Event('change')), await ui.settle(20));
+    await open('sample.json', '{"amount": 1500.00, "ref": "1"}');
+    // The numbers stay as they were written.
+    expect(value(ui, '#t-request')).toBe('{\n  "amount": 1500.00,\n  "ref": "1"\n}');
+    await open('partner.pdf', '%PDF\0\0');
+    expect([box.querySelector('p')!.textContent, value(ui, '#t-request')]).toEqual(['This is no text file. A whole document belongs to “From a document of the partner”.', '{\n  "amount": 1500.00,\n  "ref": "1"\n}']);
+  });
+
+  it('has every other field of the flow template, with groups and lists in them', async () => {
+    const { ui, make, blank, button } = await making({ create: async () => ({ body: { url: '', httpMethod: 'POST', headers: {}, connectionDetails: {}, status: 'ENABLED', tenantId: 'KE', newInSculpt: 5 } }) });
+    await ui.click('.end .plain', 'All fields');
+    expect(ui.text('app-settings small')).toEqual(['url', 'httpMethod', 'connectionType', 'headers', 'connectionDetails', 'flowName', 'tenantId', 'status', 'namespace', 'downstreamName', 'serviceNames', 'application', 'requireValidation', 'version', 'reason', 'newInSculpt']);
+    const url = ui.find('#set-url') as HTMLInputElement;
+    url.value = 'https://a.example/pay';
+    url.dispatchEvent(new Event('change', { bubbles: true }));
+    await ui.settle();
+    await ui.click('app-tree button', 'Add a field to Connection details');
+    (ui.find('.adding input') as HTMLInputElement).value = 'timeouts';
+    (ui.find('.adding select') as HTMLSelectElement).value = 'group';
+    await ui.click('.adding .btn', 'Add');
+    await ui.settle(40);
+    await ui.click('app-tree button', 'Add a field to timeouts');
+    (ui.find('.adding input') as HTMLInputElement).value = 'read';
+    (ui.find('.adding select') as HTMLSelectElement).value = 'number';
+    await ui.click('.adding .btn', 'Add');
+    expect(ui.text('.end .plain')).toEqual(['All fields 2 filled in']);
+    await ui.type('#t-request', '{"a": 1}');
+    button.click();
+    await ui.settle();
+    expect(make.mock.calls[0][3]).toEqual({ url: 'https://a.example/pay', connectionDetails: { timeouts: { read: 0 } } });
+    // From nothing, with the same values, and our request to pick from.
+    await ui.type('#t-our-request', '{"id": "1"}');
+    await choose(ui, '.ways select', 'XML');
+    await ui.click('.ways button', 'From nothing');
+    expect(blank).toHaveBeenCalledWith('Kilima Power', 'KE', { url: 'https://a.example/pay', connectionDetails: { timeouts: { read: 0 } } }, { request: '{"id": "1"}' }, 'XML');
+  });
+
+  it('begins with the samples of an API in a document, when that is none of ours', async () => {
+    here();
+    const ui = await show(CreatePage, { presets }, () => TestBed.inject(Works).seed.set({ partner: 'Zuri', opco: 'UG', request: '{"a": 1}', response: '{"b": 2}', failure: '{"b": 3}' }));
+    expect(['#t-partner', '#t-country', '#t-api', '#t-request', '#t-reply', '#t-failed'].map((id) => value(ui, id))).toEqual(['Zuri', 'UG', 'own', '{"a": 1}', '{"b": 2}', '{"b": 3}']);
+    expect([ui.text('.end p'), TestBed.inject(Works).seed()]).toEqual([['Enter our request and our response too, or choose one of our APIs.'], null]);
   });
 });
 
@@ -890,6 +1275,24 @@ describe('a new record', () => {
     await ui.settle(5);
     expect(apply.mock.calls.map(([d]) => [d.kind, d.opco, d.body['routeId'], d.body['uri'] ?? d.body['defaultCurrency']])).toEqual([['route', 'UG', 'KILIMA_POWER', 'https://api.kilima.example'], ['biller', 'UG', 'KILIMA_POWER', 'UGX']]);
     expect([ui.desk.toast()!.text, location.hash]).toEqual(['The biller Kilima Power is created, with its route.', '#/biller/UG/KILIMA_POWER']);
+  });
+
+  it('has its ID in the paths of a route, also when someone added a filter before it was known', async () => {
+    const paths = (id: string) => ({ filters: [{ name: 'RewritePath', args: { from: `/partners/${id}/(?<segment>.*)`, to: 'https://x//y' } }], predicates: [{ name: 'Path', args: { pattern: `/partners/${id}/**` } }] });
+    const made = vi.fn(async (kind: string, opco: string, values: Record<string, unknown>) => create(kind, opco, { ...paths(String(values['routeId'] ?? '')), ...values }));
+    const ui = await show(RecordPage, { create: made, choices }, at('#/new/route/KE'));
+    await ui.click('app-form .plain', 'All settings');
+    expect([ui.text('.branch h3'), ui.text('app-sheet .all')]).toEqual([['Settings', 'Filters', 'Matching rules'], []]);
+    await ui.click('.branch button', 'Add an item to Filters');
+    await ui.type('#new-name', 'Kilima Power');
+    await ui.type('#new-uri', 'https://api.kilima.example');
+    const texts = () => [...ui.root.querySelectorAll<HTMLInputElement>('.branch input')].map((i) => i.value).filter((v) => v.includes('/'));
+    expect(texts()).toEqual(['/partners/kilima-power-ke/(?<segment>.*)', 'https://x//y', '/partners/kilima-power-ke/**']);
+    await ui.click('app-form .btn.main');
+    await ui.settle();
+    // What only followed the ID is no change of a person. What was added goes along.
+    const sent = made.mock.lastCall![2] as { filters: { name: string; args: Record<string, string> }[] };
+    expect([Object.keys(sent).sort(), sent.filters.map((f) => [f.name, f.args['from']])]).toEqual([['filters', 'routeId', 'uri'], [['RewritePath', '/partners/kilima-power-ke/(?<segment>.*)'], ['', '']]]);
   });
 
   it('links the route that was made already, when the biller itself fails', async () => {
@@ -1089,6 +1492,91 @@ describe('learning from live templates', () => {
     expect(ui.rows()[0]).toContain('Stopped after 4 of 9');
     expect(ui.find('.btn', 'Go on: Uganda')).toBeTruthy();
     ui.fixture.destroy();
+  });
+});
+
+describe('testing a template', () => {
+  const input = (id: string, name: string, source = '{"a":"1"}', expect: object = {}) => ({ id, name, source, headers: {}, properties: {}, expect });
+  const suggested = [input('0', 'The sample'), input('1', 'Without ref', '{}', { kind: 'missing' }), input('2', 'Quotes in name', '{"a":"\\""}')];
+  const fix = (title: string, start: number, end: number, after: string) => ({ title, before: 'x', after, start, end, line: 1 });
+  const fine = { status: 'passed', ok: true, said: 'Works', error: '', output: '{"ref":"R-1"}', fixes: [] };
+  type Asked = [View, { id: string; source: string; headers: object; properties: object }[], string?];
+  /** A backend that suggests these inputs, and says what comes of each. */
+  const bench = (say: (id: string, template: string) => object = () => fine) => vi.fn(async (...[part, inputs]: Asked) => (inputs?.length ? { inputs: [], runs: inputs.map((i) => ({ id: i.id, ...fine, ...say(i.id, part.template) })) } : { inputs: suggested, runs: [] }));
+  const open = async (test: ReturnType<typeof bench>, answers = {}, more: Partial<View> = {}) => {
+    const ui = await show(WorkPage, { test, ...answers }, work(view(more)));
+    await ui.click('.sides [role=tab]', 'Test');
+    await ui.settle(5);
+    return ui;
+  };
+
+  it('suggests inputs, runs the first, and says of all of them what goes wrong', async () => {
+    const test = bench((id) => (id === '1' ? { status: 'failed', ok: null, said: 'It fails when ref is missing', output: '' } : id === '2' ? { status: 'failed', ok: false, said: 'The output is not valid JSON, see line 1' } : {}));
+    const ui = await open(test);
+    expect([ui.text('app-bench nav .input'), ui.text('.out .say')]).toEqual([['Your own input', 'The sample', 'Without ref', 'Quotes in name'], ['Works']]);
+    expect(test.mock.calls.map((c) => c[1]?.length ?? 0)).toEqual([0, 1]);
+    // One click shows what comes of an input.
+    await ui.click('nav .input', 'Without ref');
+    expect(ui.text('.out .say')).toEqual(['It fails when ref is missing']);
+    await ui.click('app-bench header .btn', 'Run all 3');
+    expect([ui.text('app-bench header .state'), ui.text('nav small')]).toEqual([['1 of 3 goes wrong, 1 to look at'], ['It fails when ref is missing', 'The output is not valid JSON, see line 1']]);
+  });
+
+  it('takes an input of your own, with headers, and keeps it as the sample when that is wanted', async () => {
+    const test = bench();
+    const change = vi.fn();
+    const opened = vi.fn(async (part: View) => ({ ...view(), ...part }));
+    const ui = await open(test, { open: opened, change });
+    await ui.click('nav .input', 'Your own input');
+    // It begins with the sample, and nothing is run before someone says so.
+    expect([(ui.find('.in textarea') as HTMLTextAreaElement).value, ui.text('.out .nothing')]).toEqual(['{"a":"1"}', ['Write or paste an input, and press Run.']]);
+    await ui.type('.in textarea', '{"a":"99"}');
+    await ui.type('[aria-label="Headers to try"]', '{"x-country": ');
+    await ui.click('.in .btn', 'Run');
+    expect(ui.text('.fault')).toEqual(['The headers have to be JSON, such as {"name": "value"}.']);
+    await ui.type('[aria-label="Headers to try"]', '{"x-country": "KE"}');
+    ui.find('.in textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }));
+    await ui.settle(5);
+    expect(test.mock.calls.at(-1)![1]).toEqual([expect.objectContaining({ id: 'own', source: '{"a":"99"}', headers: { 'x-country': 'KE' }, properties: {} })]);
+    expect(ui.text('.out .say')).toEqual(['Works']);
+    // The whole sample of a flow template can be pasted too.
+    await ui.type('.in textarea', '{"inputRequest": {"a": 7}, "inputHeaders": {"x-till": "4"}, "additionalProperties": {"code": "K"}}');
+    await ui.click('.in .btn', 'Run');
+    expect(test.mock.calls.at(-1)![1]).toEqual([expect.objectContaining({ source: '{\n  "a": 7\n}', headers: { 'x-country': 'KE', 'x-till': '4' }, properties: { code: 'K' } })]);
+    await ui.click('.keep .btn', 'Use it as the sample');
+    expect(opened.mock.calls.at(-1)![0]).toMatchObject({ source: '{\n  "a": 7\n}', headers: { 'x-country': 'KE', 'x-till': '4' }, properties: { code: 'K' } });
+  });
+
+  it('puts one thing right, or everything at once, also where a field needs two changes', async () => {
+    const template = 'é𝒳${a} ${b}';
+    // b needs a second change once the first is made. Its place is counted in characters, not in pairs of bytes.
+    const test = bench((id, now) => {
+      if (id === '1' && now.includes('${a}')) return { ok: false, said: 'a is missing', fixes: [fix('Leave a empty', 2, 6, '${A!}')] };
+      if (id === '2' && now.includes('${b}')) return { ok: false, said: 'b has quotes in it', fixes: [fix('Escape b', now.includes('A!') ? 8 : 7, now.includes('A!') ? 12 : 11, '${bb}')] };
+      return id === '2' && now.includes('${bb}') ? { ok: null, said: 'b is missing', fixes: [fix('Leave b empty', 8, 13, '${B!}')] } : {};
+    });
+    const opened = vi.fn(async (part: View) => ({ ...view(), ...part }));
+    const ui = await open(test, { open: opened }, { template });
+    await ui.click('app-bench header .btn', 'Run all');
+    await ui.click('nav .input', 'Without ref');
+    expect(ui.text('.fix p b')).toEqual(['Leave a empty']);
+    await ui.click('app-bench header .btn', 'Fix all 2');
+    await ui.settle(400);
+    expect(opened.mock.calls.at(-1)![0].template).toBe('é𝒳${A!} ${B!}');
+    expect([ui.desk.toast()!.text, ui.text('app-bench header .state')]).toEqual(['The template is changed. All 3 are fine now.', ['All 3 are fine']]);
+    // One step back is enough.
+    ui.desk.toast()!.action!.run();
+    await ui.settle(400);
+    expect(TestBed.inject(Works).current()!.sides.request!.view.template).toBe(template);
+  });
+
+  it('tests the side that is there, and says why when nothing can be tested', async () => {
+    const test = vi.fn(async () => Promise.reject(new Error('There is no template to test yet.')));
+    const ui = await show(WorkPage, { test }, work(view()));
+    await ui.click('.sides [role=tab]', 'Response');
+    await ui.click('.sides [role=tab]', 'Test');
+    await ui.settle(5);
+    expect([ui.find('.in').getAttribute('aria-label'), ui.text('nav p')]).toEqual(['Input: Your own input', ['There is no template to test yet.']]);
   });
 });
 

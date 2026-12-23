@@ -1,7 +1,9 @@
-import { Format, Row, View } from './models';
+import { Format, Json, Row, View } from './models';
 
 /** {urn:x}Body.{urn:y}Amount as Body.Amount. A namespace says nothing to a person. */
 export const bare = (path: string) => path.replace(/\{[^}]*\}/g, '');
+/** The name of a field as people read it: items[].code is the code of each item. */
+export const spoken = (path: string) => bare(path).replace(/(?<=.)\.0(?=\.|$)/g, '[]');
 const partsOf = (path: string) => bare(path).split('.').filter(Boolean);
 
 /** The last name of a field, and what stands around it. The first item of a list is the list itself. */
@@ -13,6 +15,20 @@ export function leaf(path: string): string {
 export function parent(path: string): string {
   return partsOf(path).slice(0, -1).join('.').replace(/\.0(?=\.|$)/g, '[]').replace(/^0(?=\.|$)/, '[]');
 }
+
+/** Every group and list of the output that a field can be added to: its path, and what people call it. */
+export function places(rows: Row[]): { path: string; name: string }[] {
+  const found = new Set<string>();
+  for (const row of rows) {
+    const parts = partsOf(row.target_field);
+    // What is empty holds nothing yet, but it can. A list is reached through its items.
+    const whole = row.kind !== 'empty' ? parts : [...parts, ...(row.source_field === '=[]' ? ['0'] : []), ''];
+    whole.slice(1).forEach((next, n) => /^\d+$/.test(next) || found.add(whole.slice(0, n + 1).join('.')));
+  }
+  return [...found].map((path) => ({ path, name: path.replace(/\.0(?=\.|$)/g, '[]').replace(/\.(\d+)(?=\.|$)/g, '[$1]') }));
+}
+/** The path of the object that a field stands in. */
+export const holder = (path: string) => partsOf(path).slice(0, -1).join('.');
 
 /** Rows under the object they belong to, in the order of the output. XML envelopes that hold everything are left out of the names. */
 export function grouped(rows: Row[], format: Format): { name: string; rows: Row[] }[] {
@@ -85,6 +101,30 @@ export function pretty(text: string): string {
     return prettyJson(text);
   } catch {
     return text.trim();
+  }
+}
+
+/** A request with its headers and additional properties, the way Sculpt keeps a sample, taken apart. Anything else is the request itself. */
+export function unwrap(text: string): { source: string; headers: Json; properties: Json } {
+  try {
+    const whole = /"inputRequest"/.test(text) ? (JSON.parse(text) as Json) : null;
+    if (whole && 'inputRequest' in whole) {
+      const body = whole['inputRequest'];
+      return { source: typeof body === 'string' ? body : JSON.stringify(body ?? {}, null, 2), headers: (whole['inputHeaders'] as Json) ?? {}, properties: (whole['additionalProperties'] as Json) ?? {} };
+    }
+  } catch {
+    // It is no JSON, so it is a request in another format, or has a mistake that is reported elsewhere.
+  }
+  return { source: text, headers: {}, properties: {} };
+}
+/** {"name": "value"} as someone typed it. null: it is something else. */
+export function object(text: string): Json | null {
+  if (!text.trim()) return {};
+  try {
+    const value: unknown = JSON.parse(text);
+    return value && typeof value === 'object' && !Array.isArray(value) ? (value as Json) : null;
+  } catch {
+    return null;
   }
 }
 

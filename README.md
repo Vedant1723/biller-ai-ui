@@ -66,20 +66,29 @@ hollow is switched off. A click on a partner opens it. A click on an empty place
 Below stands what was changed last, and by whom.
 
 **A new partner.** Paste a sample into the box: JSON, XML, ISO lines or cURL, the request, the reply or both. Nothing has to be chosen first.
-**New**, **Template** is the same as a form, for someone who wants to name the partner, the country and our API first.
+**New**, **Template** is the same as a form, for someone who wants to name the partner and the country first, or to enter our side by hand.
 
 - It picks the standard API on our side, matches the fields, works out formats (dates, country codes, decimals, cents), and runs the templates.
   A reply gets rules, so that SUCCESS is only said when the partner said so.
 - A line that is certain needs nothing. An amber line says why it should be looked at, with buttons for the likely answers. One click settles it,
   and **Take the first suggestion for all** settles all of them.
 - `orderDetails` and `customerParameters` get the fields this partner needs. What only the customer knows can be asked for: **Ask for it as …**
-- Your own request can come first: paste it, then the partner's sample. The template is then filled from your request instead of a standard API.
+- **Our side** is taken from the API that fits, or from one that is chosen under *Our API*: then the form shows its request and response, and both can be
+  changed. When it is none of them, enter our request and our response in the same place. The whole sample of a flow template, with headers, works too.
+  **Add headers** has a place for the headers and the additional properties that come with our request.
+- Every sample can be pasted, dropped into its box, or opened from a file.
+- **All fields** has every other field of the flow template: address, method, headers, status, connection details, services and what else Sculpt keeps.
+- **From nothing** starts an empty template, for someone who adds its fields by hand.
 - **Save to Sculpt** asks who the partner is, and names the template the way your live ones are named. Address, method and headers come from the
   cURL. For a live template it shows the lines that change.
 
 **A live template.** Type a part of its name and press Enter. It opens as a table with its real mapping and its live output, whoever wrote it.
-A change touches one expression and nothing else, and a template that cannot be shown as a table can be edited as code.
+A change touches one expression and nothing else, and a template that cannot be shown as a table can be edited as code. **All fields** shows
+the whole record as Sculpt keeps it. Everything in it can be changed, except what Sculpt sets itself. Keys stay hidden, and can be replaced.
 
+- **Test** tries it with an input of your own, or with inputs that are worth trying: without a field, with quotes in a name, with an amount of seven digits,
+  with an empty list, with another result code. Each says what comes out and whether that is right. **Fix all** puts everything right that it knows a change
+  for, as one step that can be undone. Nothing is saved or sent to the partner by a test. It works for a new template as well.
 - **What is wrong in it is said above the table,** with one button that puts it right: a status that is always SUCCESS, a field name with a typing error,
   `$body.x` without braces, a password in the template.
 - **The same change elsewhere.** When the partner is live in other countries, the save window offers the same change there, ready to look at.
@@ -96,7 +105,14 @@ A change touches one expression and nothing else, and a template that cannot be 
 |---|---|
 | Change what fills a field | Click the line, then the field. Typing finds one, or becomes a fixed value |
 | Write it another way | Click the line, then for example *starting with +254* or *written as 22/12/2026* |
+| See what fills what as a picture | **Lines**, above the table on the right. A click on each side connects two fields |
 | Use a condition, the time of sending or a text with fields | Click the line, then *a condition*, *the time it is sent* or *a text with fields* |
+| Add a field | **Add a field** below the table, or the plus beside a group. `address.city` makes the group too |
+| Add a group or a list, also inside another one | **Add a group** or **Add a list** below the table, and choose what it stands *Inside* |
+| Send something for every item of a list | Fill the first field of a new list from a list of ours. The line above it says *one for each of …* |
+| Send only some of them | Click *all of them* in the line above the list, and choose a field and its value |
+| Decide what is sent when something is missing | Click the line, then choose under *When it is missing*: nothing at all, empty, or a value of yours |
+| Stop a wrong input | **Add a check** below the table: required, a number of characters, a smallest or largest amount, one of a few values, a pattern |
 | Say it instead | Write it above the table: `send the date as 22/12/2026`, `status is SUCCESS when responseCode is 00, otherwise FAILED`, `remove remarks` |
 | Edit the code or a sample | Use the tabs on the right. The table follows while you type |
 | Go back | **Undo** in the message, or Ctrl+Z |
@@ -105,12 +121,13 @@ A change touches one expression and nothing else, and a template that cannot be 
 the route. Values are changed where they stand. One review shows everything that will be saved.
 
 - **Creating one** asks only for what has to be known. The code or ID is written like the others in that country, categories and routes are suggested, and
-  a code that is taken is recognised. A biller can be created together with its route. *All settings* shows the rest.
+  a code that is taken is recognised. A biller can be created together with its route. *All settings* shows the rest. Fields, groups and lists, such as the
+  filters of a route, can be added and removed there at every level.
 - **Connect an API** links a pass-through of the route, or a template, to the biller. A pass-through that does not exist yet is created on the way, and
   then connected. Each API can be switched off, and one that is off can be taken away.
 
 **A document.** Drop a PDF, Word, Excel, Postman or OpenAPI file of up to 10 MB anywhere. Every API in it is built, and what the document leaves open
-is listed as questions for the partner.
+is listed as questions for the partner. When an API in it is none of ours, *None of these, I enter it* takes its samples to the form for a new template.
 
 **Knowledge** shows what partners call each of our fields, tries a name, reads the live templates of one or all countries, lists those that are **worth a
 look**, and keeps our standard APIs. Reading runs in the backend, so the page can be closed. In between it learns by itself from every template that is
@@ -177,7 +194,8 @@ npm run build
 - `src/app/core` has no look: `api.ts` (every call), `works.ts` (transformations, undo, keeping them in the browser), `records.ts` (billers, routes, changes
   before they are saved), `partners.ts` (documents), `nav.ts` (the address after `#`), `text.ts` (names and states in words).
 - `src/app/pages` has one file per page, and `src/app/ui` the parts they share: `box.ts` (the one box), `table.ts`, `field.ts` and `rule.ts` (fields and how
-  they are changed), `pane.ts` (output and texts), `replicate.ts`, `form.ts` (a new record), `connect.ts` (an API of a biller), `save.ts` and `review.ts`
+  they are changed), `pane.ts` (output and texts), `replicate.ts`, `form.ts` (a new record), `settings.ts` (every field of a flow template), `tree.ts`
+  (an object or a list, at any depth), `connect.ts` (an API of a biller), `save.ts` and `review.ts`
   (the last look before saving), `dialog.ts` (the window that these share).
 - The backend reads and writes templates. The page never parses one: it sends the whole text and gets the table, the output and the checks back.
 

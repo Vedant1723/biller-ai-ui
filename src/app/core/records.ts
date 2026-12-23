@@ -180,7 +180,17 @@ export class Records {
   // ---------------------------------------------------------------- changing and saving
 
   set(at: number, path: Path, value: unknown) {
+    const [now, id] = [this.opened(), this.opened()?.sheets[at]?.body['routeId']];
     this.write(at, (body) => setAt(body, path, value));
+    // The paths of a new route have its ID in them. They follow it, also when someone changed something else about them.
+    if (now?.fresh && now.kind === 'route' && path.length === 1 && path[0] === 'routeId') this.follow(at, String(id ?? ''), String(value ?? ''));
+  }
+  private follow(at: number, old: string, id: string) {
+    const renamed = (value: unknown): unknown =>
+      Array.isArray(value) ? value.map(renamed) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, renamed(inner)]))
+      : typeof value === 'string' && value.startsWith('/') ? value.replace(`/${old}/`, () => `/${id}/`) : value;
+    const paths = (record: Json) => ({ ...record, ...Object.fromEntries(['filters', 'predicates'].filter((key) => key in record).map((key) => [key, renamed(record[key])])) });
+    this.opened.update((o) => o && { ...o, sheets: o.sheets.map((s, i) => (i === at ? { ...s, body: paths(s.body), record: paths(s.record) } : s)) });
   }
   write(at: number, change: (body: Json) => Json) {
     this.opened.update((o) => o && { ...o, sheets: o.sheets.map((s, i) => (i === at ? { ...s, body: change(s.body) } : s)) });
