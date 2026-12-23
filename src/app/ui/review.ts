@@ -4,6 +4,7 @@ import { groups, relinked, show } from '../core/fields';
 import { apiName, nice } from '../core/labels';
 import { Draft, Json } from '../core/models';
 import { NOUN, Records } from '../core/records';
+import { typedSecret } from '../core/works';
 import { Dialog } from './dialog';
 import { Icon } from './icon';
 import { Locked } from './locked';
@@ -70,7 +71,7 @@ export class Review {
       ];
     }
     const wanted = FIRST[draft.kind];
-    const all = groups(draft.body).flatMap((g) => g.fields.filter((f) => !['', '[]', '{}'].includes(show(f.value))).map((f) => ({ path: g.name === 'Main' || g.name === 'metadata' ? f.label : `${g.name}, ${f.label}`, at: f.path.join('.'), before: null, after: f.value })));
+    const all = groups(draft.body).flatMap((g) => g.fields.filter((f) => !['', '[]', '{}'].includes(show(f.value))).map((f) => ({ path: g.name === 'Main' || g.name === 'metadata' ? f.label : `${g.name}, ${f.label}`, at: f.path.join('.'), before: null, after: typedSecret(f.value, String(f.path.at(-1))) ? 'hidden' : f.value })));
     return this.every() || !wanted.length ? all : all.filter((f) => wanted.includes(f.at) && f.after !== false);
   }
   private pass(id: string) {

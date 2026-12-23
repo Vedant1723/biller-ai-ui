@@ -84,20 +84,22 @@ Below stands what was changed last, and by whom.
 
 **A live template.** Type a part of its name and press Enter. It opens as a table with its real mapping and its live output, whoever wrote it.
 A change touches one expression and nothing else, and a template that cannot be shown as a table can be edited as code. **All fields** shows
-the whole record as Sculpt keeps it. Everything in it can be changed, except what Sculpt sets itself. Keys stay hidden, and can be replaced.
+the whole record as Sculpt keeps it. Everything in it can be changed, except what Sculpt sets itself. Keys stay hidden, and can be replaced. **JSON** is the same record as one raw JSON, to
+look at, to copy, and to change in one go. What is typed there waits until **Use these changes** or **Save to Sculpt**.
 
 - **Test** tries it with an input of your own, or with inputs that are worth trying: without a field, with quotes in a name, with an amount of seven digits,
   with an empty list, with another result code. Each says what comes out and whether that is right. **Fix all** puts everything right that it knows a change
-  for, as one step that can be undone. Nothing is saved or sent to the partner by a test. It works for a new template as well.
+  for, as one step that can be undone. Nothing is saved or sent to the partner by a test. It works for a new template as well. **As one JSON** shows the
+  request with its headers and additional properties the way Sculpt keeps them, in one text.
 - **What is wrong in it is said above the table,** with one button that puts it right: a status that is always SUCCESS, a field name with a typing error,
   `$body.x` without braces, a password in the template.
 - **The same change elsewhere.** When the partner is live in other countries, the save window offers the same change there, ready to look at.
   One click saves all of them. Where the template differs, it says how, and leaves it alone.
-- **Replicate** puts the whole template into one or more other countries. The window shows what it is, where its partner is live, and for each chosen
-  country the name, address, method, headers, tenant and texts, all of which can be changed. Currency, dialling code and country are changed already, and
-  the address and keys come from another template of the partner in that country, when there is one. What needs a look says so. One button saves all of
-  them, and one that fails stays open to try again. It also makes a copy with another name in the same country. The partner's other templates can go along
-  under **Also replicate**. One of them that is live there already stays as it is, unless you say *Replace it*.
+- **Replicate**, at the top or on a template, puts templates into one country, several, or all of them. Search for the templates and choose one, several or
+  everything that was found, up to 20 at once. Each copy is a line that can be opened: its name, address, method, headers, tenant and texts, or the whole
+  record as **JSON**. Currency, dialling code and country are changed already, and the address and keys come from another template of the partner in that
+  country, when there is one. What needs a look says so. What is live there already stays as it is, unless you say *Replace it*. One button saves all of
+  them, and one that fails says why and can be tried again. It also makes a copy with another name in the same country.
 - **History**, in the menu with the three dots, shows every change that was saved from here: when, by whom, and line by line. **Go back to before this**
   brings that version back as a change that you look at and save. Billers, routes and pass-throughs have the same, and so has **Activity**.
 
@@ -194,8 +196,8 @@ npm run build
 - `src/app/core` has no look: `api.ts` (every call), `works.ts` (transformations, undo, keeping them in the browser), `records.ts` (billers, routes, changes
   before they are saved), `partners.ts` (documents), `nav.ts` (the address after `#`), `text.ts` (names and states in words).
 - `src/app/pages` has one file per page, and `src/app/ui` the parts they share: `box.ts` (the one box), `table.ts`, `field.ts` and `rule.ts` (fields and how
-  they are changed), `pane.ts` (output and texts), `replicate.ts`, `form.ts` (a new record), `settings.ts` (every field of a flow template), `tree.ts`
-  (an object or a list, at any depth), `connect.ts` (an API of a biller), `save.ts` and `review.ts`
+  they are changed), `pane.ts` (output and texts), `pick.ts` (finding templates to replicate), `form.ts` (a new record), `settings.ts` (every field of a flow template),
+  `raw.ts` and `json.ts` (a record as JSON), `tree.ts` (an object or a list, at any depth), `connect.ts` (an API of a biller), `save.ts` and `review.ts`
   (the last look before saving), `dialog.ts` (the window that these share).
 - The backend reads and writes templates. The page never parses one: it sends the whole text and gets the table, the output and the checks back.
 

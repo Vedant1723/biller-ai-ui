@@ -2,6 +2,7 @@ import { Component, computed, input, output, signal } from '@angular/core';
 import { HIDDEN, show } from '../core/fields';
 import { nice } from '../core/labels';
 import { Json, Side } from '../core/models';
+import { MANAGED } from '../core/works';
 import { Branch, isBranch, Tree } from './tree';
 
 /** The texts of a template record, and where on the page each of them is changed. */
@@ -10,8 +11,6 @@ export const TEXTS: Record<string, [Side, 'template' | 'input' | 'sample']> = {
   responseTemplate: ['response', 'template'], responsePayload: ['response', 'input'], responseIdealResponse: ['response', 'sample'],
 };
 const TYPES = ['requestTransformationType', 'responseTransformationType'];
-/** Set by Sculpt itself. */
-export const MANAGED = /^(?:id|_id|opt[lL]ock|created|updated|lastModified)/;
 /** Every field of a flow template, in the order people think of them. What a record has besides these comes after them. */
 const PARTS: [string, string[]][] = [
   ['The partner', ['url', 'httpMethod', 'connectionType', 'headers', 'connectionDetails']],

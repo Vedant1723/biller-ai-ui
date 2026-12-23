@@ -7,7 +7,7 @@ import { Progress, Uploader } from './upload';
 export { ApiError };
 
 /** The backend this page needs: API_LEVEL in the backend's app/version.py. Raise both together. */
-export const NEEDS_API_LEVEL = 5;
+export const NEEDS_API_LEVEL = 6;
 
 interface Envelope<T> {
   st: boolean;
@@ -94,8 +94,8 @@ export class Api {
     return this.call<{ places: Place[]; unclear: string[] }>('workbench/elsewhere', { opco, params, parts: parts.map(partOf) });
   }
   /** A live template for other countries, a draft for each. Without countries: only where it and its partner are live. */
-  replicate(opco: string, params: Params, parts: Part[], to: { opco: string; name?: string; tenant?: string; texts?: Record<string, string> }[]) {
-    return this.call<Copies>('workbench/replicate', { opco, params, parts: parts.map(partOf), to });
+  replicate(opco: string, params: Params, parts: Part[], to: { opco: string; name?: string; tenant?: string; texts?: Record<string, string> }[], values: Json = {}) {
+    return this.call<Copies>('workbench/replicate', { opco, params, parts: parts.map(partOf), to, values });
   }
   approve(parts: Part[]) {
     return this.call<{ saved: Side[] }>('workbench/approve', { parts: parts.map(partOf) });
@@ -107,8 +107,8 @@ export class Api {
     return this.call<Status>('biller-ai/status');
   }
   /** Only this kind is looked for. deep: a template that is not known yet may be looked up in Sculpt, which is one call to it. */
-  find(query: string, opco: string, kind: Sought, deep = false) {
-    return this.call<Search>('biller-ai/find', { query, opco, kind, deep });
+  find(query: string, opco: string, kind: Sought, deep = false, most = 12) {
+    return this.call<Search>('biller-ai/find', { query, opco, kind, deep, most });
   }
   /** Read the list of billers of a country again. The search uses one that is up to 12 hours old. */
   listBillers(opco: string) {

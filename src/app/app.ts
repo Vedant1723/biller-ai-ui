@@ -15,6 +15,7 @@ import { LivePage } from './pages/live';
 import { PartnerPage } from './pages/partner';
 import { PassesPage } from './pages/passes';
 import { RecordPage } from './pages/record';
+import { ReplicatePage } from './pages/replicate';
 import { RoomPage } from './pages/room';
 import { WorkPage } from './pages/work';
 import { Box } from './ui/box';
@@ -25,7 +26,7 @@ import { SignIn } from './ui/sign-in';
 
 @Component({
   selector: 'app-root',
-  imports: [Activity, AnswerPage, Box, CreatePage, Home, Icon, KnowledgePage, LivePage, Mark, PartnerPage, PassesPage, RecordPage, RoomPage, SignIn, WorkPage],
+  imports: [Activity, AnswerPage, Box, CreatePage, Home, Icon, KnowledgePage, LivePage, Mark, PartnerPage, PassesPage, RecordPage, ReplicatePage, RoomPage, SignIn, WorkPage],
   template: `
     @if (session.auuid()) {
       <header>
@@ -43,6 +44,7 @@ import { SignIn } from './ui/sign-in';
         </div>
         <nav aria-label="Pages" class="wide">
           <a href="#/room" [attr.aria-current]="nav.page() === 'room' ? 'page' : null"><app-icon name="room" /><span>Control room</span></a>
+          @if (desk.connected()) { <a href="#/replicate" [attr.aria-current]="nav.page() === 'replicate' ? 'page' : null"><app-icon name="copy" /><span>Replicate</span></a> }
           <a href="#/knowledge" [attr.aria-current]="nav.page() === 'knowledge' ? 'page' : null"><app-icon name="book" /><span>Knowledge</span></a>
           <a href="#/activity" [attr.aria-current]="nav.page() === 'activity' ? 'page' : null"><app-icon name="clock" /><span>Activity</span></a>
         </nav>
@@ -56,6 +58,7 @@ import { SignIn } from './ui/sign-in';
             <div class="pop">
               <p>{{ session.auuid() }}</p>
               <a class="opt narrow" href="#/room"><app-icon name="room" />Control room</a>
+              @if (desk.connected()) { <a class="opt narrow" href="#/replicate"><app-icon name="copy" />Replicate</a> }
               <a class="opt narrow" href="#/knowledge"><app-icon name="book" />Knowledge</a>
               <a class="opt narrow" href="#/activity"><app-icon name="clock" />Activity</a>
               <button class="opt" (click)="theme.toggle()"><app-icon [name]="theme.name() === 'dark' ? 'sun' : 'moon'" />{{ theme.name() === 'dark' ? 'Light theme' : 'Dark theme' }}</button>
@@ -78,6 +81,7 @@ import { SignIn } from './ui/sign-in';
           @case ('home') { <app-home /> }
           @case ('live') { <app-live-page /> }
           @case ('room') { <app-room /> }
+          @case ('replicate') { <app-replicate-page /> }
           @default { @if (nav.page() === 'new' && nav.parts()[0] === 'template') { <app-create-page /> } @else if (nav.page() === 'passthrough' && nav.parts().length < 3) { <app-passes-page /> } @else { <app-record-page /> } }
         }
       </main>

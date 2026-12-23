@@ -3,6 +3,8 @@ import { Component, computed, ElementRef, input, output, viewChild } from '@angu
 const TOKENS =
   /(<#--[\s\S]*?-->)|(<\/?[#@](?:->|[^>"']|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')*>)|([$#]\{(?:[^}"']|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')*\})|("(?:\\.|[^"\\$])*"(?=\s*:))|(<\/?[A-Za-z_][^<>]*>)/g;
 const KINDS = ['comment', 'logic', 'from', 'to', 'to'];
+/** In plain JSON only its names have a colour. A template in it is one long text. */
+const NAMES = /("(?:\\.|[^"\\])*"(?=\s*:))|("(?:\\.|[^"\\])*")/g;
 
 /** Text in the colours of its two voices: what is read from the input, and the names of what is written. Can be edited. */
 @Component({
@@ -35,6 +37,8 @@ export class Code {
   readonly numbered = input(false);
   readonly marked = input(0);
   readonly label = input('Text');
+  /** A whole record, and no template. */
+  readonly json = input(false);
   readonly typed = output<string>();
   private readonly shown = viewChild<ElementRef<HTMLElement>>('shown');
   private readonly numbers = viewChild<ElementRef<HTMLElement>>('numbers');
@@ -42,12 +46,13 @@ export class Code {
   protected readonly lines = computed(() => Array.from({ length: Math.min(this.text().split('\n').length, 5000) }, (_, i) => i + 1));
   protected readonly parts = computed(() => {
     const text = this.text();
+    const [tokens, kinds] = this.json() ? [NAMES, ['to', '']] : [TOKENS, KINDS];
     const parts: { kind: string; text: string }[] = [];
     let end = 0;
     // Colouring every piece of a very long text would make typing slow.
-    for (const match of text.length > 120_000 ? [] : text.matchAll(TOKENS)) {
+    for (const match of text.length > 120_000 ? [] : text.matchAll(tokens)) {
       if (match.index > end) parts.push({ kind: '', text: text.slice(end, match.index) });
-      parts.push({ kind: KINDS[match.slice(1).findIndex((g) => g !== undefined)], text: match[0] });
+      parts.push({ kind: kinds[match.slice(1).findIndex((g) => g !== undefined)], text: match[0] });
       end = match.index + match[0].length;
     }
     if (end < text.length) parts.push({ kind: '', text: text.slice(end) });

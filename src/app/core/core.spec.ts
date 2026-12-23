@@ -6,7 +6,7 @@ import { nice } from './labels';
 import { Json, Row, View } from './models';
 import { Nav } from './nav';
 import { cleanAuuid, Session } from './session';
-import { ago, bare, firstLine, grouped, isPaste, isRequest, leaf, parent, places, pretty, prettyJson, spoken, verdict } from './text';
+import { ago, bare, firstLine, grouped, isPaste, isRequest, leaf, parent, places, pretty, prettyJson, spoken, unwrap, verdict, wrap } from './text';
 import { Theme } from './theme';
 import { zip } from './zip';
 
@@ -54,6 +54,14 @@ describe('texts', () => {
   it('indents JSON without changing long numbers', () => {
     expect(prettyJson('{"a":12345678901234567890,"b":[],"c":{"d":"x, y"}}')).toBe('{\n  "a": 12345678901234567890,\n  "b": [],\n  "c": {\n    "d": "x, y"\n  }\n}');
     expect(pretty(' not json ')).toBe('not json');
+  });
+  it('puts a request together with its headers the way Sculpt keeps it, and takes it apart, without changing long numbers', () => {
+    const [source, long] = ['{"id": 12345678901234567890, "s": "12345678901234567890", "n": -1.5}', '"id": 12345678901234567890'];
+    const whole = wrap(source, { h: '1' }, { p: 2 });
+    expect([whole.includes(long), unwrap(whole)]).toEqual([true, { source: '{\n  "id": 12345678901234567890,\n  "s": "12345678901234567890",\n  "n": -1.5\n}', headers: { h: '1' }, properties: { p: 2 } }]);
+    // XML and ISO lines stay a text, and nothing is an empty request.
+    expect([JSON.parse(wrap('<a/>', {}, {})).inputRequest, unwrap(wrap('<a/>', {}, {})).source, JSON.parse(wrap('', {}, {}))]).toEqual(['<a/>', '<a/>', { inputRequest: {}, inputHeaders: {}, additionalProperties: {} }]);
+    expect([unwrap(source), unwrap('{"inputRequest": {')]).toEqual([{ source, headers: {}, properties: {} }, { source: '{"inputRequest": {', headers: {}, properties: {} }]);
   });
   it('says how long ago', () => {
     const now = Date.parse('2026-12-22T12:00:00Z');

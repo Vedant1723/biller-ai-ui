@@ -117,6 +117,36 @@ describe('what someone works on', () => {
     expect([t.works.dirty(t.now()), t.now().settings]).toEqual([false, undefined]);
   });
 
+  it('is one record as JSON, exactly as it is live where nobody changed it', async () => {
+    const sample = '{"inputRequest":{"a":1},"inputHeaders":{},"additionalProperties":{}}';
+    const record = { id: 'x', flowName: 'acme-ke-Pay', tenantId: 'KE', url: 'https://a.example', requestTemplate: 'live $body.x', requestInput: sample, idealRequestOutput: '{ "x": 1 }', requestTransformationType: 'jsonToJson', responseTemplate: 'back', responsePayload: null, responseTransformationType: null };
+    const sides = { request: side('live ${body.x}'), response: side('back', { direction: 'RESPONSE', source: '{"made": "up"}', made: true, target: '' }) };
+    const open = vi.fn(async (part: View) => ({ ...side(part.template), ...part }));
+    const t = start({ live: async () => ({ kind: 'live', name: 'acme-ke-Pay', params: { id: 'acme-ke-Pay', tenantId: 'KE' }, record, sides }), open });
+    await t.works.openLive('KE', 'acme-ke-Pay', 'KE');
+    // Braces that the page completes, a sample that was made up and another layout are no change.
+    expect([t.works.raw(t.now()), t.works.dirty(t.now())]).toEqual([record, false]);
+    await t.works.edit(t.now(), 'request', { source: '{"a": 2}' });
+    expect([JSON.parse(t.works.raw(t.now())['requestInput'] as string).inputRequest, t.works.dirty(t.now())]).toEqual([{ a: 2 }, true]);
+    t.works.undo(t.now().id, 'request');
+    expect([t.works.raw(t.now()), t.works.dirty(t.now())]).toEqual([record, false]);
+  });
+
+  it('takes a record that someone wrote as JSON apart, and says what cannot be changed', async () => {
+    const record = { id: 'x', flowName: 'acme-ke-Pay', tenantId: 'KE', url: 'https://a.example', requestTemplate: 'live', requestInput: '{"a": 1}', requestTransformationType: 'JSONTOJSON' };
+    const open = vi.fn(async (part: View) => ({ ...side(part.template), ...part }));
+    const t = start({ live: async () => ({ kind: 'live', name: 'acme-ke-Pay', params: { id: 'acme-ke-Pay', tenantId: 'KE' }, record, sides: { request: side('live', { target: '' }) } }), open });
+    await t.works.openLive('KE', 'acme-ke-Pay', 'KE');
+    const { url: _, ...others } = record;
+    expect(await t.works.rewrite(t.now(), { ...others, id: 'y', flowName: 'z', namespace: 'n', requestTemplate: 'NEW', responseTemplate: 'BACK', responsePayload: '<a/>', responseTransformationType: 'XMLTOJSON' })).toEqual({ fixed: ['id', 'flowName'], failed: false });
+    expect([t.template(), t.template('response'), t.now().sides.response!.view.source_format, t.now().settings]).toEqual(['NEW', 'BACK', 'XML', { url: null, namespace: 'n' }]);
+    // Only what is different is read again, and nothing else is changed when that fails.
+    open.mockClear();
+    open.mockRejectedValueOnce(new Error('This is no template.'));
+    expect(await t.works.rewrite(t.now(), { ...t.works.raw(t.now()), status: 'DISABLED', requestTemplate: 'BAD' })).toEqual({ fixed: [], failed: true });
+    expect([open.mock.calls.length, t.template(), t.now().settings, t.desk.toast()!.text]).toEqual([1, 'NEW', { url: null, namespace: 'n' }, 'This is no template.']);
+  });
+
   it('goes back and forward through every change, and says what is not saved', async () => {
     const change = vi.fn(async (part: View, changes: object[]) => side(part.template + '+' + Object.values(changes[0])[0], { said: ['x now comes from b'] }));
     const t = start({ build: async () => built(), change });

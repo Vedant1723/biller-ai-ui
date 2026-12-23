@@ -16,6 +16,7 @@ import { KnowledgePage } from '../pages/knowledge';
 import { LivePage } from '../pages/live';
 import { PassesPage } from '../pages/passes';
 import { RecordPage } from '../pages/record';
+import { ReplicatePage } from '../pages/replicate';
 import { RoomPage } from '../pages/room';
 import { WorkPage } from '../pages/work';
 import { Box } from './box';
@@ -23,7 +24,6 @@ import { Code } from './code';
 import { doesOf } from './form';
 import { Learning } from './learning';
 import { Mark } from './mark';
-import { Replicate } from './replicate';
 import { valueOf } from './rule';
 import { slug } from './save';
 import { Tree } from './tree';
@@ -430,7 +430,7 @@ describe('all fields of a flow template', () => {
     read.dispatchEvent(new Event('change', { bubbles: true }));
     await ui.settle();
     expect(now()).toEqual({ url: 'https://b.example', status: 'DISABLED', requireValidation: false, serviceNames: ['ESB', 'USSD'], headers: { 'x-api-key': 'demo-key-not-real', 'x-till': '4' }, connectionDetails: { timeouts: { read: 45 } } });
-    expect([ui.text('.sides [role=tab]').at(-1), ui.text('.acts .main')]).toEqual(['All fields 6 changed', ['Save to Sculpt']]);
+    expect([ui.text('.sides [role=tab]').at(-2), ui.text('.acts .main')]).toEqual(['All fields 6 changed', ['Save to Sculpt']]);
     // A key never stays in this browser, and what is as it was is no change.
     expect(JSON.stringify(localStorage)).not.toContain('demo-key-not-real');
     await ui.click('.was', 'was https://a.example');
@@ -459,6 +459,68 @@ describe('all fields of a flow template', () => {
     await ui.click('.sides [role=tab]', 'All fields');
     await ui.click('#set-idealRequestOutput');
     expect([ui.root.querySelector('app-settings'), ui.text('app-pane [aria-selected=true]')]).toEqual([null, ['Partner’s request']]);
+  });
+});
+
+describe('a flow template as JSON', () => {
+  const record = { id: 'x1', flowName: 'acme-ke-Pay', tenantId: 'KE', status: 'ENABLED', url: 'https://a.example', headers: { 'x-api-key': '••••••' }, requestTemplate: 'T', requestInput: '{"inputRequest": {"a": "1"}, "inputHeaders": {}, "additionalProperties": {}}', requestTransformationType: 'JSONTOJSON', responseTemplate: null, optLock: 3 };
+  const live = (more: Partial<View> = {}) => work(view({ made: false, target: '', ...more }), { live: { id: 'acme-ke-Pay', tenantId: 'KE' }, record, name: 'acme-ke-Pay' });
+  const opening = { open: async (part: View) => ({ ...view(), ...part }) };
+  const box = (ui: { find: (s: string) => HTMLElement }) => ui.find('app-raw textarea') as HTMLTextAreaElement;
+  const write = async (ui: Awaited<ReturnType<typeof show>>, text: string) => {
+    box(ui).value = text;
+    box(ui).dispatchEvent(new Event('input', { bubbles: true }));
+    await ui.settle();
+  };
+  const now = () => TestBed.inject(Works).current()!;
+
+  it('is what Sculpt has, and is not lost while someone looks at another tab', async () => {
+    const ui = await show(WorkPage, opening, live());
+    await ui.click('.sides [role=tab]', 'JSON');
+    expect([JSON.parse(box(ui).value), ui.text('app-raw header p'), (ui.find('.acts .main') as HTMLButtonElement).disabled]).toEqual([record, ['The whole record as it is live in Kenya. You can change it here too.'], true]);
+    await write(ui, JSON.stringify({ ...record, status: 'DISABLED' }));
+    await ui.click('.sides [role=tab]', 'Request');
+    expect([ui.text('.sides [role=tab]').at(-1), now().settings]).toEqual(['JSON Not used yet', undefined]);
+    await ui.click('.sides [role=tab]', 'JSON');
+    expect(JSON.parse(box(ui).value).status).toBe('DISABLED');
+    await ui.click('app-raw .btn', 'Discard');
+    expect([JSON.parse(box(ui).value), ui.text('app-raw .btn')]).toEqual([record, ['Copy']]);
+  });
+  it('changes the template, the samples and every other field in one go', async () => {
+    const ui = await show(WorkPage, opening, live());
+    await ui.click('.sides [role=tab]', 'JSON');
+    const value = { ...record, status: 'DISABLED', timeout: 9, requestTemplate: 'NEW', requestInput: '{"inputRequest": {"a": "2"}, "inputHeaders": {"h": "1"}, "additionalProperties": {}}' };
+    await write(ui, JSON.stringify(value));
+    await ui.click('app-raw .btn', 'Use these changes');
+    await ui.settle(5);
+    const side = now().sides.request!;
+    expect([side.view.template, JSON.parse(side.view.source), side.view.headers, now().settings]).toEqual(['NEW', { a: '2' }, { h: '1' }, { status: 'DISABLED', timeout: 9 }]);
+    const shown = JSON.parse(box(ui).value);
+    expect([{ ...shown, requestInput: JSON.parse(shown.requestInput) }, ui.text('.sides [role=tab]').at(-2), ui.text('app-raw header p')]).toEqual([{ ...value, requestInput: JSON.parse(value.requestInput) }, 'All fields 2 changed', ['The whole record with your changes, which are not saved yet.']]);
+  });
+  it('goes along when someone saves, and cannot be saved with a mistake in it', async () => {
+    const draftTemplate = vi.fn(async () => ({ action: 'update', kind: 'template', opco: 'KE', params: {}, body: {}, changes: [{ path: 'status', before: 'ENABLED', after: 'DISABLED' }], fingerprint: '', missing: [], warnings: [], lines: {} }));
+    const ui = await show(WorkPage, { ...opening, draftTemplate, elsewhere: async () => ({ places: [] }) }, live());
+    await ui.click('.sides [role=tab]', 'JSON');
+    await write(ui, '{"status": ');
+    await ui.click('.sides [role=tab]', 'Request');
+    await ui.click('.acts .main');
+    expect([ui.root.querySelector('app-save'), ui.text('.sides [aria-selected=true]'), TestBed.inject(Desk).toast()!.text, (ui.find('app-raw .btn', 'Use these changes') as HTMLButtonElement).disabled]).toEqual([null, ['JSON'], 'The JSON has a mistake in it. Put it right or discard it first.', true]);
+    // Its name and what Sculpt keeps itself stay as they are.
+    await write(ui, JSON.stringify({ ...record, status: 'DISABLED', flowName: 'other', optLock: 9 }));
+    await ui.click('.acts .main');
+    await ui.settle(5);
+    expect([!!ui.root.querySelector('app-save'), now().settings, TestBed.inject(Desk).toast()!.text]).toEqual([true, { status: 'DISABLED' }, 'flowName and optLock cannot be changed in a live template. To have it under another name, replicate it.']);
+  });
+  it('says so when only a sample changes, and that can be saved too', async () => {
+    const draftTemplate = vi.fn(async () => ({ action: 'update', kind: 'template', opco: 'KE', params: {}, body: {}, changes: [{ path: 'requestInput', before: '', after: '' }], fingerprint: '', missing: [], warnings: [], lines: {} }));
+    const ui = await show(WorkPage, { ...opening, draftTemplate, elsewhere: async () => ({ places: [] }) }, live());
+    await TestBed.inject(Works).edit(now(), 'request', { source: '{"a": "3"}' });
+    await ui.settle();
+    expect(ui.text('.acts .main')).toEqual(['Save to Sculpt']);
+    await ui.click('.acts .main');
+    await ui.settle(5);
+    expect(ui.text('app-save .called')).toEqual(['The sample of our request changes.']);
   });
 });
 
@@ -566,107 +628,188 @@ describe('saving', () => {
   });
 });
 
-describe('replicating a template', () => {
-  const draft = (opco: string, more: Partial<Draft> = {}): Draft => ({ action: 'create', kind: 'template', opco, params: { id: `acme-${opco}`, tenantId: opco }, body: { flowName: `acme-${opco}`, url: 'https://a.example', headers: { Authorization: '••••••' } }, changes: [], fingerprint: '', missing: [], warnings: [], source: { opco: 'KE', id: 'acme-KE', tenantId: 'KE' }, ...more });
-  const copy = (opco: string, more: Partial<Copy> = {}): Copy => ({ opco, name: opco === 'UG' ? 'Uganda' : 'Rwanda', flow: `acme-${opco}`, tenant: opco, state: 'new', why: '', url: 'https://a.example', method: 'POST', headers: { Authorization: '••••••' }, comes: { url: 'same', headers: [] }, changed: [{ before: 'KES', after: 'UGX', count: 1 }], doubts: [], says: [], lines: { request: [{ kind: '-', text: 'KES' }, { kind: '+', text: 'UGX' }] }, draft: draft(opco), ...more });
-  const live = { live: { id: 'acme-KE', tenantId: 'KE' }, name: 'acme-KE', record: { headers: { Authorization: '••••••' } }, url: 'https://a.example' };
-  async function open(places: (to: { opco: string; name?: string }[]) => Copy[], answers: Record<string, unknown> = {}, to: string[] = []) {
-    const three = { ...status, opcos: [...status.opcos, { code: 'RW', name: 'Rwanda', currency: 'RWF' }] };
-    const ui = await show(Replicate, { replicate: async (_: string, __: unknown, ___: unknown, wanted: { opco: string; name?: string }[]) => ({ there: [], near: ['UG'], places: places(wanted) }), apply: async (d: Draft) => ({ kind: 'saved', reply: '', params: d.params }), ...answers }, () => (work(view(), live)(), TestBed.inject(Desk).status.set(three)), () => ({ work: TestBed.inject(Works).all()[0], to }));
-    return ui;
-  }
+const at = (hash: string) => () => ((location.hash = hash), window.dispatchEvent(new HashChangeEvent('hashchange')));
 
-  it('shows the template, where its partner is live, and prepares a country when it is chosen', async () => {
-    const ui = await open((to) => to.map((t) => copy(t.opco)));
-    expect(ui.text('.about')[0]).toContain('Live in Kenya Address POST https://a.example Request 2 fields, JSON to JSON Headers Authorization');
-    expect([ui.text('.where p'), ui.text('.chip')]).toEqual([['The partner is live in Uganda already.'], ['Rwanda', 'Uganda', 'Kenya, with another name']]);
+describe('replicating templates', () => {
+  type To = { opco: string; name?: string; tenant?: string; texts?: Record<string, string> };
+  const three = { ...status, opcos: [...status.opcos, { code: 'RW', name: 'Rwanda', currency: 'RWF' }] };
+  const names: Record<string, string> = { KE: 'Kenya', UG: 'Uganda', RW: 'Rwanda' };
+  const draft = (opco: string, more: Partial<Draft> = {}, flow = `acme-${opco}`): Draft => ({ action: 'create', kind: 'template', opco, params: { id: flow, tenantId: opco }, body: { flowName: flow, tenantId: opco, url: 'https://a.example', httpMethod: 'POST', headers: { Authorization: '••••••' } }, changes: [], fingerprint: '', missing: [], warnings: [], source: { opco: 'KE', id: 'acme-KE', tenantId: 'KE' }, ...more });
+  const copy = (opco: string, more: Partial<Copy> = {}): Copy => ({ opco, name: names[opco], flow: `acme-${opco}`, tenant: opco, state: 'new', why: '', url: 'https://a.example', method: 'POST', headers: { Authorization: '••••••' }, comes: { url: 'same', headers: [] }, changed: [{ before: 'KES', after: 'UGX', count: 1 }], doubts: [], says: [], lines: { request: [{ kind: '-', text: 'KES' }, { kind: '+', text: 'UGX' }] }, draft: draft(opco, {}, more.flow), ...more });
+  const said = { there: [], near: ['UG'], what: 'Process transaction', along: [] as object[] };
+  /** The page with a template, and what the backend prepares for a country. */
+  const open = (prepare: (to: To, id: string) => Copy, answers: Record<string, unknown> = {}, hash = '#/replicate/KE/acme-KE', before: () => void = () => undefined) =>
+    show(ReplicatePage, { replicate: async (_: string, { id }: { id: string }, __: unknown, to: To[]) => ({ ...said, places: to.map((t) => prepare(t, id)) }), apply: async (d: Draft) => ({ kind: 'saved', reply: '', params: d.params }), ...answers }, () => (at(hash)(), before(), TestBed.inject(Desk).status.set(three)));
+  const main = (ui: { find: (s: string) => HTMLElement }) => ui.find('.bar .btn') as HTMLButtonElement;
+  const input = async (ui: Awaited<ReturnType<typeof show>>, box: HTMLInputElement | HTMLTextAreaElement, value: string, ms = 0) => {
+    box.value = value;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    await ui.settle(ms);
+  };
+
+  it('are searched in every country, taken one by one or all together, and stand in the address', async () => {
+    const found = (opco: string, detail = '') => ({ kind: 'template', title: `acme-${opco}`, detail, opco, id: `acme-${opco}`, tenantId: opco, routeId: '' });
+    const ui = await open((t) => copy(t.opco), { find: async () => ({ items: [found('KE'), found('UG'), found('RW', 'Disabled in Sculpt')], total: 60, loading: false, countries: [], problem: '' }) }, '#/replicate');
+    expect(ui.text('article')).toEqual([]);
+    await input(ui, ui.find('#pick') as HTMLInputElement, 'acme', 160);
+    // As many as fit are listed, and the rest is counted. One that is switched off is not taken with the others.
+    expect([api['find'].mock.calls, ui.text('.opt'), ui.text('.foot')]).toEqual([[['acme', '', 'template', false, 40]], ['acme-KE Kenya', 'acme-UG Uganda', 'acme-RW Disabled Rwanda'], ['Take all 2 57 more are not shown. Type more of the name, or choose a country.']]);
+    await ui.click('.opt', 'acme-UG');
+    expect([location.hash, ui.text('ul.taken li')]).toEqual(['#/replicate/UG/acme-UG', ['acme-UG Uganda, Process transaction']]);
+    await ui.click('.opt', 'acme-UG');
+    expect(location.hash).toBe('#/replicate');
+    await ui.click('.foot .link', 'Take all 2');
+    expect(location.hash).toBe('#/replicate/KE/acme-KE/UG/acme-UG');
+    const country = ui.find('app-pick select') as HTMLSelectElement;
+    country.value = 'KE';
+    country.dispatchEvent(new Event('change'));
+    await ui.settle();
+    expect(api['find'].mock.calls.at(-1)).toEqual(['acme', 'KE', 'template', false, 40]);
+    await ui.key('#pick', 'Escape');
+    expect(ui.text('.opt')).toEqual([]);
+  });
+  it('that nobody knows yet are looked for in Sculpt itself, after a pause', async () => {
+    const find = vi.fn(async (_: string, __: string, ___: string, deep: boolean) => ({ items: deep ? [{ kind: 'template', title: 'new-KE', detail: '', opco: 'KE', id: 'new-KE', tenantId: 'KE' }] : [], total: deep ? 1 : 0, loading: false, countries: [], problem: '' }));
+    const ui = await open((t) => copy(t.opco), { find }, '#/replicate');
+    await input(ui, ui.find('#pick') as HTMLInputElement, 'new-KE', 160);
+    expect([find.mock.calls.length, ui.text('.opt')]).toEqual([1, []]);
+    await ui.settle(470);
+    expect([find.mock.calls.map((c) => c[3]), ui.text('.opt')]).toEqual([[false, true], ['new-KE Kenya']]);
+    await ui.key('#pick', 'Enter');
+    expect(location.hash).toBe('#/replicate/KE/new-KE');
+  });
+  it('say what each copy would be, once a country is chosen', async () => {
+    const ui = await open((t) => copy(t.opco));
+    expect([ui.text('ul.taken li'), ui.text('.chip'), ui.text('.next')]).toEqual([['acme-KE Kenya, Process transaction'], ['All 2 countries', 'Rwanda', 'Uganda', 'Kenya, with another name'], ['Now choose where to.']]);
     await ui.click('.chip', 'Uganda');
-    expect((ui.find('.place input.mono') as HTMLInputElement).value).toBe('acme-UG');
+    expect([ui.text('article h2'), (ui.find('.form input.mono') as HTMLInputElement).value]).toEqual([['Uganda'], 'acme-UG']);
     expect(ui.text('.note')).toEqual(['The same as in Kenya. Change it if the partner has another one in Uganda.', 'Authorization: the key of Kenya is used. Put in another one under Headers if Uganda has its own.', 'Changed for Uganda: KES UGX']);
-    await ui.click('.link', 'Look');
+    await ui.click('.head .link', 'Changes');
     expect(ui.text('app-lines')).toEqual(['- KES + UGX']);
   });
-  it('saves every country with what was changed for it, and says so', async () => {
-    const ui = await open((to) => to.map((t) => copy(t.opco)));
-    await ui.click('.link', 'All countries');
-    const [first] = ui.root.querySelectorAll<HTMLInputElement>('.pair input');
-    first.value = 'https://rw.example/pay';
-    first.dispatchEvent(new Event('input'));
+  it('go to all countries with one button, each with what was changed for it', async () => {
+    const ui = await open((t) => copy(t.opco));
+    await ui.click('.chip', 'All 2 countries');
+    // One call for all of them.
+    expect(api['replicate'].mock.calls.map((c) => (c[3] as To[]).map((t) => t.opco))).toEqual([[], ['RW', 'UG']]);
+    await input(ui, ui.find('.pair input', 'Address in Rwanda') as HTMLInputElement, 'https://rw.example/pay');
+    expect([main(ui).textContent, ui.text('.bar p')]).toEqual(['Replicate to Rwanda and Uganda', ['2 new']]);
+    main(ui).click();
     await ui.settle();
-    expect(ui.text('.btn.main')).toEqual(['Replicate to Rwanda and Uganda']);
-    await ui.click('.btn.main');
     const sent = api['apply'].mock.calls.map((c) => c[0] as Draft);
     expect(sent.map((d) => [d.opco, d.body['url'], d.source?.id])).toEqual([['RW', 'https://rw.example/pay', 'acme-KE'], ['UG', 'https://a.example', 'acme-KE']]);
-    expect(TestBed.inject(Desk).toast()?.text).toBe('Replicated to Rwanda and Uganda.');
+    expect([TestBed.inject(Desk).toast()?.text, ui.text('article .state'), main(ui).textContent]).toEqual(['Replicated to Rwanda and Uganda.', ['Saved', 'Saved'], 'Saved']);
+    await ui.click('.chip', 'All 2 countries');
+    expect(ui.text('article .state')).toEqual(['Saved', 'Saved']);
   });
-  it('keeps one that failed in sight, and tries it again', async () => {
+  it('can be looked at and changed as JSON, and the form says the same', async () => {
+    const ui = await open((t) => copy(t.name || t.opco === 'UG' ? 'UG' : t.opco, { flow: t.name || `acme-${t.opco}` }));
+    await ui.click('.chip', 'Uganda');
+    await ui.click('.head .link', 'JSON');
+    const box = () => ui.find('app-json textarea') as HTMLTextAreaElement;
+    const whole = JSON.parse(box().value);
+    expect(whole).toEqual({ flowName: 'acme-UG', tenantId: 'UG', url: 'https://a.example', httpMethod: 'POST', headers: { Authorization: '••••••' } });
+    await input(ui, box(), JSON.stringify({ ...whole, url: 'https://ug.example', extra: [1] }));
+    expect((ui.find('.pair input', 'Address in Uganda') as HTMLInputElement).value).toBe('https://ug.example');
+    await input(ui, ui.find('.pair input', 'Address in Uganda') as HTMLInputElement, 'https://other.example');
+    expect(JSON.parse(box().value)).toEqual({ ...whole, url: 'https://other.example', extra: [1] });
+    await input(ui, box(), '{\n"url": \n}');
+    expect([ui.text('app-json [role=alert]')[0], ui.text('.bar p'), main(ui).disabled]).toEqual([expect.stringMatching(/^Line [23] has a mistake in it\. It is used as soon as it is right\.$/), ['The JSON for Uganda has a mistake in it.'], true]);
+    // Another name in it is asked for, like in the form. What is taken out is not sent.
+    await input(ui, box(), JSON.stringify({ flowName: 'mine', tenantId: 'UG', url: 'https://other.example', httpMethod: 'POST', extra: [1] }), 420);
+    expect(api['replicate'].mock.calls.at(-1)![3]).toEqual([{ opco: 'UG', name: 'mine', tenant: 'UG', texts: {} }]);
+    main(ui).click();
+    await ui.settle();
+    expect((api['apply'].mock.calls[0][0] as Draft).body).toEqual({ flowName: 'mine', tenantId: 'UG', url: 'https://other.example', httpMethod: 'POST', extra: [1] });
+  });
+  it('keep one that failed in sight, and try it again', async () => {
     let bad = true;
-    const ui = await open((to) => to.map((t) => copy(t.opco)), { apply: async (d: Draft) => { if (d.opco === 'UG' && bad) throw new Error('Uganda did not answer.'); return { kind: 'saved', reply: '', params: d.params }; } });
-    await ui.click('.link', 'All countries');
-    await ui.click('.btn.main');
-    expect([ui.text('.place .state'), ui.text('.place .say p')]).toEqual([['Saved', 'New there'], ['Uganda did not answer.']]);
+    const ui = await open((t) => copy(t.opco), { apply: async (d: Draft) => { if (d.opco === 'UG' && bad) throw new Error('Uganda did not answer.'); return { kind: 'saved', reply: '', params: d.params }; } });
+    await ui.click('.chip', 'All 2 countries');
+    main(ui).click();
+    await ui.settle();
+    expect([ui.text('article .state'), ui.text('article .say p'), TestBed.inject(Desk).toast()?.text]).toEqual([['Saved', 'New there'], ['Uganda did not answer.'], '1 saved, 1 not. The reason is shown at each.']);
     bad = false;
-    await ui.click('.btn.main');
+    main(ui).click();
+    await ui.settle();
     expect(api['apply'].mock.calls.map((c) => (c[0] as Draft).opco)).toEqual(['RW', 'UG', 'UG']);
   });
-  it('asks again when the name is changed, and does not save a name that is taken', async () => {
-    const ui = await open((to) => to.map((t) => (t.name === 'free' ? copy(t.opco, { flow: 'free', draft: draft(t.opco) }) : copy(t.opco, { state: 'taken', why: 'Give this one another name.', draft: null }))));
+  it('are asked for again when the name is changed, and a name that is taken is not saved', async () => {
+    const ui = await open((t) => (t.name === 'free' ? copy('KE', { flow: 'free' }) : copy('KE', { state: 'taken', why: 'Give this one another name.', draft: null })));
     await ui.click('.chip', 'with another name');
-    expect([ui.text('.place .state'), (ui.find('.btn.main') as HTMLButtonElement).disabled]).toEqual([['Give this one another name.'], true]);
-    await ui.type('.place input.mono', 'free');
-    await ui.settle(420);
-    expect([ui.text('.place .state'), ui.text('.btn.main')]).toEqual([['New there'], ['Replicate to Kenya']]);
+    expect([ui.text('article .state'), main(ui).disabled]).toEqual([['Give this one another name.'], true]);
+    await input(ui, ui.find('.form input.mono') as HTMLInputElement, 'free', 420);
+    expect([ui.text('article .state'), main(ui).textContent]).toEqual([['New there'], 'Replicate to Kenya']);
   });
-  it('lets someone write a text differently where it still names the other country', async () => {
-    const said = { text: 'Kenya Power bill', instead: 'Uganda Power bill' };
-    const ui = await open((to) => to.map((t) => {
-      const mine = (t as { texts?: Record<string, string> }).texts ?? {};
-      return copy(t.opco, { says: mine[said.text] === undefined ? [said] : [], changed: [{ before: 'KES', after: 'UGX', count: 1 }, ...Object.entries(mine).map(([before, after]) => ({ before, after, count: 1 }))] });
-    }), {}, ['UG']);
+  it('can say a text differently where it still names the other country', async () => {
+    const kenya = { text: 'Kenya Power bill', instead: 'Uganda Power bill' };
+    const ui = await open((t) => copy(t.opco, { says: t.texts?.[kenya.text] === undefined ? [kenya] : [], changed: [{ before: 'KES', after: 'UGX', count: 1 }, ...Object.entries(t.texts ?? {}).map(([before, after]) => ({ before, after, count: 1 }))] }));
+    await ui.click('.chip', 'Uganda');
     expect(ui.text('.note').at(-1)).toBe('It still says “Kenya Power bill”. Change it');
     await ui.click('.note .link', 'Change it');
-    const box = () => ui.find('.place input', 'Instead of “Kenya Power bill” in Uganda') as HTMLInputElement;
+    const box = () => ui.find('article input', 'Instead of “Kenya Power bill” in Uganda') as HTMLInputElement;
     expect(box().value).toBe('Uganda Power bill');
-    box().value = 'Umeme bill';
-    box().dispatchEvent(new Event('input'));
-    await ui.settle(420);
+    await input(ui, box(), 'Umeme bill', 420);
     // It stays where it is while someone writes, and is not said twice.
     expect([api['replicate'].mock.calls.at(-1)![3], box().value, ui.text('.swaps')]).toEqual([[{ opco: 'UG', name: '', tenant: '', texts: { 'Kenya Power bill': 'Umeme bill' } }], 'Umeme bill', ['Changed for Uganda: KES UGX']]);
-    await ui.click('.place .btn', 'Leave it');
+    await ui.click('article .btn', 'Leave it');
     await ui.settle(420);
-    expect([api['replicate'].mock.calls.at(-1)![3][0].texts, ui.text('.note').at(-1)]).toEqual([{}, 'It still says “Kenya Power bill”. Change it']);
+    expect([(api['replicate'].mock.calls.at(-1)![3] as To[])[0].texts, ui.text('.note').at(-1)]).toEqual([{}, 'It still says “Kenya Power bill”. Change it']);
   });
-  it('replaces only the texts where it is live already, and leaves alone what is the same', async () => {
-    const ui = await open((to) => to.map((t) => (t.opco === 'UG' ? copy('UG', { state: 'there', comes: { url: 'live' }, draft: draft('UG', { action: 'update' }) }) : copy('RW', { state: 'same', lines: {}, draft: null }))), {}, ['UG', 'RW']);
-    expect(ui.text('.place .state')).toEqual(['Live there already. Its request template is replaced', 'The same is live there already']);
-    expect(ui.root.querySelectorAll('.place .row').length).toBe(1);
-    await ui.click('.btn.main', 'Replicate to Uganda');
+  it('replace what is live there only when someone says so, and leave alone what is the same', async () => {
+    const live = { state: 'there' as const, comes: { url: 'live' as const }, draft: draft('UG', { action: 'update' }) };
+    const ui = await open((t) => (t.opco === 'UG' ? copy('UG', live) : copy('RW', { state: 'same', off: true, lines: {}, draft: null })));
+    await ui.click('.chip', 'All 2 countries');
+    expect([ui.text('article .state'), main(ui).disabled]).toEqual([['The same is there already, but disabled', 'Live there already, and stays as it is'], true]);
+    await ui.click('.head .link', 'Replace it');
+    expect([ui.text('article .state').at(-1), main(ui).textContent]).toEqual(['Its request template is replaced', 'Replicate to Uganda']);
+    // Its name and state are its own there.
+    expect(ui.text('.form .row > span')).toEqual(['Address']);
+    main(ui).click();
+    await ui.settle();
     expect(api['apply']).toHaveBeenCalledTimes(1);
   });
-  it('takes the other templates of the partner along, and never replaces one that is live without being told', async () => {
-    const [mine, lookup] = [(to: { opco: string }[]) => to.map((t) => copy(t.opco)), (to: { opco: string }[]) => to.map((t) => (t.opco === 'UG' ? copy('UG', { flow: 'acme-ug-Lookup', state: 'there', comes: { url: 'live' }, draft: draft('UG', { action: 'update' }) }) : copy('RW', { flow: 'acme-rw-Lookup' })))];
-    const replicate = async (_: string, params: { id: string }, __: unknown, to: { opco: string }[]) => ({ there: [], near: ['UG'], what: 'Process transaction', along: [{ flow: 'acme-ke-Lookup', tenant: 'KE', name: 'Customer details' }], places: params.id === 'acme-ke-Lookup' ? lookup(to) : mine(to) });
-    const ui = await open(() => [], { replicate }, ['RW']);
-    expect([ui.text('.place h3'), ui.text('.what'), ui.text('.btn.main')]).toEqual([['Rwanda'], [], ['Replicate to Rwanda']]);
-    await ui.click('.chip', 'Customer details');
-    expect([ui.text('.what'), ui.text('.btn.main')]).toEqual([['Process transaction', 'Customer details'], ['Replicate 2 templates to Rwanda']]);
+  it('are several at once, a card for each country, and the others of a partner are only offered', async () => {
+    const answers = (id: string, to: To[]) => ({ ...said, along: id === 'acme-KE' ? [{ flow: 'acme-ke-Lookup', tenant: 'KE', name: 'Customer details' }] : [{ flow: 'acme-KE', tenant: 'KE', name: 'Process transaction' }], places: to.map((t) => (id === 'acme-KE' ? copy(t.opco) : t.opco === 'UG' ? copy('UG', { flow: 'acme-ug-Lookup', state: 'there', draft: draft('UG', { action: 'update' }, 'acme-ug-Lookup') }) : copy('RW', { flow: 'acme-rw-Lookup' }))) });
+    const ui = await open(() => copy('RW'), { replicate: async (_: string, { id }: { id: string }, __: unknown, to: To[]) => answers(id, to) });
+    await ui.click('.chip', 'Rwanda');
+    expect([ui.text('ul.taken li').length, ui.text('.small')[0], main(ui).textContent]).toEqual([1, 'The partner has 1 more live template there. Add it', 'Replicate to Rwanda']);
+    await ui.click('.small .link', 'Add it');
+    expect([location.hash, main(ui).textContent]).toEqual(['#/replicate/KE/acme-KE/KE/acme-ke-Lookup', 'Replicate 2 templates to Rwanda']);
     // One call for each template, with only its new countries.
     await ui.click('.chip', 'Uganda');
-    expect(api['replicate'].mock.calls.slice(-2).map((c) => [c[1].id, c[3].map((t: { opco: string }) => t.opco)])).toEqual([['acme-KE', ['UG']], ['acme-ke-Lookup', ['UG']]]);
-    expect([ui.text('.place .state'), ui.text('.btn.main')]).toEqual([['New there', 'New there', 'New there', 'Live there already, and stays as it is'], ['Replicate 3 templates to Rwanda and Uganda']]);
-    await ui.click('.place .link', 'Replace it');
-    expect(ui.text('.btn.main')).toEqual(['Replicate 4 templates to Rwanda and Uganda']);
-    await ui.click('.place .ico', 'Leave out Uganda, Customer details');
-    await ui.click('.btn.main');
-    expect(api['apply'].mock.calls.map((c) => (c[0] as Draft).opco)).toEqual(['RW', 'RW', 'UG']);
-    expect(TestBed.inject(Desk).toast()?.text).toBe('Replicated 3 templates to Rwanda and Uganda.');
+    expect(api['replicate'].mock.calls.slice(-2).map((c) => [c[1].id, (c[3] as To[]).map((t) => t.opco)])).toEqual([['acme-KE', ['UG']], ['acme-ke-Lookup', ['UG']]]);
+    expect([ui.text('.place h2'), ui.text('article .state'), ui.text('.bar p')]).toEqual([['Rwanda 2 new', 'Uganda 1 new, 1 live there already'], ['New there', 'New there', 'New there', 'Live there already, and stays as it is'], ['3 new']]);
+    await ui.click('article .ico', 'Leave out Rwanda, acme-ke-Lookup');
+    main(ui).click();
+    await ui.settle();
+    expect(api['apply'].mock.calls.map((c) => (c[0] as Draft).params.id)).toEqual(['acme-RW', 'acme-UG']);
+    expect(TestBed.inject(Desk).toast()?.text).toBe('Replicated to Rwanda and Uganda.');
   });
-  it('shows only the names when there are many countries', async () => {
-    const ui = await open((to) => to.map((t) => copy(t.opco)), {}, ['UG', 'RW']);
+  it('are saved once when the same one was chosen in two countries', async () => {
+    const ui = await open((t) => copy(t.opco), {}, '#/replicate/KE/acme-KE/UG/acme-UG');
+    await ui.click('.chip', 'Rwanda');
+    expect([ui.text('article .state'), ui.text('.place h2'), main(ui).textContent]).toEqual([['New there', 'Not needed, the copy of acme-KE has this name'], ['Rwanda 1 new'], 'Replicate to Rwanda']);
+    main(ui).click();
+    await ui.settle();
+    expect(api['apply']).toHaveBeenCalledTimes(1);
+  });
+  it('show only a line each when there are many, and everything about one with a click', async () => {
+    const ui = await open((t) => copy(t.opco));
+    await ui.click('.chip', 'All 2 countries');
     await ui.click('.chip', 'with another name');
-    expect([ui.text('.place .name').length, ui.root.querySelectorAll('.place input').length]).toEqual([3, 0]);
-    await ui.click('.place .link', 'Edit');
-    expect(ui.root.querySelectorAll('.place .pair input').length).toBe(1);
+    expect([ui.text('article .name').length, ui.root.querySelectorAll('article input').length, ui.text('article .look')]).toEqual([3, 0, ['1 thing to look at', '1 thing to look at', '1 thing to look at']]);
+    await ui.click('article .link', 'Edit');
+    expect(ui.root.querySelectorAll('article .pair input').length).toBe(1);
+  });
+  it('take along what someone changed and did not save, unless they want it as it is live', async () => {
+    const changed = work(view({ template: 'NEW' }), { live: { id: 'acme-KE', tenantId: 'KE' }, name: 'acme-KE', settings: { status: 'DISABLED' } });
+    const ui = await open((t) => copy(t.opco), {}, '#/replicate/KE/acme-KE', () => (changed(), at('#/replicate/KE/acme-KE')()));
+    await ui.click('.chip', 'Uganda');
+    const last = () => api['replicate'].mock.calls.at(-1)!;
+    expect([ui.text('.own'), (last()[2] as { template: string }[]).map((p) => p.template), last()[4]]).toEqual([['with your changes that are not saved yet Use it as it is live'], ['NEW'], { status: 'DISABLED' }]);
+    await ui.click('.own .link', 'Use it as it is live');
+    expect([ui.text('.own'), last()[2], last()[4]]).toEqual([['as it is live Use my changes'], [], {}]);
   });
 });
 
@@ -684,12 +827,12 @@ describe('where saving is switched off', () => {
     expect([ui.text('.called b'), disabled(ui, 'app-save .btn.main')]).toEqual([['acme-ke-Pay'], true]);
   });
   it('a replication can be looked at, and its button does not pretend to do something', async () => {
-    const copy = { opco: 'UG', name: 'Uganda', flow: 'acme-ug', tenant: 'UG', state: 'new', why: '', url: 'https://a.example', method: 'POST', headers: {}, comes: { url: 'same', headers: [] }, changed: [], doubts: [], says: [], lines: {}, draft };
+    const copy = { opco: 'UG', name: 'Uganda', flow: 'acme-ug', tenant: 'UG', state: 'new', why: '', url: 'https://a.example', method: 'POST', headers: {}, comes: { url: 'same', headers: [] }, changed: [], doubts: [], says: [], lines: {}, draft: { ...draft, body: { url: 'https://a.example' } } };
     const apply = vi.fn();
-    const ui = await show(Replicate, { replicate: async () => ({ there: [], near: [], places: [copy] }), apply }, off(work(view(), { live: { id: 'acme-ke' }, name: 'acme-ke' })), () => ({ work: TestBed.inject(Works).all()[0], to: ['UG'] }));
-    await ui.settle();
+    const ui = await show(ReplicatePage, { replicate: async (_: string, __: unknown, ___: unknown, to: unknown[]) => ({ there: [], near: [], places: to.length ? [copy] : [] }), apply }, off(at('#/replicate/KE/acme-ke')));
+    await ui.click('.chip', 'Uganda');
     expect([ui.text('.say'), ui.text('.btn.main'), disabled(ui, '.btn.main')]).toEqual([[note], ['Replicate to Uganda'], true]);
-    (ui.find('form') as HTMLFormElement).dispatchEvent(new Event('submit', { cancelable: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, cancelable: true }));
     await ui.settle();
     expect(apply).not.toHaveBeenCalled();
   });
@@ -1041,8 +1184,6 @@ describe('the one box', () => {
 });
 
 describe('a partner', () => {
-  const at = (hash: string) => () => ((location.hash = hash), window.dispatchEvent(new HashChangeEvent('hashchange')));
-
   it('is shown in every country, and what is missing somewhere is put there from here', async () => {
     const live = (opco: string, flow: string, off = false) => ({ opco, flow, tenant: opco, off });
     const partner = { id: 'acme', name: 'Acme', countries: ['KE', 'UG'], templates: 3, apis: [{ api: 'ProcessTxn', name: 'Pay', live: [live('KE', 'acme-ke-ProcessTxn'), live('UG', 'acme-ug-ProcessTxn', true)] }, { api: 'LookupDetails', name: 'Look up', live: [live('KE', 'acme-ke-LookupDetails')] }], billers: [{ opco: 'KE', code: 'acme-ke', name: 'Acme', off: false }] };
@@ -1050,7 +1191,7 @@ describe('a partner', () => {
     const ui = await show(LivePage, { partner: async () => partner }, () => (at('#/live/acme')(), vi.spyOn(TestBed.inject(Works), 'replicate').mockImplementation(replicate)));
     expect([ui.text('h1'), ui.text('header p'), ui.text('thead th'), ui.text('tbody tr')]).toEqual([['Acme'], ['3 live templates in Kenya and Uganda'], ['API', 'Kenya', 'Uganda'], ['Pay acme-ke-ProcessTxn acme-ug-ProcessTxn Disabled', 'Look up acme-ke-LookupDetails Replicate here']]);
     await ui.click('td .btn', 'Replicate here');
-    expect(replicate).toHaveBeenCalledWith('KE', 'acme-ke-LookupDetails', 'KE', ['UG']);
+    expect(replicate).toHaveBeenCalledWith([live('KE', 'acme-ke-LookupDetails')], ['UG']);
     expect(ui.text('section li')).toEqual(['Acme Kenya acme-ke']);
   });
   it('goes to a new country with everything it has, as after a click in the control room', async () => {
@@ -1064,9 +1205,9 @@ describe('a partner', () => {
     to.dispatchEvent(new Event('change'));
     await ui.settle();
     expect([location.hash, ui.text('thead th'), ui.text('.new p')]).toEqual(['#/live/acme/UG', ['API', 'Kenya', 'Uganda'], ['It is not live in Uganda yet. Both templates of Kenya can be put there, with the currency, dialling code and names of Uganda.']]);
-    // The payment is opened, and the others go along. What is switched off stays.
+    // The payment comes first. What is switched off stays.
     await ui.click('.new .btn', 'Replicate both to Uganda');
-    expect(replicate).toHaveBeenCalledWith('KE', 'acme-ke-ProcessTxn', 'KE', ['UG'], true);
+    expect(replicate).toHaveBeenCalledWith([{ ...live('KE', 'acme-ke-ProcessTxn'), api: 'ProcessTxn' }, { ...live('KE', 'acme-ke-LookupDetails'), api: 'LookupDetails' }], ['UG']);
     await ui.click('.new .btn', 'Not now');
     expect(ui.text('thead th')).toEqual(['API', 'Kenya']);
   });
@@ -1547,6 +1688,26 @@ describe('testing a template', () => {
     expect(opened.mock.calls.at(-1)![0]).toMatchObject({ source: '{\n  "a": 7\n}', headers: { 'x-country': 'KE', 'x-till': '4' }, properties: { code: 'K' } });
   });
 
+  it('takes the request, its headers and additional properties as one JSON, and apart', async () => {
+    const test = bench();
+    const ui = await open(test);
+    await ui.click('.in .link', 'As one JSON');
+    const box = () => ui.find('.in textarea') as HTMLTextAreaElement;
+    expect([JSON.parse(box().value), ui.root.querySelectorAll('.in textarea').length]).toEqual([{ inputRequest: { a: '1' }, inputHeaders: {}, additionalProperties: {} }, 1]);
+    const text = '{"inputRequest": {"a": "2"},\n"inputHeaders": {"h": "x"}, "additionalProperties": {"p": 1}}';
+    box().value = text;
+    box().dispatchEvent(new Event('input', { bubbles: true }));
+    await ui.settle();
+    // It stays the way it was typed.
+    expect(box().value).toBe(text);
+    await ui.click('.in .main');
+    expect(test.mock.lastCall![1]).toEqual([expect.objectContaining({ source: '{\n  "a": "2"\n}', headers: { h: 'x' }, properties: { p: 1 } })]);
+    await ui.click('.in .link', 'Show them apart');
+    expect([...ui.root.querySelectorAll<HTMLTextAreaElement>('.in textarea')].map((t) => JSON.parse(t.value))).toEqual([{ a: '2' }, { h: 'x' }, { p: 1 }]);
+    await ui.click('.in .link', 'As one JSON');
+    await ui.click('.in .link', 'Undo my changes');
+    expect(JSON.parse(box().value).inputRequest).toEqual({ a: '1' });
+  });
   it('puts one thing right, or everything at once, also where a field needs two changes', async () => {
     const template = 'é𝒳${a} ${b}';
     // b needs a second change once the first is made. Its place is counted in characters, not in pairs of bytes.

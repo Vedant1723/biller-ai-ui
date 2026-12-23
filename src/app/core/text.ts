@@ -104,18 +104,33 @@ export function pretty(text: string): string {
   }
 }
 
+/** JSON.parse rounds numbers with many digits, such as an account number. In between they are texts, so that every digit stays. */
+const LONG = /"(?:\\.|[^"\\])*"|-?\d[\d.eE+-]{15,}/g;
+const exactly = (text: string) => JSON.parse(text.replace(LONG, (token) => (token.startsWith('"') ? token : `"\\u0000${token}"`))) as unknown;
+const written = (value: unknown) => JSON.stringify(value, null, 2).replace(/"\\u0000([^"]*)"/g, '$1');
+
 /** A request with its headers and additional properties, the way Sculpt keeps a sample, taken apart. Anything else is the request itself. */
 export function unwrap(text: string): { source: string; headers: Json; properties: Json } {
   try {
-    const whole = /"inputRequest"/.test(text) ? (JSON.parse(text) as Json) : null;
+    const whole = /"inputRequest"/.test(text) ? (exactly(text) as Json) : null;
     if (whole && 'inputRequest' in whole) {
       const body = whole['inputRequest'];
-      return { source: typeof body === 'string' ? body : JSON.stringify(body ?? {}, null, 2), headers: (whole['inputHeaders'] as Json) ?? {}, properties: (whole['additionalProperties'] as Json) ?? {} };
+      return { source: typeof body === 'string' ? body : written(body ?? {}), headers: JSON.parse(written(whole['inputHeaders'] ?? {})) as Json, properties: JSON.parse(written(whole['additionalProperties'] ?? {})) as Json };
     }
   } catch {
     // It is no JSON, so it is a request in another format, or has a mistake that is reported elsewhere.
   }
   return { source: text, headers: {}, properties: {} };
+}
+/** The other way round: a request with what comes along with it, as one JSON the way Sculpt keeps it. */
+export function wrap(source: string, headers: Json, properties: Json): string {
+  let body: unknown = source;
+  try {
+    body = exactly(source.trim() || '{}');
+  } catch {
+    // XML, ISO lines, or JSON with a mistake in it: it stays a text.
+  }
+  return written({ inputRequest: body, inputHeaders: headers, additionalProperties: properties });
 }
 /** {"name": "value"} as someone typed it. null: it is something else. */
 export function object(text: string): Json | null {

@@ -22,7 +22,7 @@ const list = (names: string[]) => new Intl.ListFormat('en-GB').format(names);
           <div class="say new"><app-icon name="copy" />
             @if (from(); as f) {
               <p>It is not live in {{ desk.country(c) }} yet. {{ f.live.length === 1 ? 'Its template' : f.live.length === 2 ? 'Both templates' : 'All ' + f.live.length + ' templates' }} of {{ desk.country(f.opco) }} can be put there, with the currency, dialling code and names of {{ desk.country(c) }}.</p>
-              <button class="btn main" (click)="works.replicate(f.opco, f.live[0].flow, f.live[0].tenant, [c], true)">Replicate {{ f.live.length === 1 ? 'it' : f.live.length === 2 ? 'both' : 'all ' + f.live.length }} to {{ desk.country(c) }}</button>
+              <button class="btn main" (click)="works.replicate(f.live, [c])">Replicate {{ f.live.length === 1 ? 'it' : f.live.length === 2 ? 'both' : 'all ' + f.live.length }} to {{ desk.country(c) }}</button>
             } @else { <p>It is not live in {{ desk.country(c) }} yet, and everything it has is switched off.</p> }
             <button class="btn" (click)="nav.go('live', p.id)">Not now</button></div>
         }
@@ -31,9 +31,9 @@ const list = (names: string[]) => new Intl.ListFormat('en-GB').format(names);
             <thead><tr><th scope="col">API</th>@for (c of columns(); track c) { <th scope="col" [class.fresh]="c === fresh()">{{ desk.country(c) }}</th> }</tr></thead>
             <tbody>
               @for (a of p.apis; track a.api) {
-                <tr><th scope="row">{{ a.name }}</th>
+                <tr><th scope="row" [class.mono]="a.known === false">{{ a.name }}</th>
                   @for (c of columns(); track c) {
-                    <td [class.fresh]="c === fresh()">@for (t of at(a.live, c); track t.flow) { <button class="link mono" [title]="t.flow" (click)="works.openLive(t.opco, t.flow, t.tenant)">{{ t.flow }}</button>@if (t.off) { <span class="state off">Disabled</span> } } @empty { <button class="btn plain" [title]="'Put ' + a.live[0].flow + ' there too'" (click)="works.replicate(a.live[0].opco, a.live[0].flow, a.live[0].tenant, [c])"><app-icon name="plus" />Replicate here</button> }</td>
+                    <td [class.fresh]="c === fresh()">@for (t of at(a.live, c); track t.flow) { <button class="link mono" [title]="t.flow" (click)="works.openLive(t.opco, t.flow, t.tenant)">{{ t.flow }}</button>@if (t.off) { <span class="state off">Disabled</span> } } @empty { <button class="btn plain" [title]="'Put ' + a.live[0].flow + ' there too'" (click)="works.replicate([a.live[0]], [c])"><app-icon name="plus" />Replicate here</button> }</td>
                   }
                 </tr>
               }

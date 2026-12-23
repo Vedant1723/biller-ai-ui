@@ -89,7 +89,7 @@ export class Records {
     const context = this.context();
     const answer = await this.desk.run('Looking', () => this.api.ask(text, this.desk.opco(), context, pending ?? null));
     if (!answer) return;
-    if (answer.replicate) return void this.works.replicate(answer.replicate.opco, answer.replicate.params.id, answer.replicate.params.tenantId, answer.replicate.to);
+    if (answer.replicate) return this.works.replicate([{ opco: answer.replicate.opco, flow: answer.replicate.params.id, tenant: answer.replicate.params.tenantId || answer.replicate.opco }], answer.replicate.to);
     if (answer.kind === 'trace' && answer.params) {
       this.take(answer, 'biller', answer.opco!, answer.params);
       return this.nav.go('biller', answer.opco!, answer.params.id);

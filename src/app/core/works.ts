@@ -2,11 +2,11 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { Api, partOf } from './api';
 import { HIDDEN } from './fields';
 import { Desk } from './desk';
-import { Answer, Asked, Built, Change, Draft, Json, Params, Part, Remark, Side, Twin, View } from './models';
+import { Answer, Asked, Built, Change, Draft, Json, Params, Part, Remark, Side, Source, Twin, View } from './models';
 import { nice } from './labels';
 import { Nav } from './nav';
 import { Session } from './session';
-import { leaf, unwrap } from './text';
+import { leaf, pretty, unwrap, wrap } from './text';
 
 export const SIDES: Side[] = ['request', 'response'];
 export type Ours = Partial<Record<Side, string>>;
@@ -59,8 +59,44 @@ export interface Work {
   complete?: boolean;
   /** Other fields of the flow template that someone changed, by their name in Sculpt. */
   settings?: Json;
+  /** Someone changed a sample of this live template. */
+  sampled?: boolean;
 }
 type Kept = Omit<Work, 'sides' | 'record'> & { sides: Partial<Record<Side, { part: Part; first: string; failure?: string }>> };
+
+/** The fields of a template record that hold a side: its template, sample, expected output and type. */
+export const RECORD: Record<Side, [string, string, string, string]> = {
+  request: ['requestTemplate', 'requestInput', 'idealRequestOutput', 'requestTransformationType'],
+  response: ['responseTemplate', 'responsePayload', 'responseIdealResponse', 'responseTransformationType'],
+};
+const TEXT_KEYS = Object.values(RECORD).flat();
+/** Set by Sculpt itself. */
+export const MANAGED = /^(?:id|_id|opt[lL]ock|created|updated|lastModified)/;
+const text = (value: unknown) => (typeof value === 'string' ? value : value === null || value === undefined ? '' : JSON.stringify(value, null, 2));
+/** The same sample, however it is laid out. */
+function alike(a: string, b: string): boolean {
+  const [one, two] = [a, b].map((t) => (/^\{\s*\}$/.test(t.trim()) ? '' : t.trim()));
+  if (one === two || !one || !two) return one === two;
+  try {
+    return pretty(one) === pretty(two) || (!/\d{16}/.test(one + two) && JSON.stringify(JSON.parse(one)) === JSON.stringify(JSON.parse(two)));
+  } catch {
+    return false;
+  }
+}
+/** JSONTOXML as Sculpt writes it. Nothing, or something unknown, is JSON to JSON. */
+const typeOf = (kind: unknown) => /^(?:JSON|XML|ISO)TO(?:JSON|XML|ISO)$/.exec(text(kind).toUpperCase())?.[0] ?? 'JSONTOJSON';
+
+/** A live template by its country, tenant and name: KE/acme-ke-Pay, or KE@OTHER/acme-ke-Pay. */
+const placeOf = (source: Source) => source.opco + (source.tenant && source.tenant !== source.opco ? '@' + source.tenant : '');
+export const idOf = (source: Source) => `${placeOf(source)}/${source.flow}`;
+export function sourceOf(id: string): Source {
+  const at = id.indexOf('/');
+  const [opco, tenant] = id.slice(0, at).split('@');
+  return { opco, tenant: tenant || opco, flow: id.slice(at + 1) };
+}
+/** Templates in the address of a page, and back: two parts for each. */
+export const pathOf = (sources: Source[]) => sources.flatMap((s) => [placeOf(s), s.flow]);
+export const sourcesIn = (parts: string[]) => parts.flatMap((part, i) => (i % 2 === 0 && parts[i + 1] ? [sourceOf(`${part}/${parts[i + 1]}`)] : []));
 
 const KEY = 'biller-ai.works';
 const MOST = 40;
@@ -71,7 +107,7 @@ const other = (a: unknown, b: unknown) => JSON.stringify(a ?? null) !== JSON.str
 const OWN = /^(?:(?:request|response)Template|requestInput|responsePayload|idealRequestOutput|responseIdealResponse|(?:request|response)TransformationType|flowName|tenantId|reason|_?id|opt[lL]ock|version|(?:created|updated|lastModified)\w*)$/;
 const SECRET = /authori[sz]ation|api-?_?key|secret|token|password|passwd|credential|subscription-?key/i;
 /** A key or a password that someone typed. It is never kept in this browser. */
-const typedSecret = (value: unknown, key = ''): boolean => (value && typeof value === 'object' ? Object.entries(value).some(([name, inner]) => typedSecret(inner, Array.isArray(value) ? key : name)) : SECRET.test(key) && typeof value === 'string' && value !== '' && value !== HIDDEN);
+export const typedSecret = (value: unknown, key = ''): boolean => (value && typeof value === 'object' ? Object.entries(value).some(([name, inner]) => typedSecret(inner, Array.isArray(value) ? key : name)) : SECRET.test(key) && typeof value === 'string' && value !== '' && value !== HIDDEN);
 /** Without a field that has one: an empty value in its place would be saved over the live one. */
 const discreet = (settings: Json) => Object.fromEntries(Object.entries(settings).filter(([key, value]) => !typedSecret(value, key)));
 
@@ -107,8 +143,8 @@ export class Works {
   readonly current = computed(() => (this.nav.page() === 't' ? this.all().find((w) => w.id === this.nav.parts()[0]) : undefined));
   /** Our own request that was pasted on its own, waiting for the partner's sample. */
   readonly ours = signal('');
-  /** The window for replicating the open template: the countries that were named already, and whether everything of the partner goes along. */
-  readonly copying = signal<{ to: string[]; all?: boolean } | null>(null);
+  /** The countries that someone named already, on the way to the page for replicating. */
+  readonly copying = signal<string[] | null>(null);
   /** Sides whose table and output still have to be read again after a reload. */
   private readonly kept = new Map<string, Kept>();
 
@@ -223,11 +259,19 @@ export class Works {
     const first = work.found!.find((r) => ['always', 'typo'].includes(r.kind) && work.sides[r.side]);
     this.show({ ...work, side: first?.side ?? work.side });
   }
-  /** Open it with the window for replicating, as in “copy template x to Uganda”. */
-  async replicate(opco: string, flow: string, tenant = '', to: string[] = [], all = false) {
-    this.copying.set(null);
-    await this.openLive(opco, flow, tenant);
-    if (this.current()?.live?.id === flow || this.current()?.name === flow) this.copying.set({ to, all });
+  /** To the page for replicating, with these templates chosen, as in “copy template x to Uganda”. */
+  replicate(from: Source[] = [], to: string[] = []) {
+    this.copying.set(to);
+    this.nav.go('replicate', ...pathOf(from));
+  }
+  /** The open work for a live template, when it has changes that are not saved. */
+  async changed(source: Source): Promise<Work | undefined> {
+    const same = (w: Work) => w.opco === source.opco && w.live?.id === source.flow && (w.live.tenantId || w.opco) === source.tenant;
+    const work = this.all().find(same);
+    // After a reload only its texts are there.
+    if (work && this.wasChanged(work.id)) await this.wake(work.id);
+    const now = this.all().find(same);
+    return now && this.dirty(now) ? now : undefined;
   }
   private wasChanged(id: string) {
     const kept = this.kept.get(id);
@@ -328,7 +372,65 @@ export class Works {
     // From now on this is our side, also when the template is built again.
     const ours = part[OUR[side]];
     if (ours !== undefined) this.patch(work.id, { ours: said({ ...this.all().find((w) => w.id === work.id)?.ours, [side]: ours }) });
+    if (work.live && (part.source ?? part.headers ?? part.properties ?? part.target) !== undefined) this.patch(work.id, { sampled: true });
     return true;
+  }
+  /** The whole record as it would be saved now, the way Sculpt keeps it. What nobody changed is exactly as it is live. */
+  raw(work: Work): Json {
+    const live = work.record ?? {};
+    const body: Json = { ...(work.live ? live : this.beginning() ?? {}), ...(work.live ? {} : { url: work.url, httpMethod: work.method, headers: work.headers ?? {}, flowName: work.flow ?? '' }), ...work.settings };
+    for (const side of SIDES) {
+      const [now, [template, input, ideal, type]] = [work.sides[side], RECORD[side]];
+      if (!now) continue;
+      const { view, first } = now;
+      const kind = `${view.source_format}TO${view.target_format}`;
+      if (!work.live || view.template !== first) body[template] = view.template;
+      if (!work.live || this.resampled(work, side)) body[input] = side === 'request' ? wrap(view.source, view.headers, view.properties) : view.source;
+      if (!work.live || (view.target.trim() && !alike(view.target, text(live[ideal])))) body[ideal] = view.target;
+      if (!work.live || typeOf(live[type]) !== kind) body[type] = kind;
+    }
+    return body;
+  }
+  /** Is the sample another one than the live record has? One that was made up for the page is none. */
+  private resampled(work: Work, side: Side): boolean {
+    const { view } = work.sides[side]!;
+    const known = this.compared.get(view);
+    if (known && known.record === work.record) return known.other;
+    const live = text(work.record?.[RECORD[side][1]]);
+    const was = side === 'request' ? unwrap(live) : { source: live, headers: {}, properties: {} };
+    const now = { record: work.record, other: !view.made && (!alike(view.source, was.source) || other(view.headers, was.headers) || other(view.properties, was.properties)) };
+    this.compared.set(view, now);
+    return now.other;
+  }
+  /** The page asks this all the time, and a sample can be long. */
+  private readonly compared = new WeakMap<View, { record?: Json; other: boolean }>();
+  /** The record as someone wrote it as JSON. Its templates and samples are read again, and the other fields wait to be saved like any change. fixed: what cannot be changed here. */
+  async rewrite(work: Work, value: Json): Promise<{ fixed: string[]; failed: boolean }> {
+    const [now, fixed] = [this.raw(work), [] as string[]];
+    const current = () => this.all().find((w) => w.id === work.id) ?? work;
+    const changed = (key: string) => other(value[key], now[key]);
+    for (const side of SIDES) {
+      const [template, input, ideal, type] = RECORD[side];
+      if (![template, input, ideal, type].some(changed)) continue;
+      const [source_format, target_format] = typeOf(value[type]).split('TO') as [Part['source_format'], Part['target_format']];
+      const part: Partial<Part> = {
+        ...(changed(template) ? { template: text(value[template]) } : {}), ...(changed(ideal) ? { target: text(value[ideal]) } : {}), ...(changed(type) ? { source_format, target_format } : {}),
+        ...(!changed(input) ? {} : side === 'request' ? unwrap(text(value[input])) : { source: text(value[input]) }),
+      };
+      if (current().sides[side]) {
+        if (!(await this.edit(current(), side, part))) return { fixed, failed: true };
+      } else if (text(value[template]).trim()) {
+        const view = await this.desk.run('Reading', () => this.api.open({ direction: side === 'request' ? 'REQUEST' : 'RESPONSE', source_format, target_format, template: '', source: '', headers: {}, properties: {}, target: '', notes: {}, ...part }));
+        if (!view) return { fixed, failed: true };
+        this.step(work.id, side, view);
+      }
+    }
+    for (const key of new Set([...Object.keys(now), ...Object.keys(value)])) {
+      if (TEXT_KEYS.includes(key) || !changed(key)) continue;
+      if (MANAGED.test(key) || (work.live && (key === 'flowName' || key === 'tenantId'))) fixed.push(key);
+      else this.set(current(), key, value[key] ?? null);
+    }
+    return { fixed, failed: false };
   }
   /** Something that is only kept with a side and changes nothing in it. */
   patchView(id: string, side: Side, values: Partial<View>) {
@@ -402,7 +504,12 @@ export class Works {
 
   /** Is there anything that Sculpt does not have? */
   dirty(work: Work): boolean {
-    return !!work.complete || !!Object.keys(work.settings ?? {}).length || SIDES.some((s) => work.sides[s] && work.sides[s]!.view.template !== work.sides[s]!.first);
+    return !!work.complete || !!Object.keys(work.settings ?? {}).length || SIDES.some((s) => work.sides[s] && work.sides[s]!.view.template !== work.sides[s]!.first) || this.sampled(work);
+  }
+  /** Someone changed a sample of a live template, and it is not back to what it was. */
+  private sampled(work: Work): boolean {
+    if (!work.live || !work.sampled) return false;
+    return !work.record || SIDES.some((s) => work.sides[s] && (this.resampled(work, s) || (!!work.sides[s]!.view.target.trim() && !alike(work.sides[s]!.view.target, text(work.record![RECORD[s][2]])))));
   }
   parts(work: Work): Part[] {
     return SIDES.filter((s) => work.sides[s]).map((s) => partOf(work.sides[s]!.view));
@@ -414,11 +521,9 @@ export class Works {
   elsewhere(work: Work) {
     return this.api.elsewhere(work.opco, this.parts(work), work.live!);
   }
-  /** This live template in other countries, a draft for each. Without countries: where it and its partner are live. */
-  copies(work: Work, to: { opco: string; name?: string; tenant?: string; texts?: Record<string, string> }[] = [], other?: { flow: string; tenant: string }) {
-    if (other) return this.api.replicate(work.opco, { id: other.flow, tenantId: other.tenant }, [], to);
-    // What was changed here and not saved yet goes along. Otherwise it is copied as it is live.
-    return this.api.replicate(work.opco, work.live!, to.length && this.dirty(work) ? this.parts(work) : [], to);
+  /** A live template in other countries, a draft for each. Without countries: where it and its partner are live. work: with what was changed in it here. */
+  copies(source: Source, to: { opco: string; name?: string; tenant?: string; texts?: Record<string, string> }[] = [], work?: Work) {
+    return this.api.replicate(source.opco, { id: source.flow, tenantId: source.tenant }, work ? this.parts(work) : [], to, work?.settings ?? {});
   }
   /** Save the same change in another country. If that template is open here too, it is read again when someone opens it. */
   async applyThere(draft: Draft) {
@@ -440,7 +545,7 @@ export class Works {
     const now = this.all().find((w) => w.id === work.id) ?? work;
     const sides = Object.fromEntries(SIDES.filter((s) => now.sides[s]).map((s) => [s, { ...now.sides[s]!, first: now.sides[s]!.view.template }]));
     this.all.update((all) => all.filter((w) => w.id !== work.id && w.id !== id));
-    this.put({ ...now, id, sides, complete: false, settings: undefined, found: now.found?.filter((r) => r.kind !== 'bare' || !now.complete), live: params, name: params.id, opco: draft.opco, record: answer.record ?? draft.body, url: String(draft.body['url'] ?? now.url), savedAt: Date.now(), updated: Date.now() });
+    this.put({ ...now, id, sides, complete: false, settings: undefined, sampled: undefined, found: now.found?.filter((r) => r.kind !== 'bare' || !now.complete), live: params, name: params.id, opco: draft.opco, record: answer.record ?? draft.body, url: String(draft.body['url'] ?? now.url), savedAt: Date.now(), updated: Date.now() });
     if (this.nav.page() === 't') this.nav.replace('t', id);
     return answer;
   }
