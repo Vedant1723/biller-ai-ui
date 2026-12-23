@@ -432,6 +432,8 @@ export interface Sample {
   payload: unknown;
   page?: number | null;
   fields?: FieldRule[];
+  /** The document has no sample, so this one was made from its field table or schema: 0 and false in it are nobody's values. */
+  built?: boolean;
 }
 export interface ReviewItem {
   operation: string;
@@ -453,11 +455,15 @@ export interface Operation {
   errorResponse: Sample | null;
   headers: FieldRule[];
   warnings: string[];
-  plan?: { category: string; evidence: string; authentication: string | null; encryption: string | null; request_plan: unknown; response_plan: unknown } | null;
+  /** basis: what tells what it is for. "description" when the document says so, "learned" when people did, else its name, its fields or its address. */
+  plan?: { category: string; evidence: string; basis?: string[]; authentication: string | null; encryption: string | null; request_plan: unknown; response_plan: unknown } | null;
   /** The standard API the plan chose. The plan is followed only while this is still the one chosen. */
   planPreset?: string | null;
-  skipped?: { category: 'OTHER' | 'UNCERTAIN'; reason: string } | null;
+  /** Not one of our standard APIs. suggestion: the one that it could be, which the document does not say. */
+  skipped?: { category: 'OTHER' | 'UNCERTAIN'; reason: string; evidence?: string | null; suggestion?: string | null } | null;
   review?: ReviewItem[];
+  /** Fields whose question is still open after building: only these are worth asking the partner. */
+  open?: string[];
   /** The transformation made from it, and what stood in the way. */
   work?: string;
   problem?: string;
@@ -494,6 +500,7 @@ export interface Onboarded {
   request?: OnboardedSide;
   response?: OnboardedSide;
   problems: Partial<Record<Side, string>>;
+  open?: string[];
 }
 export interface Preset {
   id: string;

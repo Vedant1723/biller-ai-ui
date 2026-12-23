@@ -217,6 +217,20 @@ describe('uploading a document', () => {
     expect(server.requests).toHaveLength(3);
   });
 
+  it('waits for its turn while other large documents are read, without sending its parts again', async () => {
+    const server = new Server();
+    let before = 3;
+    server.trouble = (path) => (path === 'documents' && before-- > 0 ? 429 : undefined);
+    const document = pdf(913_000);
+    await server.upload('a.pdf', document);
+    expect([same(server.received, document), server.paths().filter((p) => p === 'documents/parts').length, server.pauses]).toEqual([true, 2, [3000, 3000, 3000]]);
+    // Not for ever: then the person hears why.
+    before = 99;
+    server.requests = [];
+    await expect(server.upload('a.pdf', pdf(1000))).rejects.toMatchObject({ status: 429 });
+    expect(server.requests).toHaveLength(8);
+  });
+
   it('does not ask again when the document itself is the trouble', async () => {
     const server = new Server();
     server.trouble = (path) => (path === 'documents' ? 504 : undefined);

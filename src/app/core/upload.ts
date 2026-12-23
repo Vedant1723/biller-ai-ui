@@ -17,6 +17,9 @@ const AT_ONCE = 3;
 /** Pauses in milliseconds before a part is sent again, and before the document is asked for again. */
 const PART_PAUSES = [500, 1500, 4000];
 const READ_PAUSES = [1500, 4000];
+/** Large documents are read one after the other. The backend says 429 while others are before this one, and keeps its parts. */
+const TURNS = 8;
+const TURN_PAUSE = 3000;
 /** A proxy that cannot reach the backend says so at once. A document that stops the backend takes longer, and would stop the next instance too. */
 const AT_ONCE_MS = 3000;
 
@@ -96,12 +99,15 @@ export class Uploader {
   }
 
   private async read(body: object): Promise<ParsedDocument> {
-    try {
-      return await this.retry(READ_PAUSES, (status, _attempt, took) => [0, 502, 503].includes(status) && took < AT_ONCE_MS, () => this.send<ParsedDocument>('documents', body));
-    } catch (error) {
-      if (statusOf(error) === 504 || statusOf(error) === 408)
-        throw new ApiError(504, 'Reading this document took too long. Upload only the pages that describe the APIs.');
-      throw error;
+    for (let turn = 1; ; turn++) {
+      try {
+        return await this.retry(READ_PAUSES, (status, _attempt, took) => [0, 502, 503].includes(status) && took < AT_ONCE_MS, () => this.send<ParsedDocument>('documents', body));
+      } catch (error) {
+        if (statusOf(error) === 504 || statusOf(error) === 408)
+          throw new ApiError(504, 'Reading this document took too long. Upload only the pages that describe the APIs.');
+        if (statusOf(error) !== 429 || turn === TURNS) throw error;
+        await this.pause(TURN_PAUSE);
+      }
     }
   }
 

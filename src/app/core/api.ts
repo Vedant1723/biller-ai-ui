@@ -7,7 +7,7 @@ import { Progress, Uploader } from './upload';
 export { ApiError };
 
 /** The backend this page needs: API_LEVEL in the backend's app/version.py. Raise both together. */
-export const NEEDS_API_LEVEL = 6;
+export const NEEDS_API_LEVEL = 7;
 
 interface Envelope<T> {
   st: boolean;
@@ -160,10 +160,15 @@ export class Api {
   }
   onboard(operation: Operation, preset: string) {
     const { request, response, errorResponse } = operation;
-    const side = (sample: Operation['request']) => sample && { format: sample.format, payload: sample.payload, fields: sample.fields ?? [] };
+    const side = (sample: Operation['request']) => sample && { format: sample.format, payload: sample.payload, fields: sample.fields ?? [], ...(sample.built ? { built: true } : {}) };
     // The plan was made for one standard API; with another one chosen, the service matches fields itself.
     const plan = operation.plan && operation.planPreset === preset ? operation.plan : undefined;
     return this.call<Onboarded>('transformations/onboard', { preset, request: side(request), response: side(response), errorResponse: side(errorResponse), use_learned: true, run_tests: false, ...(plan ? { plan } : {}) });
+  }
+  /** What a person said about an API of a document: one of our standard APIs, or null for none of them. It is read that way from then on. */
+  choose({ name, url, request, response }: Operation, preset: string | null) {
+    const side = (sample: Operation['request']) => sample && { format: sample.format, payload: sample.payload };
+    return this.call<{ learned: boolean }>('transformations/documents/choice', { name: name.slice(0, 200), url: url.slice(0, 4000), request: side(request), response: side(response), preset });
   }
   async presets() {
     return (await this.call<{ presets: Preset[] }>('transformations/presets')).presets;
