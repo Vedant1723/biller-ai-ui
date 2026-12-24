@@ -36,6 +36,7 @@ const SAMPLES: Record<string, string> = { requestInput: 'our request', idealRequ
         }
         @if (!work().live || more()) {
           <div class="row"><label for="save-url">Partner address</label><div class="pair"><select #method aria-label="Method" (change)="http.set(method.value); later()">@for (m of methods; track m) { <option [selected]="m === http()">{{ m }}</option> }</select><input #url id="save-url" class="mono" spellcheck="false" placeholder="https://partner.example/pay" [value]="address()" (input)="address.set(url.value.trim()); later()" /></div></div>
+          @if (address() && address() === work().dummy?.replace(query, '')) { <div class="say warn"><app-icon name="alert" /><p>This is a dummy address, because the document does not say the real one. You can save it now and change it later.</p></div> }
           @if (more()) { <div class="row"><label for="save-headers">Headers</label><textarea #heads id="save-headers" class="mono" rows="2" spellcheck="false" placeholder='{"Accept": "application/json"}' [value]="headers()" (input)="headers.set(heads.value); later()"></textarea></div> }
         }
         @if (!work().live && !naming() && draft()?.name; as name) { <p class="called">In Sculpt it is called <b class="mono">{{ name }}</b>&ngsp;&ngsp;<button type="button" class="link"(click)="named.set(name); naming.set(true)">Change</button></p> }
@@ -107,6 +108,7 @@ export class Save implements OnInit {
   protected readonly searching = signal(false);
   protected readonly opco = signal('');
   protected readonly address = signal('');
+  protected readonly query = /[?#].*$/;
   protected readonly http = signal('POST');
   protected readonly headers = signal('');
   protected readonly more = signal(false);
@@ -157,7 +159,7 @@ export class Save implements OnInit {
     this.partner.set(work.who ?? '');
     this.complete.set(!!work.complete);
     this.opco.set(work.opco || this.desk.opco());
-    this.address.set(work.live ? String(work.settings?.['url'] ?? said('url')) : work.url.replace(/[?#].*$/, ''));
+    this.address.set(work.live ? String(work.settings?.['url'] ?? said('url')) : work.url.replace(this.query, ''));
     this.http.set((work.live ? String(work.settings?.['httpMethod'] ?? said('httpMethod')) : work.method) || 'POST');
     const headers = (work.live ? (work.settings?.['headers'] ?? work.record?.['headers']) : work.headers) as Json | undefined;
     this.headers.set(headers && Object.keys(headers).length ? JSON.stringify(headers, null, 2) : '');

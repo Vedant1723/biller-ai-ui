@@ -97,6 +97,7 @@ export class CreatePage {
   protected readonly all = signal(false);
   protected readonly given = signal<Json>({});
   protected readonly filled = computed(() => Object.keys(this.given()).length);
+  private dummy?: string;
   private readonly chosen = computed(() => this.presets().find((p) => p.id === this.preset()));
   /** Only what is not simply the text of the chosen API. */
   private readonly written = computed<Ours>(() => {
@@ -132,6 +133,9 @@ export class CreatePage {
     this.got.set(seed.response);
     this.lost.set(seed.failure);
     this.preset.set(OWN);
+    // The address goes along as one of the fields, where it can be seen and changed.
+    if (seed.url) this.given.set({ url: seed.url, ...(seed.method ? { httpMethod: seed.method } : {}) });
+    this.dummy = seed.dummy;
   }
   /** Our side is filled with what this API has. What someone entered stays. */
   protected choose(id: string) {
@@ -175,7 +179,7 @@ export class CreatePage {
     if (!this.ready()) return;
     const curl = curls(this.sent());
     if (curl > 1) return void this.partners.readAll([new File([this.sent()], 'curl.txt', { type: 'text/plain' })]);
-    await this.works.make({ ...(curl ? { text: this.sent() } : { request: this.sent() }), response: this.got(), failure: this.lost(), preset: this.preset() === OWN ? '' : this.preset(), ours: this.entered(), country: this.opco() }, this.partner().trim(), this.opco(), this.given());
+    await this.works.make({ ...(curl ? { text: this.sent() } : { request: this.sent() }), response: this.got(), failure: this.lost(), preset: this.preset() === OWN ? '' : this.preset(), ours: this.entered(), country: this.opco() }, this.partner().trim(), this.opco(), this.given(), ...(this.dummy ? [this.dummy] : []));
   }
   protected more() {
     this.all.update((now) => !now);

@@ -3,7 +3,7 @@ import { Format, Json, Row, View } from './models';
 /** {urn:x}Body.{urn:y}Amount as Body.Amount. A namespace says nothing to a person. */
 export const bare = (path: string) => path.replace(/\{[^}]*\}/g, '');
 /** The name of a field as people read it: items[].code is the code of each item. */
-export const spoken = (path: string) => bare(path).replace(/(?<=.)\.0(?=\.|$)/g, '[]');
+export const spoken = (path: string) => /^addProps\.http_?status/i.test(path) ? 'HTTP status' : bare(path).replace(/(?<=.)\.0(?=\.|$)/g, '[]');
 const partsOf = (path: string) => bare(path).split('.').filter(Boolean);
 
 /** The last name of a field, and what stands around it. The first item of a list is the list itself. */

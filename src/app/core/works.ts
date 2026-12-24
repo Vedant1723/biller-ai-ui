@@ -1,5 +1,6 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Api, partOf } from './api';
+import { Cases } from './cases';
 import { HIDDEN } from './fields';
 import { Desk } from './desk';
 import { Answer, Asked, Built, Change, Draft, Json, Params, Part, Remark, Side, Source, Twin, View } from './models';
@@ -38,6 +39,8 @@ export interface Work {
   /** Its other settings, such as headers and status. Read again when it is opened. */
   record?: Json;
   url: string;
+  /** The dummy address it got because the document has none. As long as it stands there, it is asked for when saving. */
+  dummy?: string;
   method: string;
   /** Headers of a cURL command. The value of a secret one was left out. */
   headers?: Json;
@@ -138,6 +141,7 @@ export class Works {
   private readonly desk = inject(Desk);
   private readonly nav = inject(Nav);
   private readonly session = inject(Session);
+  private readonly cases = inject(Cases);
   readonly all = signal<Work[]>([]);
   readonly recent = computed(() => [...this.all()].sort((a, b) => b.updated - a.updated));
   readonly current = computed(() => (this.nav.page() === 't' ? this.all().find((w) => w.id === this.nav.parts()[0]) : undefined));
@@ -185,11 +189,11 @@ export class Works {
     this.desk.say(`${sides.length > 1 ? 'Both templates are' : `The ${sides[0]} template is`} built and tested. That took ${seconds < 10 ? Math.max(seconds, .1).toFixed(1) : Math.round(seconds)} seconds.`, 'good');
   }
   /** From the form for a new template: the partner and the country are known already, and whatever else was filled in there. */
-  async make(request: Parameters<Api['build']>[0], partner: string, opco: string, settings: Json = {}) {
+  async make(request: Parameters<Api['build']>[0], partner: string, opco: string, settings: Json = {}, dummy?: string) {
     const [began, ours] = [performance.now(), said(request.ours)];
     const built = await this.desk.run('Building', () => this.api.build({ ...request, ours }));
     if (!built?.sides) return void (built && this.desk.say('There is no sample in it that could be read.', 'bad'));
-    this.show(this.from(built, { opco, ...(partner ? { name: partner, who: partner } : {}), ...(Object.keys(ours).length ? { ours } : {}), ...apart(settings) }));
+    this.show(this.from(built, { opco, ...(partner ? { name: partner, who: partner } : {}), ...(Object.keys(ours).length ? { ours } : {}), ...apart(settings), ...(dummy ? { dummy } : {}) }));
     this.finished(built, began);
     const wrong = Object.entries(built.problems ?? {}).map(([side, why]) => `The ${side} is not built. ${why}`);
     if (wrong.length) this.desk.say(wrong.join(' '), 'bad');
@@ -203,7 +207,7 @@ export class Works {
     if (view) this.show(this.from({ kind: 'opened', sides: { request: view } }, { opco, ...(partner ? { name: partner, who: partner } : {}), ...(Object.keys(said(ours)).length ? { ours: said(ours) } : {}), ...apart(settings) }));
   }
   /** What is known of a new template already, for the form: samples of an API in a document, for example. */
-  readonly seed = signal<{ partner: string; opco: string; request: string; response: string; failure: string } | null>(null);
+  readonly seed = signal<{ partner: string; opco: string; request: string; response: string; failure: string; url?: string; dummy?: string; method?: string } | null>(null);
   /** How the record of a new template begins: every field that Sculpt knows, with what it usually has. */
   readonly beginning = signal<Json | null>(null);
   async begins() {
@@ -546,6 +550,7 @@ export class Works {
     const sides = Object.fromEntries(SIDES.filter((s) => now.sides[s]).map((s) => [s, { ...now.sides[s]!, first: now.sides[s]!.view.template }]));
     this.all.update((all) => all.filter((w) => w.id !== work.id && w.id !== id));
     this.put({ ...now, id, sides, complete: false, settings: undefined, sampled: undefined, found: now.found?.filter((r) => r.kind !== 'bare' || !now.complete), live: params, name: params.id, opco: draft.opco, record: answer.record ?? draft.body, url: String(draft.body['url'] ?? now.url), savedAt: Date.now(), updated: Date.now() });
+    this.cases.move(work, { ...now, id, live: params, opco: draft.opco });
     if (this.nav.page() === 't') this.nav.replace('t', id);
     return answer;
   }

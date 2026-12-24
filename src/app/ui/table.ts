@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, ElementRef, inject, input, linkedSignal, signal } from '@angular/core';
 import { Desk } from '../core/desk';
-import { Asked, Change, Filled, Row, Side } from '../core/models';
+import { Asked, Change, Filled, Idea, Row, Side } from '../core/models';
 import { bare, grouped, holder, leaf, places, spoken } from '../core/text';
 import { Work, Works } from '../core/works';
 import { FieldEditor } from './field';
@@ -29,6 +29,12 @@ const CHECKS: [string, string, string][] = [
     }
     @if (proposed().length > 1 && !finding()) {
       <div class="all"><span>{{ proposed().length }} fields to look at</span><button class="btn" (click)="takeAll()">Take the first suggestion for all</button></div>
+    }
+    @if (ideas().length && !finding() && !still()) {
+      <section class="ideas" aria-label="Conditions that fit">
+        <div class="head"><app-icon name="rule" /><b>{{ ideas().length === 1 ? 'A condition fits here' : ideas().length + ' conditions fit here' }}</b><span class="grow"></span>@if (ideas().length > 1) { <button class="btn" (click)="addAll()">Add all</button> }<button class="ico s" aria-label="Hide them" title="Hide them. They stay with each field" (click)="hidden.set(true)"><app-icon name="close" /></button></div>
+        <ul>@for (i of ideas(); track i.id) { <li><p><span class="mono to">{{ i.targets.map(leaf).join(', ') }}</span> {{ i.title || i.text }}<small>{{ i.why }}</small></p><button class="btn" [attr.aria-label]="'Add the condition for ' + i.targets.map(leaf).join(' and ')" (click)="addIdea(i)">Add</button></li> }</ul>
+      </section>
     }
     @for (g of groups(); track g.name + $index; let at = $index) {
       @if (g.name) {
@@ -65,12 +71,13 @@ const CHECKS: [string, string, string][] = [
                   @case ('fixed') { <span class="quiet">{{ r.check ? 'Not decided yet' : r.source_field.length > 1 ? 'Always the same' : 'Left empty' }}</span> }
                   @case ('now') { <span class="quiet">The time it is sent</span> }
                   @case ('text') { <span class="mono from">{{ r.source_field.slice(6) }}</span> }
-                  @case ('rule') { <span class="rule">{{ r.rule_text }}</span> }
+                  @case ('rule') { <span class="rule"><app-icon name="rule" />{{ r.rule_text }}@if (r.added) { &ngsp;<small [title]="r.reason">from the document</small> }</span> }
                   @case ('empty') { <span class="into"><app-icon name="plus" />{{ r.source_field === '=[]' ? 'Add what each item has' : 'Add a field' }}</span> }
                   @default { <span class="quiet">Worked out in the code</span>@if (r.reads?.length) { &ngsp;<small class="mono">{{ reads(r) }}</small> } }
                 }
               </span>
             </button>
+            @if (!still() && conditional(r) && editing() !== r.target_field) { <button class="ico s if" [attr.aria-label]="'Add a condition to ' + leaf(r.target_field)" title="Make it depend on a condition" (click)="when(r)"><app-icon name="rule" /></button> }
             @if (r.check) {
               <div class="look">
                 <span>{{ r.reason }}</span>
@@ -81,7 +88,7 @@ const CHECKS: [string, string, string][] = [
                 @if (r.kind === 'fixed') { <button class="chip" (click)="apply({ target: r.target_field, source: r.source_field || '=' })">{{ r.source_field.length > 1 ? 'Always “' + r.source_field.slice(1) + '”' : 'Leave it empty' }}</button> }
               </div>
             }
-            @if (editing() === r.target_field) { <app-field [row]="r" [view]="desked().view" (done)="finish($event)" /> }
+            @if (editing() === r.target_field) { <app-field [row]="r" [view]="desked().view" [begin]="begin()" (done)="finish($event)" /> }
           </li>
         }
       </ul>
@@ -134,14 +141,15 @@ const CHECKS: [string, string, string][] = [
     .new { display: flex; flex-wrap: wrap; align-items: end; gap: .625rem .75rem; margin: .25rem .5rem .5rem; padding: .75rem .875rem .875rem; border-radius: .75rem; background: var(--paper); border: 1px solid var(--line); } .new label { display: grid; gap: .1875rem; font-size: .875rem; font-weight: 560; } .new :is(input, select) { font-weight: 400; background: var(--card); } .new input { width: 12rem; } .new select { max-width: 15rem; } .ends { display: flex; gap: .25rem; } .foot .new { flex-basis: 100%; margin: 0 0 .25rem; }
     li { position: relative; } .line { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(6rem, 1.15fr) minmax(8rem, 1.3fr); gap: .875rem; align-items: baseline; width: 100%; padding: .4375rem 1rem; text-align: left; } .line:hover, li.open > .line { background: var(--hover); } .line:focus-visible { outline-offset: -2px; border-radius: .5rem; }
     .name { color: var(--to); font-weight: 600; overflow-wrap: anywhere; } .value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .value app-icon { width: .9375rem; height: .9375rem; margin-right: .3125rem; vertical-align: -.15rem; color: var(--good); } .none { color: var(--muted); font-style: italic; }
-    .source { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .75rem; min-width: 0; overflow-wrap: anywhere; } .source > * { min-width: 0; } .from { color: var(--from); font-weight: 560; } .to { color: var(--to); } .quiet { color: var(--muted); } .rule { color: var(--soft); font-size: .875rem; } small { font-size: .8125rem; color: var(--muted); } .lost { color: var(--bad); }
+    .source { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .75rem; min-width: 0; overflow-wrap: anywhere; } .source > * { min-width: 0; } .from { color: var(--from); font-weight: 560; } .to { color: var(--to); } .quiet { color: var(--muted); } .rule { color: var(--soft); font-size: .875rem; } .rule app-icon { width: .9375rem; height: .9375rem; margin-right: .3125rem; vertical-align: -.1875rem; color: var(--ours); } .if { position: absolute; right: .5rem; top: .25rem; opacity: 0; background: var(--card); color: var(--soft); } li:hover > .if, .if:focus-visible { opacity: 1; }
+    .ideas { margin: 0; padding: .625rem .5rem .625rem 1rem; border: 0; border-bottom: 1px solid var(--line); background: var(--ours-soft); } .ideas .head { display: flex; align-items: center; gap: .5rem; } .ideas .head app-icon { width: 1.0625rem; height: 1.0625rem; } .ideas b { font-weight: 600; } .grow { flex: 1; } .ideas li { display: flex; align-items: center; gap: .75rem; padding: .3125rem 0; } .ideas p { flex: 1; min-width: 0; overflow-wrap: anywhere; } .ideas small { display: block; color: var(--soft); } .ideas .btn { min-height: 1.875rem; } small { font-size: .8125rem; color: var(--muted); } .lost { color: var(--bad); }
     li.check { background: var(--warn-soft); border-radius: .625rem; margin: .125rem .375rem; } li.check .line { padding-inline: .625rem; } li.check .line:hover { background: none; }
     .look { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; padding: 0 .625rem .5rem; } .look > span { color: var(--warn); font-size: .875rem; margin-right: .25rem; }
     .chip { display: inline-flex; align-items: center; gap: .375rem; max-width: 20rem; min-height: 1.75rem; padding: .125rem .625rem; border: 1px solid var(--line-strong); border-radius: 1rem; background: var(--card); font-size: .8125rem; font-weight: 560; } .chip:hover { border-color: var(--ink); } .chip .mono { font-size: .8125rem; } .chip i { font-style: normal; font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .chip app-icon { width: .875rem; height: .875rem; }
     .left { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; padding: .75rem 1rem .25rem; } .left > span { color: var(--soft); font-size: .875rem; }
     .foot { display: flex; flex-wrap: wrap; gap: .25rem; padding: .5rem; } .guard { display: flex; flex-wrap: wrap; gap: .375rem; padding: .375rem 0; } .guard input { width: 9rem; } .guard select.mono { max-width: 14rem; } .guard .told { flex: 1 1 15rem; }
     section { margin: 0 1rem; padding: .875rem 0 1rem; border-top: 1px solid var(--line); } .checks li { display: flex; align-items: center; min-height: 2rem; } section > .btn { margin-left: -.875rem; } .nothing { padding: 1rem; color: var(--muted); }
-    @media (hover: none) { h3 .ico { opacity: 1; } }
+    @media (hover: none) { h3 .ico, .if { opacity: 1; } }
     @media (max-width: 720px) { .new :is(input, select) { width: 100%; max-width: none; } .new label { flex: 1 1 100%; } .line { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: .125rem .75rem; padding-block: .625rem; } .source { grid-column: 1 / -1; } h3.mono { padding-top: 1rem; } .say-it input::placeholder { font-size: .875rem; } }
   `,
 })
@@ -161,6 +169,11 @@ export class FieldTable {
   private readonly identity = computed(() => this.work().id + this.side());
   protected readonly editing = linkedSignal<string, string>({ source: this.identity, computation: () => '' });
   protected readonly said = linkedSignal<string, string>({ source: this.identity, computation: () => '' });
+  /** The editor of a field opens at its condition. */
+  protected readonly begin = signal<'rule' | undefined>(undefined);
+  protected readonly hidden = linkedSignal<string, boolean>({ source: this.identity, computation: () => false });
+  /** Conditions that the backend found for this template. */
+  protected readonly ideas = computed(() => (this.hidden() ? [] : (this.view().ideas ?? [])));
   protected readonly question = signal<Asked['question']>(undefined);
   /** Only the output is known, because the template can only be changed in the code. */
   protected readonly still = computed(() => !!this.view().unreadable);
@@ -227,14 +240,37 @@ export class FieldTable {
   show(target: string) {
     this.editing.set(target);
   }
+  /** A value that a condition can stand around. */
+  protected conditional(row: Row) {
+    return row.kind !== 'rule' && row.kind !== 'empty' && row.kind !== 'code';
+  }
+  protected when(row: Row) {
+    this.begin.set('rule');
+    this.editing.set(row.target_field);
+  }
+  protected addIdea(idea: Idea) {
+    return this.works.change(this.work(), this.side(), idea.changes);
+  }
+  /** All that do not change the same field. */
+  protected addAll() {
+    const taken = new Set<string>();
+    const changes = this.ideas().flatMap((idea) => {
+      if (idea.targets.some((t) => taken.has(t))) return [];
+      idea.targets.forEach((t) => taken.add(t));
+      return idea.changes;
+    });
+    return this.works.change(this.work(), this.side(), changes);
+  }
   protected open(row: Row, at = -1) {
+    this.begin.set(undefined);
     if (row.kind === 'empty') return this.start('field', bare(row.target_field) + (row.source_field === '=[]' ? '.0' : ''), at);
     this.editing.update((now) => (now === row.target_field ? '' : row.target_field));
   }
-  protected async finish(change: Change | null) {
+  protected async finish(change: Change | Change[] | null) {
     const inside = !!document.activeElement?.closest('app-field');
     const line = this.host.nativeElement.querySelector<HTMLElement>('li.open > .line');
-    if (change) await this.apply(change);
+    if (Array.isArray(change)) await this.works.change(this.work(), this.side(), change);
+    else if (change) await this.apply(change);
     // Back to the line before the box goes, so that the next one is an arrow or a Tab away.
     if (inside) line?.focus({ preventScroll: true });
     this.editing.set('');

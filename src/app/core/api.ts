@@ -7,7 +7,7 @@ import { Progress, Uploader } from './upload';
 export { ApiError };
 
 /** The backend this page needs: API_LEVEL in the backend's app/version.py. Raise both together. */
-export const NEEDS_API_LEVEL = 7;
+export const NEEDS_API_LEVEL = 8;
 
 interface Envelope<T> {
   st: boolean;
@@ -71,7 +71,7 @@ export class Api {
   // ---------------------------------------------------------------- transformations
 
   open(part: Part) {
-    return this.call<View>('workbench/open', partOf(part));
+    return this.call<View>('workbench/open', { ...partOf(part), ...(part.auto ? { auto: true } : {}) });
   }
   change(part: Part, changes: Change[], text = '') {
     return this.call<View & Asked>('workbench/change', { part: partOf(part), changes, text });
@@ -166,9 +166,9 @@ export class Api {
     return this.call<Onboarded>('transformations/onboard', { preset, request: side(request), response: side(response), errorResponse: side(errorResponse), use_learned: true, run_tests: false, ...(plan ? { plan } : {}) });
   }
   /** What a person said about an API of a document: one of our standard APIs, or null for none of them. It is read that way from then on. */
-  choose({ name, url, request, response }: Operation, preset: string | null) {
+  choose({ name, url, path, request, response }: Operation, preset: string | null) {
     const side = (sample: Operation['request']) => sample && { format: sample.format, payload: sample.payload };
-    return this.call<{ learned: boolean }>('transformations/documents/choice', { name: name.slice(0, 200), url: url.slice(0, 4000), request: side(request), response: side(response), preset });
+    return this.call<{ learned: boolean }>('transformations/documents/choice', { name: name.slice(0, 200), url: (path ?? url).slice(0, 4000), request: side(request), response: side(response), preset });
   }
   async presets() {
     return (await this.call<{ presets: Preset[] }>('transformations/presets')).presets;

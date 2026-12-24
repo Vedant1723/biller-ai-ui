@@ -7,16 +7,36 @@ export type Kind = 'biller' | 'route' | 'passthrough' | 'template';
 
 // ------------------------------------------------------------------ a transformation
 
-export interface Branch {
+/** One comparison: a field, and what it has to be. */
+export interface Test {
   field: string;
   operator: string;
   value?: Scalar | Scalar[];
+}
+export interface Branch extends Test {
+  /** More that has to be true as well, or with any: one of them is enough. */
+  also?: Test[];
+  any?: boolean;
+  /** What is written: a fixed value, or a field. */
   then: Scalar;
+  from?: string;
+  format?: string;
 }
 export interface Rule {
   target?: string;
   branches: Branch[];
   else: Scalar;
+  else_from?: string;
+  else_format?: string;
+}
+/** A condition that fits, found by the backend: what it changes, and why. */
+export interface Idea {
+  id: string;
+  title: string;
+  text: string;
+  why: string;
+  targets: string[];
+  changes: Change[];
 }
 /** One value the template writes: what it is, where it comes from, and what it is for the sample. */
 export interface Row {
@@ -46,8 +66,11 @@ export interface Row {
   code?: string;
   reads?: string[];
   line?: number | null;
+  /** A condition that was added by itself, because the document says it. */
+  added?: boolean;
 }
 export interface Note {
+  ideas?: { rule: Rule; why: string; sure: boolean }[];
   confidence?: number;
   reason?: string;
   check?: boolean;
@@ -66,6 +89,8 @@ export interface Part {
   made?: boolean | null;
   target: string;
   notes: Record<string, Note>;
+  /** Add the conditions that the document says. */
+  auto?: boolean;
 }
 export interface Check {
   message: string;
@@ -83,7 +108,10 @@ export interface View extends Part {
   rows: Row[];
   checks: Check[];
   lists?: Filled[];
-  sources: { name: string; value: string | null; used: number }[];
+  /** http: the HTTP status of the partner's answer, which is no field of it. */
+  sources: { name: string; value: string | null; used: number; http?: boolean }[];
+  /** Conditions that fit and are not there yet. */
+  ideas?: Idea[];
   test: { status: 'passed' | 'failed' | 'untested' | 'different'; error: string; output: string; note: string; made: boolean };
   /** Why this template can only be changed in the code, or empty. */
   unreadable: string;
@@ -131,6 +159,8 @@ export interface TestRun {
   said: string;
   error: string;
   output: string;
+  /** Every value of the output, by its field. */
+  values?: Record<string, string | null>;
   fixes: Fix[];
 }
 
@@ -447,7 +477,12 @@ export interface Operation {
   id: string;
   name: string;
   method: string;
+  /** The whole address. Where the document does not say the domain it is a dummy one. */
   url: string;
+  /** The address as the document writes it. */
+  path?: string;
+  dummyUrl?: boolean;
+  addressNote?: string;
   page: number | null;
   preset: string | null;
   request: Sample | null;
@@ -475,8 +510,12 @@ export interface ParsedDocument {
   warnings: string[];
   /** Sections that are not about the APIs, such as revision history or contacts. */
   leftOut?: string[];
+  /** The domains that the document has, the one for tests first. */
+  domains?: { label: string; url: string }[];
 }
 export interface Partner extends ParsedDocument {
+  /** Where the partner is, when someone chose or entered it. */
+  base?: string;
   id: string;
   opco: string;
   updated: number;
@@ -488,6 +527,8 @@ export interface MappingRow {
   reason: string;
   check?: boolean;
   suggestions?: string[];
+  /** Conditions that the document says for this field. */
+  ideas?: Note['ideas'];
 }
 export interface OnboardedSide {
   source: unknown;

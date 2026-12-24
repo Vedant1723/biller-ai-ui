@@ -18,11 +18,13 @@ interface Choice {
 @Component({
   selector: 'app-field',
   imports: [Icon, RuleForm],
-  host: { class: 'pop', role: 'dialog', '[attr.aria-label]': '"Change " + row().target_field', '[style.--from]': "view().direction === 'REQUEST' ? 'var(--ours)' : 'var(--theirs)'" },
+  host: { class: 'pop', '[class.free]': "mode() === 'rule'", role: 'dialog', '[attr.aria-label]': '"Change " + row().target_field', '[style.--from]': "view().direction === 'REQUEST' ? 'var(--ours)' : 'var(--theirs)'" },
   template: `
+    @if (mode() !== 'name') {
+      <header class="tabs" role="tablist" aria-label="What fills it"><button role="tab" [attr.aria-selected]="mode() === 'pick'" (click)="mode.set('pick')">One value</button><button role="tab" [attr.aria-selected]="mode() === 'rule'" (click)="mode.set('rule')"><app-icon name="rule" />Depends on a condition</button></header>
+    }
     @if (mode() === 'rule') {
-      <header><button class="btn plain" (click)="mode.set('pick')"><app-icon name="back" />Use one field instead</button></header>
-      <div class="body"><app-rule [view]="view()" [rule]="row().rule" (made)="rule($event)" /></div>
+      <div class="body"><app-rule [view]="view()" [rule]="row().rule" [target]="row().target_field" [now]="row().kind === 'field' ? row().source_field : ''" (made)="rule($event)" (idea)="done.emit($event.changes)" /></div>
     } @else if (mode() === 'name') {
       <form class="body name" (submit)="$event.preventDefault(); rename(called.value)">
         <label for="field-name">New name</label><input #called id="field-name" class="mono" [value]="leaf(row().target_field)" /><button class="btn main">Rename</button><button type="button" class="btn plain" (click)="mode.set('pick')">Cancel</button>
@@ -61,12 +63,12 @@ interface Choice {
     }
   `,
   styles: `
-    :host { left: .5rem; right: .5rem; top: calc(100% - .25rem); max-width: 40rem; overflow: hidden; }
+    :host { left: .5rem; right: .5rem; top: calc(100% - .25rem); max-width: 40rem; overflow: hidden; } :host(.free) { max-width: 46rem; overflow: visible; }
     .search { display: flex; align-items: center; gap: .5rem; padding: .25rem .875rem; border-bottom: 1px solid var(--line); } .search app-icon { width: 1.0625rem; height: 1.0625rem; color: var(--muted); } .search input { flex: 1; border: 0 !important; box-shadow: none !important; padding: .5rem 0 !important; background: none; }
     .why { display: flex; gap: .625rem; padding: .5rem .875rem 0; color: var(--soft); font-size: .875rem; } .why b { font-weight: 600; color: var(--ink); } .why + .ways { border-top: 0; border-bottom: 1px solid var(--line); padding-block: .5rem; }
     .list { max-height: 17rem; overflow-y: auto; padding: .375rem; } .opt { min-height: 2.125rem; } .opt > app-icon { width: 1.0625rem; height: 1.0625rem; color: var(--muted); } .from { color: var(--from); font-weight: 560; } .opt .value { color: var(--muted); max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .opt .now { color: var(--good); } .none { padding: .5rem .75rem; color: var(--muted); }
     .ways { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .375rem; padding: .625rem .875rem; border-top: 1px solid var(--line); } .search + .ways { border-top: 0; border-bottom: 1px solid var(--line); padding-block: .5rem; } .ways span { color: var(--muted); margin-right: .25rem; } .ways button { padding: .1875rem .625rem; border-radius: 1rem; border: 1px solid var(--line-strong); font-size: .875rem; } .ways button:hover { background: var(--hover); } .ways input { width: 9rem; padding: .125rem .625rem !important; border-radius: 1rem; font-size: .875rem; } .ways input.on { border-color: var(--ink); } .ways [aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--card); }
-    footer { display: flex; gap: .25rem; padding: .375rem; border-top: 1px solid var(--line); background: var(--paper); } footer .btn { min-height: 2rem; } header { padding: .375rem; border-bottom: 1px solid var(--line); } .body { padding: .75rem; } .name { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; } .name input { flex: 1; min-width: 8rem; } .name label { font-weight: 560; }
+    footer { display: flex; gap: .25rem; padding: .375rem; border-top: 1px solid var(--line); background: var(--paper); } footer .btn { min-height: 2rem; } header.tabs { margin: .5rem .5rem 0; width: max-content; } header app-icon { width: 1rem; height: 1rem; } .body { padding: .75rem; } .name { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; } .name input { flex: 1; min-width: 8rem; } .name label { font-weight: 560; }
     @media (max-width: 720px) { :host { position: fixed; left: 0; right: 0; top: auto; bottom: 0; max-width: none; border-radius: 1rem 1rem 0 0; z-index: 50; padding-bottom: env(safe-area-inset-bottom); } .list { max-height: 45dvh; } .opt { min-height: 2.75rem; } }
   `,
 })
@@ -74,8 +76,10 @@ export class FieldEditor {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly row = input.required<Row>();
   readonly view = input.required<View>();
+  /** Open it at the condition, when that is what someone asked for. */
+  readonly begin = input<'rule' | undefined>();
   /** A finished change, or null when it was closed. */
-  readonly done = output<Change | null>();
+  readonly done = output<Change | Change[] | null>();
   protected readonly spoken = spoken;
   protected readonly leaf = leaf;
   private readonly box = viewChild<ElementRef<HTMLInputElement>>('box');
@@ -83,7 +87,7 @@ export class FieldEditor {
   protected readonly at = signal(0);
   protected readonly fixed = signal(false);
   protected readonly chosen = signal<'pick' | 'rule' | 'name' | null>(null);
-  protected readonly mode = Object.assign(computed(() => this.chosen() ?? (this.row().kind === 'rule' ? 'rule' : 'pick')), { set: (mode: 'pick' | 'rule' | 'name') => this.open(mode) });
+  protected readonly mode = Object.assign(computed(() => this.chosen() ?? this.begin() ?? (this.row().kind === 'rule' ? 'rule' : 'pick')), { set: (mode: 'pick' | 'rule' | 'name') => this.open(mode) });
 
   /** Why it is filled like this, when that was worked out and does not just stand in the template. */
   protected readonly why = computed(() => {

@@ -57,6 +57,11 @@ async function show<T>(type: Type<T>, answers: Record<string, unknown> = {}, bef
   await ui.settle();
   return { ...ui, desk };
 }
+/** Choose a field in a box of the condition editor, as someone who types a part of its name. */
+async function choose(ui: { type: (s: string, t: string) => Promise<unknown>; click: (s: string, w?: string) => Promise<unknown> }, label: string, name: string) {
+  await ui.type(`app-rule input[aria-label="${label}"]`, name);
+  await ui.click('app-value .opt', name);
+}
 function helpers(fixture: ComponentFixture<unknown>) {
   const root = fixture.nativeElement as HTMLElement;
   const settle = async (ms = 0) => {
@@ -206,11 +211,9 @@ describe('the fields of a template', () => {
       await ui.click('app-field .btn.main');
     })).toEqual({ target: 'pay.phone', rename: 'mobile' });
     expect(await asked(async () => {
-      await ui.click('app-field button', 'a condition');
-      const field = ui.find('app-rule select', 'Field') as HTMLSelectElement;
-      field.value = 'payer.name';
-      field.dispatchEvent(new Event('change'));
-      await ui.settle();
+      await ui.click('app-field [role=tab]', 'Depends on a condition');
+      await ui.click('app-rule .way', 'The value of a field');
+      await choose(ui, 'Field', 'payer.name');
       await ui.type('app-rule input[aria-label="What is sent then"]', 'YES');
       await ui.type('app-rule input[aria-label="What is sent otherwise"]', 'NO');
       await ui.click('app-rule .btn.main');
@@ -1302,7 +1305,7 @@ describe('a document of a partner', () => {
     const ui = await show(PartnerPage, answers([{ ...undo, errorResponse: sample({ code: '99' }) }]));
     await drop(ui);
     await ui.click('.ways .btn', 'Make a template with these');
-    expect([location.hash, TestBed.inject(Works).seed()]).toEqual(['#/new/template', { partner: 'Zuri', opco: ui.desk.opco(), request: '{\n  "ref": "R-1"\n}', response: '{\n  "code": "00"\n}', failure: '{\n  "code": "99"\n}' }]);
+    expect([location.hash, TestBed.inject(Works).seed()]).toEqual(['#/new/template', { partner: 'Zuri', opco: ui.desk.opco(), request: '{\n  "ref": "R-1"\n}', response: '{\n  "code": "00"\n}', failure: '{\n  "code": "99"\n}', url: 'https://api.zuri.example/undo', method: 'POST' }]);
   });
 
   it('is read one after the other when several are dropped, and one that is empty or fails stops no other', async () => {
@@ -1790,7 +1793,7 @@ describe('testing a template', () => {
   it('suggests inputs, runs the first, and says of all of them what goes wrong', async () => {
     const test = bench((id) => (id === '1' ? { status: 'failed', ok: null, said: 'It fails when ref is missing', output: '' } : id === '2' ? { status: 'failed', ok: false, said: 'The output is not valid JSON, see line 1' } : {}));
     const ui = await open(test);
-    expect([ui.text('app-bench nav .input'), ui.text('.out .say')]).toEqual([['Your own input', 'The sample', 'Without ref', 'Quotes in name'], ['Works']]);
+    expect([ui.text('app-bench nav .input'), ui.text('.out .say')]).toEqual([['New test case', 'The sample', 'Without ref', 'Quotes in name'], ['Works']]);
     expect(test.mock.calls.map((c) => c[1]?.length ?? 0)).toEqual([0, 1]);
     // One click shows what comes of an input.
     await ui.click('nav .input', 'Without ref');
@@ -1804,9 +1807,9 @@ describe('testing a template', () => {
     const change = vi.fn();
     const opened = vi.fn(async (part: View) => ({ ...view(), ...part }));
     const ui = await open(test, { open: opened, change });
-    await ui.click('nav .input', 'Your own input');
+    await ui.click('nav .input', 'New test case');
     // It begins with the sample, and nothing is run before someone says so.
-    expect([(ui.find('.in textarea') as HTMLTextAreaElement).value, ui.text('.out .nothing')]).toEqual(['{"a":"1"}', ['Write or paste an input, and press Run.']]);
+    expect([(ui.find('.in textarea') as HTMLTextAreaElement).value, ui.text('.out .nothing')]).toEqual(['{"a":"1"}', ['Write or paste an input, and press Run. Then you can keep it as a test case.']]);
     await ui.type('.in textarea', '{"a":"99"}');
     await ui.type('[aria-label="Headers to try"]', '{"x-country": ');
     await ui.click('.in .btn', 'Run');
@@ -1873,7 +1876,7 @@ describe('testing a template', () => {
     await ui.click('.sides [role=tab]', 'Response');
     await ui.click('.sides [role=tab]', 'Test');
     await ui.settle(5);
-    expect([ui.find('.in').getAttribute('aria-label'), ui.text('nav p')]).toEqual(['Input: Your own input', ['There is no template to test yet.']]);
+    expect([ui.find('.in').getAttribute('aria-label'), ui.text('nav p')]).toEqual(['Input: New test case', ['There is no template to test yet.']]);
   });
 });
 

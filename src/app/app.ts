@@ -1,4 +1,5 @@
 import { Component, effect, HostListener, inject, signal, untracked, viewChild } from '@angular/core';
+import { Cases } from './core/cases';
 import { Desk } from './core/desk';
 import { Nav } from './core/nav';
 import { Partners } from './core/partners';
@@ -116,6 +117,7 @@ export class App {
   protected readonly session = inject(Session);
   protected readonly theme = inject(Theme);
   private readonly works = inject(Works);
+  private readonly cases = inject(Cases);
   protected readonly records = inject(Records);
   private readonly partners = inject(Partners);
   protected readonly LOCKED = LOCKED;
@@ -131,6 +133,7 @@ export class App {
       if (!this.session.auuid()) return;
       untracked(() => {
         this.works.start();
+        this.cases.start();
         this.partners.start();
         void this.desk.start();
       });
