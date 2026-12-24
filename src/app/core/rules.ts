@@ -1,7 +1,7 @@
-import { Branch, Rule, Scalar, Test, View } from './models';
+import { Asking, Rule, Scalar, Test, View } from './models';
 
 /** Everything that a branch asks for. */
-export const testsOf = (branch: Branch): Test[] => [{ field: branch.field, operator: branch.operator, ...('value' in branch ? { value: branch.value } : {}) }, ...(branch.also ?? [])];
+export const testsOf = (branch: Asking): Test[] => [{ field: branch.field, operator: branch.operator, ...('value' in branch ? { value: branch.value } : {}) }, ...(branch.also ?? [])];
 const text = (value: Scalar | undefined) => (value === null || value === undefined ? '' : String(value));
 const number = (value: string) => (value.trim() && !Number.isNaN(Number(value)) ? Number(value) : null);
 

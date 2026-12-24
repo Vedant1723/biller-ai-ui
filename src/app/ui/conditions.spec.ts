@@ -11,6 +11,7 @@ import { Session } from '../core/session';
 import { Works } from '../core/works';
 import { PartnerPage } from '../pages/partner';
 import { WorkPage } from '../pages/work';
+import { passes } from './guard';
 import { RuleForm } from './rule';
 import { Save } from './save';
 
@@ -171,6 +172,76 @@ describe('conditions that fit', () => {
     expect([ui.text('app-field [aria-selected=true]').slice(0, 1), ui.text('.idea b')]).toEqual([['Depends on a condition'], ['ref when it is there']]);
     await ui.click('.idea');
     expect(api['change'].mock.calls[0][1]).toEqual([{ target: 'ref', rule: { branches: [], else: 'b' } }]);
+  });
+});
+
+describe('checks', () => {
+  const open = async (more: Partial<View> = {}, change = async () => view()) => show(WorkPage, { change }, work(view(more)));
+  const sent = () => api['change'].mock.lastCall![1];
+
+  it('can count only under a condition, and say at once whether they would stop the sample', async () => {
+    const ui = await open();
+    await ui.click('.foot .btn', 'Add a check');
+    await ui.field('Field to check', 'alt');
+    // alt is not in the sample.
+    expect(ui.text('app-guard .state')).toEqual(['It would stop the sample']);
+    await ui.click('app-guard .more .btn', 'Only under a condition');
+    expect(ui.find<HTMLButtonElement>('app-guard .main').disabled).toBe(true);
+    await ui.field('Field', 'code');
+    await ui.put('Value', '07');
+    expect(ui.text('app-guard .state')).toEqual(['The sample passes']);
+    await ui.click('app-guard .main');
+    expect(sent()).toEqual([{ check: { field: 'alt', type: 'required', when: { field: 'code', operator: 'eq', value: '07' } } }]);
+    expect(ui.text('app-guard')).toEqual([]);
+  });
+
+  it('can be nothing but a condition of several parts, also the HTTP status', async () => {
+    const ui = await open();
+    await ui.click('.foot .btn', 'Add a check');
+    await ui.click('app-guard [role=tab]', 'A condition');
+    await ui.field('Field', 'HTTP status');
+    await ui.click('app-guard .more .btn', 'And');
+    await ui.field('Field 1.2', 'id');
+    await ui.put('Comparison 1.2', 'not_exists', 'change');
+    await ui.click('app-guard button.and', 'and');
+    await ui.put('What it says when it stops', 'No answer that can be used');
+    await ui.click('app-guard .main');
+    expect(sent()).toEqual([{ check: { when: { field: 'addProps.httpStatusCode', operator: 'gte', value: 400, also: [{ field: 'id', operator: 'not_exists' }], any: true }, message: 'No answer that can be used' } }]);
+  });
+
+  it('that are there get a condition, another one, or none', async () => {
+    const checks = [{ message: 'id is required', condition: 'x', line: 1 }, { message: 'No code', condition: 'y', line: 2, when: { field: 'id', operator: 'exists' }, when_text: 'id is there', whole: false }, { message: 'code is 99', condition: 'z', line: 3, when: { field: 'code', operator: 'eq', value: '99' }, when_text: 'code is 99', whole: true }];
+    const ui = await open({ checks });
+    expect(ui.text('.checks button.grow')).toEqual(['id is required', 'No code only when id is there', 'code is 99']);
+    await ui.click('.checks button.grow', 'id is required');
+    await ui.click('app-guard .more .btn', 'Only under a condition');
+    await ui.field('Field', 'amount');
+    await ui.put('Comparison', 'gt', 'change');
+    await ui.put('Value', '1000');
+    await ui.click('app-guard .main');
+    expect(sent()).toEqual([{ recheck: 0, when: { field: 'amount', operator: 'gt', value: 1000 } }]);
+    const again = await open({ checks });
+    await again.click('.checks button.grow', 'No code');
+    await again.click('app-guard .ico', 'Check it always');
+    await again.put('What it says when it stops', 'code is missing');
+    await again.click('app-guard .main');
+    expect(sent()).toEqual([{ recheck: 1, when: null, message: 'code is missing' }]);
+    const third = await open({ checks });
+    await third.click('.checks button.grow', 'code is 99');
+    // Without its condition nothing would be left of it.
+    expect(third.root.querySelector('[aria-label="Check it always"]')).toBeNull();
+  });
+
+  it('that the document says are offered with the checks, and not above the fields', async () => {
+    const check = { field: 'id', type: 'required', when: { field: 'code', operator: 'eq', value: '00' } };
+    const ui = await open({ ideas: [{ id: 'check0', title: '', text: 'id is required when code is 00', why: 'The document says it', targets: ['ref'], changes: [{ check }], check: true }] });
+    expect([ui.text('.ideas'), ui.text('.fits .grow')]).toEqual([[], ['id is required when code is 00The document says it']]);
+    await ui.click('.fits .btn');
+    expect(sent()).toEqual([{ check }]);
+  });
+
+  it('know the sample well enough to say what they do with it', () => {
+    expect([passes('required', '', ''), passes('min', '1', '1500'), passes('max', '1000', '1500'), passes('length', '4', '1500'), passes('enum', '00, 01', '01'), passes('regex', '[0-9]{2}', '123'), passes('regex', '[', '1'), passes('email', '', 'a@b.c'), passes('type:number', '', 'x')]).toEqual([false, true, false, true, true, false, undefined, true, false]);
   });
 });
 

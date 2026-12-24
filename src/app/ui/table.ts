@@ -4,19 +4,15 @@ import { Desk } from '../core/desk';
 import { Asked, Change, Filled, Idea, Row, Side } from '../core/models';
 import { bare, grouped, holder, leaf, places, spoken } from '../core/text';
 import { Work, Works } from '../core/works';
+import { OPERATORS, valueOf } from './asked';
 import { FieldEditor } from './field';
+import { GuardForm } from './guard';
 import { Icon } from './icon';
-import { OPERATORS, valueOf } from './rule';
-
-const CHECKS: [string, string, string][] = [
-  ['required', 'is required', ''], ['min', 'is at least', '1'], ['max', 'is at most', '1000000'], ['length', 'has exactly … characters', '10'], ['min_length', 'has at least … characters', '3'], ['max_length', 'has at most … characters', '20'],
-  ['enum', 'is one of', 'A, B'], ['regex', 'looks like', '[0-9]{6,15}'], ['type:number', 'is a number', ''], ['type:boolean', 'is true or false', ''], ['email', 'is an email address', ''],
-];
 
 /** One side as a list: every field that is sent, what is in it, and where it comes from. A click on a line changes it. */
 @Component({
   selector: 'app-table',
-  imports: [FieldEditor, Icon, NgTemplateOutlet],
+  imports: [FieldEditor, GuardForm, Icon, NgTemplateOutlet],
   host: { '[style.--to]': "sent() ? 'var(--theirs)' : 'var(--ours)'", '[style.--from]': "sent() ? 'var(--ours)' : 'var(--theirs)'" },
   template: `
     <form class="say-it" [hidden]="still()" (submit)="$event.preventDefault(); tell(words.value)">
@@ -112,22 +108,20 @@ const CHECKS: [string, string, string][] = [
         @if (adding() && under() < 0) { <ng-container [ngTemplateOutlet]="fresh" /> }
         <button class="btn plain" (click)="start('field')"><app-icon name="plus" />Add a field</button>
         @if (lined()) { <button class="btn plain" title="An object with fields of its own, such as customer" (click)="start('group')"><app-icon name="plus" />Add a group</button><button class="btn plain" title="Something that can be there several times, such as items" (click)="start('list')"><app-icon name="plus" />Add a list</button> }
-        @if (!guarding() && !view().checks.length) { <button class="btn plain" (click)="guarding.set(true)"><app-icon name="check" />Add a check</button> }
+        @if (!guarding() && !view().checks.length && !fitting().length) { <button class="btn plain" (click)="guarding.set(true)"><app-icon name="check" />Add a check</button> }
       </div>
     }
-    @if (view().checks.length || guarding()) {
+    @if (view().checks.length || guarding() || fitting().length) {
       <section>
         <h3>Checks <small>It stops when one of them is not met</small></h3>
-        <ul class="checks">@for (c of view().checks; track $index) { <li><span class="grow" [title]="c.condition">{{ c.message }}</span><button class="ico s" [attr.aria-label]="'Remove: ' + c.message" (click)="apply({ drop_check: $index })"><app-icon name="close" /></button></li> }</ul>
-        @if (guarding()) {
-          <form class="guard" (submit)="$event.preventDefault(); guard(field.value, type.value, limit.value, told.value)">
-            <select #field class="mono" aria-label="Field">@for (s of view().sources; track s.name) { <option [value]="s.name">{{ spoken(s.name) }}</option> }</select>
-            <select #type aria-label="Check" (change)="kind.set(type.value)">@for (c of checks; track c[0]) { <option [value]="c[0]">{{ c[1] }}</option> }</select>
-            <input #limit class="mono" aria-label="Limit" [hidden]="!limitOf()" [value]="limitOf()" />
-            <input #told class="told" aria-label="What it says when it stops" placeholder="What it says when it stops, if you like" maxlength="300" />
-            <button class="btn">Add</button><button type="button" class="btn plain" (click)="guarding.set(false)">Cancel</button>
-          </form>
-        } @else { <button class="btn plain" (click)="guarding.set(true)"><app-icon name="plus" />Another one</button> }
+        <ul class="checks">
+          @for (c of view().checks; track $index; let i = $index) {
+            <li><button class="grow" [title]="c.condition" [attr.aria-expanded]="guarded() === i" [attr.aria-label]="'Change the check: ' + c.message" [disabled]="still()" (click)="guarding.set(false); guarded.set(guarded() === i ? -1 : i)">{{ c.message }}@if (c.when_text && !c.message.includes(c.when_text)) { &ngsp;<small>only when {{ c.when_text }}</small> }</button>@if (!still()) { <button class="ico s" [attr.aria-label]="'Remove: ' + c.message" (click)="guarded.set(-1); apply({ drop_check: i })"><app-icon name="close" /></button> }</li>
+            @if (guarded() === i) { <li class="form"><app-guard [view]="view()" [guard]="c" [at]="i" (done)="check($event)" /></li> }
+          }
+          @for (i of fitting(); track i.id) { <li class="fits"><span class="grow"><app-icon name="rule" />{{ i.text }}<small>{{ i.why }}</small></span><button class="btn" [attr.aria-label]="'Add the check: ' + i.text" (click)="addIdea(i)">Add</button></li> }
+        </ul>
+        @if (guarding()) { <app-guard [view]="view()" (done)="check($event)" /> } @else if (!still()) { <button class="btn plain" (click)="guarded.set(-1); guarding.set(true)"><app-icon name="plus" />{{ view().checks.length ? 'Another one' : 'Add a check' }}</button> }
       </section>
     }
   `,
@@ -147,8 +141,8 @@ const CHECKS: [string, string, string][] = [
     .look { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; padding: 0 .625rem .5rem; } .look > span { color: var(--warn); font-size: .875rem; margin-right: .25rem; }
     .chip { display: inline-flex; align-items: center; gap: .375rem; max-width: 20rem; min-height: 1.75rem; padding: .125rem .625rem; border: 1px solid var(--line-strong); border-radius: 1rem; background: var(--card); font-size: .8125rem; font-weight: 560; } .chip:hover { border-color: var(--ink); } .chip .mono { font-size: .8125rem; } .chip i { font-style: normal; font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .chip app-icon { width: .875rem; height: .875rem; }
     .left { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; padding: .75rem 1rem .25rem; } .left > span { color: var(--soft); font-size: .875rem; }
-    .foot { display: flex; flex-wrap: wrap; gap: .25rem; padding: .5rem; } .guard { display: flex; flex-wrap: wrap; gap: .375rem; padding: .375rem 0; } .guard input { width: 9rem; } .guard select.mono { max-width: 14rem; } .guard .told { flex: 1 1 15rem; }
-    section { margin: 0 1rem; padding: .875rem 0 1rem; border-top: 1px solid var(--line); } .checks li { display: flex; align-items: center; min-height: 2rem; } section > .btn { margin-left: -.875rem; } .nothing { padding: 1rem; color: var(--muted); }
+    .foot { display: flex; flex-wrap: wrap; gap: .25rem; padding: .5rem; }
+    section { margin: 0 1rem; padding: .875rem 0 1rem; border-top: 1px solid var(--line); } .checks li { display: flex; align-items: center; min-height: 2rem; } .checks button.grow { min-height: 2rem; padding: .1875rem .5rem; margin-left: -.5rem; border-radius: .5rem; text-align: left; overflow-wrap: anywhere; } .checks button.grow:not(:disabled):hover { background: var(--hover); } .checks button.grow:disabled { opacity: 1; } .checks small { margin-left: .5rem; } .checks .form { display: block; } .fits { gap: .75rem; padding: .3125rem .5rem; margin: .125rem -.5rem; border-radius: .5rem; background: var(--ours-soft); } .fits app-icon { width: 1rem; height: 1rem; margin-right: .375rem; vertical-align: -.1875rem; color: var(--ours); } .fits small { display: block; margin: 0; } .fits .btn { min-height: 1.875rem; } section > .btn { margin-left: -.875rem; } .nothing { padding: 1rem; color: var(--muted); }
     @media (hover: none) { h3 .ico, .if { opacity: 1; } }
     @media (max-width: 720px) { .new :is(input, select) { width: 100%; max-width: none; } .new label { flex: 1 1 100%; } .line { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: .125rem .75rem; padding-block: .625rem; } .source { grid-column: 1 / -1; } h3.mono { padding-top: 1rem; } .say-it input::placeholder { font-size: .875rem; } }
   `,
@@ -161,7 +155,6 @@ export class FieldTable {
   readonly side = input.required<Side>();
   protected readonly spoken = spoken;
   protected readonly leaf = leaf;
-  protected readonly checks = CHECKS;
   protected readonly sent = computed(() => this.side() === 'request');
   protected readonly desked = computed(() => this.work().sides[this.side()]!);
   protected readonly view = computed(() => this.desked().view);
@@ -173,7 +166,7 @@ export class FieldTable {
   protected readonly begin = signal<'rule' | undefined>(undefined);
   protected readonly hidden = linkedSignal<string, boolean>({ source: this.identity, computation: () => false });
   /** Conditions that the backend found for this template. */
-  protected readonly ideas = computed(() => (this.hidden() ? [] : (this.view().ideas ?? [])));
+  protected readonly ideas = computed(() => (this.hidden() ? [] : (this.view().ideas ?? []).filter((i) => !i.check)));
   protected readonly question = signal<Asked['question']>(undefined);
   /** Only the output is known, because the template can only be changed in the code. */
   protected readonly still = computed(() => !!this.view().unreadable);
@@ -186,13 +179,15 @@ export class FieldTable {
   protected readonly inside = computed(() => (this.lined() ? places(this.view().rows) : []));
   /** Can a field have fields of its own? ISO lines cannot. */
   protected readonly lined = computed(() => this.view().target_format !== 'ISO');
-  protected readonly guarding = signal(false);
+  /** A new check is being written, or one that is there is being changed: its place. */
+  protected readonly guarding = linkedSignal<string, boolean>({ source: this.identity, computation: () => false });
+  protected readonly guarded = linkedSignal<string, number>({ source: this.identity, computation: () => -1 });
+  /** Checks that the document says and that are not there yet. */
+  protected readonly fitting = computed(() => (this.still() ? [] : (this.view().ideas ?? []).filter((i) => i.check)));
   /** The list whose items are being chosen, and the condition as it is typed. */
   protected readonly choosing = linkedSignal<string, string>({ source: this.identity, computation: () => '' });
   protected readonly only = signal({ field: '', operator: 'eq', value: '' });
   protected readonly operators = OPERATORS;
-  protected readonly kind = signal('required');
-  protected readonly limitOf = computed(() => CHECKS.find((c) => c[0] === this.kind())?.[2] ?? '');
 
   /** While the words fit a field, they are looked for. Otherwise they are something to do. */
   private readonly hits = computed(() => {
@@ -322,9 +317,10 @@ export class FieldTable {
   protected drop(field: string) {
     return this.apply({ target: field.split('.').slice(0, -1).join('.').replace(/\.0$/, ''), remove: true });
   }
-  protected async guard(field: string, check: string, limit: string, told: string) {
-    const [type, fixed] = check.split(':');
-    if (await this.apply({ check: { field, type, ...(fixed ? { value: fixed } : this.limitOf() ? { value: limit } : {}), ...(told.trim() ? { message: told.trim() } : {}) } })) this.guarding.set(false);
+  protected async check(change: Change | null) {
+    if (change && !(await this.apply(change))) return;
+    this.guarding.set(false);
+    this.guarded.set(-1);
   }
 
   /** What each item of the input has, for choosing which of them are sent. */

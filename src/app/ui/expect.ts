@@ -2,8 +2,8 @@ import { Component, computed, input, output } from '@angular/core';
 import { Check, Expected } from '../core/cases';
 import { Row } from '../core/models';
 import { spoken } from '../core/text';
+import { OPERATORS } from './asked';
 import { Icon } from './icon';
-import { OPERATORS } from './rule';
 
 const SOME = OPERATORS.filter(([key]) => !/^(?:in|not_in)$/.test(key));
 

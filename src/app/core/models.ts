@@ -13,10 +13,13 @@ export interface Test {
   operator: string;
   value?: Scalar | Scalar[];
 }
-export interface Branch extends Test {
+/** What a condition asks for. */
+export interface Asking extends Test {
   /** More that has to be true as well, or with any: one of them is enough. */
   also?: Test[];
   any?: boolean;
+}
+export interface Branch extends Asking {
   /** What is written: a fixed value, or a field. */
   then: Scalar;
   from?: string;
@@ -37,6 +40,8 @@ export interface Idea {
   why: string;
   targets: string[];
   changes: Change[];
+  /** It is a check, which stops, and no value. */
+  check?: boolean;
 }
 /** One value the template writes: what it is, where it comes from, and what it is for the sample. */
 export interface Row {
@@ -70,7 +75,7 @@ export interface Row {
   added?: boolean;
 }
 export interface Note {
-  ideas?: { rule: Rule; why: string; sure: boolean }[];
+  ideas?: { rule?: Rule; check?: Json; why: string; sure: boolean }[];
   confidence?: number;
   reason?: string;
   check?: boolean;
@@ -92,10 +97,14 @@ export interface Part {
   /** Add the conditions that the document says. */
   auto?: boolean;
 }
-export interface Check {
+/** A check that stops a wrong input. when: only then it counts; whole: it is nothing but that condition. */
+export interface Guard {
   message: string;
   condition: string;
   line: number;
+  when?: Asking;
+  when_text?: string;
+  whole?: boolean;
 }
 /** A list of the output, and the list of the input it is filled from. one: it has a single item, which can be repeated. only: which of the items it has. */
 export interface Filled {
@@ -106,7 +115,7 @@ export interface Filled {
 }
 export interface View extends Part {
   rows: Row[];
-  checks: Check[];
+  checks: Guard[];
   lists?: Filled[];
   /** http: the HTTP status of the partner's answer, which is no field of it. */
   sources: { name: string; value: string | null; used: number; http?: boolean }[];
@@ -130,7 +139,7 @@ export interface View extends Part {
 export interface Asked {
   question?: { text: string; options: string[]; sentence: string };
 }
-export type Change = { target?: string; source?: string; ask?: string; format?: string; rule?: Rule; remove?: boolean; rename?: string; add?: string; exact?: boolean; each?: string; only?: { field: string; operator: string; value?: Scalar | Scalar[] } | null; absent?: string | null; check?: Json; drop_check?: number };
+export type Change = { target?: string; source?: string; ask?: string; format?: string; rule?: Rule; remove?: boolean; rename?: string; add?: string; exact?: boolean; each?: string; only?: { field: string; operator: string; value?: Scalar | Scalar[] } | null; absent?: string | null; check?: Json; recheck?: number; when?: Asking | null; message?: string; drop_check?: number };
 
 /** An input to try a template with. expect says what should come of it; one of your own has none. */
 export interface TestInput {
