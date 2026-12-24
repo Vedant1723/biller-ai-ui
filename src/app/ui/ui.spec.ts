@@ -254,6 +254,34 @@ describe('the fields of a template', () => {
     expect((ui.find('.say-it input') as HTMLInputElement).value).toBe('');
   });
 
+  it('answer questions, and put right what is wrong with one click', async () => {
+    const edits = [{ start: 4, end: 9, before: 'sum', after: 'sum?c' }];
+    const wrong = { title: '1 thing is worth a look', lines: [{ text: 'sum is written as 1,500.', line: 8, serious: true, fixes: [{ text: 'Write it as a plain number', edits }] }] };
+    const taught = { title: '?c', lines: [], code: '${body.sum?c}', cards: [{ name: '?c', text: 'Writes a value for a computer.', example: '${1500?c}', gives: '1500' }] };
+    const ui = await show(WorkPage, { change: vi.fn().mockResolvedValueOnce({ answer: taught }).mockResolvedValueOnce({ answer: wrong }).mockResolvedValue(view({ template: 'NEW', said: ['done'] })) }, work(view()));
+    await ui.type('.say-it input', 'what does ?c do?');
+    expect(ui.text('.say-it .btn')).toEqual(['Ask']);
+    (ui.find('.say-it') as HTMLFormElement).dispatchEvent(new Event('submit', { cancelable: true }));
+    await ui.settle();
+    expect([ui.text('app-answer header b'), ui.text('app-answer code'), ui.text('.gives')]).toEqual([['?c'], ['${body.sum?c}'], ['${1500?c} writes 1500']]);
+    await ui.click('app-answer .ico');
+    await ui.click('.asks button', 'Is anything wrong?');
+    expect(ui.text('app-answer li p')).toEqual(['sum is written as 1,500. line 8']);
+    await ui.click('app-answer li .btn');
+    expect(api['change'].mock.calls.map((c) => [c[1], c[2]])).toEqual([[[], 'what does ?c do?'], [[], 'is anything wrong with it?'], [[{ code: edits }], '']]);
+    // The template is another one now, so what was said about it is gone.
+    expect(ui.root.querySelector('app-answer')).toBeNull();
+  });
+
+  it('say in plain words why a template stops, with what puts it right', async () => {
+    const edits = [{ start: 4, end: 9, before: 'kind', after: '(kind)!""' }];
+    const test = { status: 'failed' as const, error: 'The following has evaluated to null or missing:\n==> body.kind  [in template "t" at line 13]', output: '', note: '', made: false };
+    const ui = await show(WorkPage, { change: vi.fn().mockResolvedValue(view({ said: ['done'] })) }, work(view({ test, wrong: { text: 'The template stops: kind is missing in the input. (line 13)', line: 13, fixes: [{ text: 'Write nothing when it is missing', edits }] } })));
+    expect([ui.text('.say.bad b'), ui.text('.say.bad .link'), ui.text('.say.bad pre')[0].slice(0, 13)]).toEqual([['The template stops: kind is missing in the input. (line 13)'], ['Show line 13'], 'The following']);
+    await ui.click('.say.bad .btn', 'Write nothing when it is missing');
+    expect(api['change'].mock.calls[0][1]).toEqual([{ code: edits }]);
+  });
+
   it('that the partner has and the template does not send are one click away', async () => {
     const ui = await show(WorkPage, { change: async () => view({ rows: [...view().rows, row('email')] }) }, work(view({ not_sent: ['email'] })));
     await ui.click('.left .chip', 'email');
@@ -389,10 +417,19 @@ describe('groups and lists of a template', () => {
     expect(changed.mock.calls.map((c) => c[1])).toEqual([[{ target: 'items', remove: true }], [{ target: 'customer', remove: true }]]);
   });
 
-  it('are shown when the template can only be changed in the code, without anything to press', async () => {
-    const ui = await show(WorkPage, {}, work({ ...nested, unreadable: 'This template can only be changed in the code: it is too deep.' }));
-    expect([ui.text('app-table h3 > span'), ui.root.querySelectorAll('app-table .ico, .foot').length, (ui.find('app-table .line') as HTMLButtonElement).disabled]).toEqual([['customer', 'items[]', 'fees[]'], 0, true]);
+  it('are shown when the template can only be changed in the code, without anything to change', async () => {
+    const answer = { title: 'name is “Jane”', lines: [{ text: 'It comes from who.' }] };
+    const ui = await show(WorkPage, { change: vi.fn().mockResolvedValue({ answer }) }, work({ ...nested, unreadable: 'This template can only be changed in the code: it is too deep.' }));
+    expect([ui.text('app-table h3 > span'), ui.root.querySelectorAll('app-table .ico, .foot').length]).toEqual([['customer', 'items[]', 'fees[]'], 0]);
     expect(ui.text('.why')).toEqual(['This template can only be changed in the code: it is too deep. This is what it writes.']);
+    // Why a field is like that can still be asked, and nothing else is sent.
+    await ui.click('.line', 'name');
+    expect(api['change'].mock.calls.map((c) => c[2])).toEqual([expect.stringMatching(/^why is .*name like this\?$/)]);
+    expect(ui.text('app-answer li p')).toEqual(['It comes from who.']);
+    await ui.type('.say-it input', 'remove the name');
+    (ui.find('.say-it') as HTMLFormElement).dispatchEvent(new Event('submit', { cancelable: true }));
+    await ui.settle();
+    expect(api['change'].mock.calls).toHaveLength(1);
   });
 });
 

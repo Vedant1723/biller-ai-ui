@@ -7,7 +7,7 @@ import { Answer, Asked, Built, Change, Draft, Json, Params, Part, Remark, Side, 
 import { nice } from './labels';
 import { Nav } from './nav';
 import { Session } from './session';
-import { leaf, pretty, unwrap, wrap } from './text';
+import { asks, leaf, pretty, unwrap, wrap } from './text';
 
 export const SIDES: Side[] = ['request', 'response'];
 export type Ours = Partial<Record<Side, string>>;
@@ -317,12 +317,12 @@ export class Works {
     return work.sides[work.side] ?? work.sides.request ?? work.sides.response;
   }
   /** Change what was asked for and nothing else. What is not clear comes back as a question. */
-  async change(work: Work, side: Side, changes: Change[], text = ''): Promise<Asked['question'] | 'done' | undefined> {
+  async change(work: Work, side: Side, changes: Change[], text = ''): Promise<Asked | 'done' | undefined> {
     const now = work.sides[side];
     if (!now) return undefined;
-    const answer = await this.desk.run('Changing', () => this.api.change(now.view, changes, text));
+    const answer = await this.desk.run(text && asks(text) ? 'Looking' : 'Changing', () => this.api.change(now.view, changes, text));
     if (!answer) return undefined;
-    if (answer.question) return answer.question;
+    if (answer.question || answer.answer) return { question: answer.question, answer: answer.answer };
     this.step(work.id, side, { ...answer, failure: now.view.failure });
     // A field that was added to our own request is ours from now on.
     if (side === 'request' && !answer.made && answer.source !== now.view.source) this.patch(work.id, { ours: { ...work.ours, request: answer.source } });

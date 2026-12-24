@@ -174,7 +174,7 @@ describe('what someone works on', () => {
     const question = { text: 'Which one?', options: ['a', 'b'], sentence: 'set {} to 1' };
     const t = start({ build: async () => built(), change: vi.fn().mockResolvedValueOnce({ question }).mockRejectedValueOnce(new Error('The template has no field q.')) });
     await t.works.begin('x');
-    expect(await t.works.change(t.now(), 'request', [], 'set ref to 1')).toEqual(question);
+    expect(await t.works.change(t.now(), 'request', [], 'set ref to 1')).toEqual({ question });
     expect(await t.works.change(t.now(), 'request', [], 'set q to 1')).toBeUndefined();
     expect([t.template(), t.desk.toast()]).toEqual(['one', expect.objectContaining({ text: 'The template has no field q.', tone: 'bad' })]);
   });

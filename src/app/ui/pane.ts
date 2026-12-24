@@ -33,7 +33,7 @@ export type Shown = 'output' | 'template' | 'input' | 'sample';
           }
         } @else {
           @if (view().test.status === 'failed') {
-            <div class="say bad" role="alert"><app-icon name="alert" /><div><p><b>{{ firstLine(view().test.error) }}</b></p>@if (line(); as l) { <button class="link" (click)="shown.set('template')">Show line {{ l }}</button> } @if (view().test.error.length > firstLine(view().test.error).length + 20) { <details class="why"><summary>Details</summary><pre>{{ view().test.error }}</pre></details> }</div></div>
+            <div class="say bad" role="alert"><app-icon name="alert" /><div><p class="what"><b>{{ view().wrong?.text || firstLine(view().test.error) }}</b></p>@for (f of view().wrong?.fixes; track f.text) { <button class="btn" (click)="works.change(work(), side(), [{ code: f.edits }])">{{ f.text }}</button> } @if (line(); as l) { <button class="link" (click)="shown.set('template')">Show line {{ l }}</button> } @if (view().wrong || view().test.error.length > firstLine(view().test.error).length + 20) { <details class="why"><summary>Details</summary><pre>{{ view().test.error }}</pre></details> }</div></div>
           } @else if (view().test.status === 'untested') { <div class="say warn"><app-icon name="info" /><p>{{ view().test.note || view().test.error || 'The template could not be run here.' }}</p></div> }
           @if (view().test.output) { <app-code [text]="pretty(view().test.output)" [direction]="view().direction" /> }
           @if (view().test.made) { <p class="note">There was no sample, so the input was made up from the fields the template reads. Paste a real one under {{ tabs()[2][1] }}.</p> }
@@ -41,7 +41,7 @@ export type Shown = 'output' | 'template' | 'input' | 'sample';
       }
       @case ('template') {
         <app-code [text]="text('template')" [direction]="view().direction" [editable]="true" [numbered]="true" [marked]="line()" label="Template" (typed)="edit('template', $event)" />
-        @if (view().test.status === 'failed') { <p class="note bad">{{ firstLine(view().test.error) }}</p> }
+        @if (view().test.status === 'failed') { <p class="note bad">{{ view().wrong?.text || firstLine(view().test.error) }}</p> }
 
       }
       @case ('input') {
@@ -66,7 +66,7 @@ export type Shown = 'output' | 'template' | 'input' | 'sample';
     .head { display: flex; align-items: center; gap: .5rem; padding: .5rem .625rem; border-bottom: 1px solid var(--line); min-height: 3.125rem; overflow-x: auto; }
     app-code { flex: 1 1 auto; min-height: 12rem; } app-code.short { flex: none; min-height: 0; max-height: 14rem; }
     .which { display: flex; gap: 1rem; padding: .5rem 1rem 0; } .which button { color: var(--muted); font-weight: 560; padding: .125rem 0; border-bottom: 2px solid transparent; } .which [aria-pressed='true'] { color: var(--ink); border-color: var(--ink); }
-    .say { margin: .75rem; } .note { padding: .625rem 1rem; color: var(--muted); font-size: .875rem; border-top: 1px solid var(--line); } .note.bad { color: var(--bad); } .why { border: 0; margin-top: .375rem; } .why pre { max-height: 14rem; overflow: auto; font: var(--code); font-size: .75rem; white-space: pre-wrap; margin: .375rem 0 0; }
+    .say { margin: .75rem; } .what { margin-bottom: .25rem; } .say .btn { min-height: 1.875rem; margin-right: .75rem; } .note { padding: .625rem 1rem; color: var(--muted); font-size: .875rem; border-top: 1px solid var(--line); } .note.bad { color: var(--bad); } .why { border: 0; margin-top: .375rem; } .why pre { max-height: 14rem; overflow: auto; font: var(--code); font-size: .75rem; white-space: pre-wrap; margin: .375rem 0 0; }
     details { border-top: 1px solid var(--line); } summary { padding: .5rem 1rem; color: var(--soft); font-weight: 560; cursor: pointer; } .why summary { padding: 0; }
     .fill { flex: 1; display: flex; flex-direction: column; gap: .75rem; padding: 1rem; } .fill textarea { flex: 1; min-height: 12rem; font: var(--code); resize: none; } .again { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; padding: .625rem 1rem; border-top: 1px solid var(--line); background: var(--ours-soft); } .again p { flex: 1; min-width: 14rem; font-size: .875rem; }
   `,
@@ -95,7 +95,7 @@ export class Pane {
   /** The partner's sample was changed after the template was built from it. */
   private readonly identity = computed(() => this.work().id + this.side());
   protected readonly stale = linkedSignal<string, boolean>({ source: this.identity, computation: () => false });
-  protected readonly line = computed(() => Number(this.view().test.status === 'failed' ? (this.view().test.error.match(/\bline (\d+)/)?.[1] ?? 0) : 0));
+  protected readonly line = computed(() => Number(this.view().test.status === 'failed' ? (this.view().wrong?.line ?? this.view().test.error.match(/\bline (\d+)/)?.[1] ?? 0) : 0));
   protected readonly failure = signal<{ output: string; error: string } | null>(null);
 
   constructor() {

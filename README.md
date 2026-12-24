@@ -116,6 +116,7 @@ look at, to copy, and to change in one go. What is typed there waits until **Use
 | Decide what is sent when something is missing | Click the line, then choose under *When it is missing*: nothing at all, empty, or a value of yours |
 | Stop a wrong input | **Add a check** below the table: required, a number of characters, a smallest or largest amount, one of a few values, a pattern |
 | Say it instead | Write it above the table: `send the date as 22/12/2026`, `status is SUCCESS when responseCode is 00, otherwise FAILED`, `remove remarks` |
+| Ask about it | Write a question in the same box: `why is status FAILED?`, `what happens when email is missing?`, `is anything wrong with it?`, `what does ?c do?`. What is wrong comes with a button that puts it right |
 | Edit the code or a sample | Use the tabs on the right. The table follows while you type |
 | Go back | **Undo** in the message, or Ctrl+Z |
 

@@ -6,7 +6,7 @@ import { nice } from './labels';
 import { Json, Row, View } from './models';
 import { Nav } from './nav';
 import { cleanAuuid, Session } from './session';
-import { ago, bare, firstLine, grouped, curls, isPaste, isRequest, kindOf, leaf, parent, places, pretty, prettyJson, spoken, unwrap, verdict, wrap } from './text';
+import { ago, asks, bare, curls, firstLine, grouped, isPaste, isRequest, kindOf, leaf, parent, places, pretty, prettyJson, spoken, unwrap, verdict, wrap } from './text';
 import { Theme } from './theme';
 import { zip } from './zip';
 
@@ -207,5 +207,12 @@ describe('the backend connection', () => {
     await target.onboard(operation, 'ProcessTxn');
     expect(sent[0]).toMatchObject({ request: { payload: { amount: 5 }, fields: [] }, response: { payload: { code: 0 }, built: true } });
     expect('built' in sent[0].request).toBe(false);
+  });
+});
+
+describe('a sentence about a template', () => {
+  it('is a question or a change', () => {
+    for (const text of ['why is status FAILED', 'what happens when email is missing?', 'where is msisdn used', 'when does it stop?', 'is anything wrong with it', 'check this template', 'status?']) expect([text, asks(text)]).toEqual([text, true]);
+    for (const text of ['', 'use txn.ref for requestId', 'can you remove remarks?', 'check that phone is required', 'when currency is missing send KES', 'phone is required', 'whatever = 1', 'remove remarks?']) expect([text, asks(text)]).toEqual([text, false]);
   });
 });

@@ -1,9 +1,10 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, ElementRef, inject, input, linkedSignal, signal } from '@angular/core';
 import { Desk } from '../core/desk';
-import { Asked, Change, Filled, Idea, Row, Side } from '../core/models';
-import { bare, grouped, holder, leaf, places, spoken } from '../core/text';
+import { Asked, Change, Edit, Explained, Filled, Idea, Row, Side } from '../core/models';
+import { asks, bare, grouped, holder, leaf, places, spoken } from '../core/text';
 import { Work, Works } from '../core/works';
+import { AnswerCard } from './answer';
 import { OPERATORS, valueOf } from './asked';
 import { FieldEditor } from './field';
 import { GuardForm } from './guard';
@@ -12,14 +13,16 @@ import { Icon } from './icon';
 /** One side as a list: every field that is sent, what is in it, and where it comes from. A click on a line changes it. */
 @Component({
   selector: 'app-table',
-  imports: [FieldEditor, GuardForm, Icon, NgTemplateOutlet],
+  imports: [AnswerCard, FieldEditor, GuardForm, Icon, NgTemplateOutlet],
   host: { '[style.--to]': "sent() ? 'var(--theirs)' : 'var(--ours)'", '[style.--from]': "sent() ? 'var(--ours)' : 'var(--theirs)'" },
   template: `
-    <form class="say-it" [hidden]="still()" (submit)="$event.preventDefault(); tell(words.value)">
+    <form class="say-it" (submit)="$event.preventDefault(); tell(words.value)">
       <app-icon name="search" />
-      <input #words type="text" autocomplete="off" spellcheck="false" aria-label="Find a field, or say what to change" placeholder="Find a field, or say what to change: send the date as 22/12/2026" [value]="said()" (input)="said.set(words.value); question.set(undefined)" (keydown.escape)="clear()" />
-      @if (said()) { @if (!finding()) { <button class="btn">Change it</button> } <button type="button" class="ico s" aria-label="Clear" (click)="clear()"><app-icon name="close" /></button> }
+      <input #words type="text" autocomplete="off" spellcheck="false" aria-label="Find a field, ask about it, or say what to change" [placeholder]="still() ? 'Find a field, or ask: why is status FAILED?' : 'Find a field, ask why it is like that, or say what to change'" [value]="said()" (input)="said.set(words.value); question.set(undefined)" (keydown.escape)="clear()" />
+      @if (said()) { @if (asking()) { <button class="btn">Ask</button> } @else if (!finding() && !still()) { <button class="btn">Change it</button> } <button type="button" class="ico s" aria-label="Clear" (click)="clear()"><app-icon name="close" /></button> }
     </form>
+    @if (answer(); as a) { <app-answer [answer]="a" (fix)="fix($event)" (closed)="answer.set(undefined)" /> }
+    @else if (!said()) { <div class="asks" role="group" aria-label="Ask about this template"><button (click)="tell('what does this template do?')">What does it do?</button><button (click)="tell('is anything wrong with it?')">Is anything wrong?</button><button (click)="tell('when does it stop?')">When does it stop?</button></div> }
     @if (question(); as q) {
       <div class="ask" role="alert"><p>{{ q.text }}</p>@for (o of q.options; track o) { <button class="btn mono" (click)="tell(q.sentence.replace('{}', o))">{{ spoken(o) }}</button> }</div>
     }
@@ -58,7 +61,7 @@ import { Icon } from './icon';
       <ul>
         @for (r of g.rows; track r.target_field) {
           <li [class.check]="r.check" [class.open]="editing() === r.target_field" [class.shut]="!r.line && r.kind === 'code'">
-            <button class="line" [disabled]="still()" [attr.aria-expanded]="editing() === r.target_field" [attr.title]="tip(r)" (click)="open(r, at)">
+            <button class="line" [attr.aria-expanded]="editing() === r.target_field" [attr.title]="tip(r)" (click)="still() ? why(r) : open(r, at)">
               <span class="name mono">{{ leaf(r.target_field) }}</span>
               <span class="value mono" [class.none]="!r.value || r.kind === 'empty'">@if (r.kind === 'empty') { nothing in it yet } @else {@if (r.same && !r.check) { <app-icon name="check"aria-label="Same as in the sample" /> }{{ r.value || (r.value === '' || r.value === null ? 'empty' : r.value) }}}</span>
               <span class="source">
@@ -128,6 +131,7 @@ import { Icon } from './icon';
   styles: `
     :host { display: block; }
     .say-it { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: .5rem; padding: .375rem .5rem .375rem 1rem; min-height: 3.125rem; background: var(--card); border-bottom: 1px solid var(--line); border-radius: .875rem .875rem 0 0; } .say-it > app-icon { color: var(--muted); width: 1.0625rem; height: 1.0625rem; } .say-it input { flex: 1; border: 0 !important; box-shadow: none !important; background: none; padding: .375rem 0 !important; }
+    .asks { display: flex; flex-wrap: wrap; gap: .25rem; padding: .375rem .5rem; border-bottom: 1px solid var(--line); } .asks button { min-height: 1.75rem; padding: .125rem .5rem; border-radius: .5rem; color: var(--soft); font-size: .875rem; } .asks button:hover { background: var(--hover); color: var(--ink); }
     .ask { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .625rem 1rem; background: var(--ours-soft); } .ask p { font-weight: 560; margin-right: .25rem; } .ask .btn { min-height: 1.875rem; padding: .125rem .625rem; }
     .all { display: flex; align-items: center; gap: .75rem; padding: .5rem .5rem .5rem 1rem; border-bottom: 1px solid var(--line); color: var(--warn); font-weight: 560; } .all span { flex: 1; } .all .btn { min-height: 2rem; color: var(--ink); }
     h3.mono { display: flex; align-items: center; gap: .125rem; min-height: 2.5rem; padding: .625rem 1rem 0; color: var(--muted); font-weight: 500; } h3 span { margin-right: .375rem; overflow-wrap: anywhere; } h3 :is(small, .each) { font-family: 'Archivo Variable', sans-serif; font-weight: 400; } .each { padding: 0 .25rem !important; border-color: transparent; background: none; color: var(--muted); font-size: .8125rem; } .each:hover, .each:focus { border-color: var(--line-strong); color: var(--ink); } h3 .ico { opacity: 0; } h3:hover .ico, h3 .ico:focus-visible { opacity: 1; } section h3 { padding: 0 0 .25rem; }
@@ -168,6 +172,10 @@ export class FieldTable {
   /** Conditions that the backend found for this template. */
   protected readonly ideas = computed(() => (this.hidden() ? [] : (this.view().ideas ?? []).filter((i) => !i.check)));
   protected readonly question = signal<Asked['question']>(undefined);
+  /** What was asked about the template. It stays until it is closed or something changes. */
+  protected readonly answer = linkedSignal<string, Explained | undefined>({ source: computed(() => this.identity() + this.view().template), computation: () => undefined });
+  /** Is this a question, and nothing to change or to look for? */
+  protected readonly asking = computed(() => asks(this.said()));
   /** Only the output is known, because the template can only be changed in the code. */
   protected readonly still = computed(() => !!this.view().unreadable);
   /** What is being added, below which group, where to, and what it is called. */
@@ -194,7 +202,7 @@ export class FieldTable {
     const words = this.said().trim().toLowerCase();
     return words ? this.view().rows.filter((r) => [r.target_field, r.source_field].flatMap((name) => [bare(name), spoken(name)]).concat(r.value ?? '').some((t) => t.toLowerCase().includes(words))) : [];
   });
-  protected readonly finding = computed(() => !!this.hits().length || (!!this.said().trim() && !this.said().trim().includes(' ')));
+  protected readonly finding = computed(() => (!!this.hits().length && !this.asking()) || (!!this.said().trim() && !this.said().trim().includes(' ')));
   protected readonly groups = computed(() => grouped(this.finding() ? this.hits() : this.view().rows, this.view().target_format));
 
   protected clear() {
@@ -274,11 +282,21 @@ export class FieldTable {
     return (await this.works.change(this.work(), this.side(), [change])) === 'done';
   }
   protected async tell(words: string) {
-    if (!words.trim() || (this.finding() && !words.trim().includes(' '))) return;
+    if (!words.trim() || (this.finding() && !words.trim().includes(' ')) || (this.still() && !asks(words))) return;
     this.question.set(undefined);
-    const answer = await this.works.change(this.work(), this.side(), [], words.trim());
-    if (answer === 'done') this.clear();
-    else this.question.set(answer);
+    const found = await this.works.change(this.work(), this.side(), [], words.trim());
+    if (found === 'done') return this.clear();
+    this.question.set(found?.question);
+    if (found?.answer) {
+      this.said.set('');
+      this.answer.set(found.answer);
+    }
+  }
+  protected why(row: Row) {
+    return this.tell(`why is ${bare(row.target_field)} like this?`);
+  }
+  protected async fix(edits: Edit[]) {
+    await this.apply({ code: edits });
   }
   /** The form for something new, right below the group it goes into. */
   protected start(what: 'field' | 'group' | 'list', where = '', under = -1) {

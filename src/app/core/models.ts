@@ -119,6 +119,8 @@ export interface View extends Part {
   lists?: Filled[];
   /** http: the HTTP status of the partner's answer, which is no field of it. */
   sources: { name: string; value: string | null; used: number; http?: boolean }[];
+  /** Why the template stops, in plain words. */
+  wrong?: Told | null;
   /** Conditions that fit and are not there yet. */
   ideas?: Idea[];
   test: { status: 'passed' | 'failed' | 'untested' | 'different'; error: string; output: string; note: string; made: boolean };
@@ -135,11 +137,33 @@ export interface View extends Part {
   added?: string[];
   live_template?: { flow: string; country: string; uses: number } | null;
 }
-/** What a change was, or the one thing that is not clear about it. */
+/** One place of the template text, and what stands there instead. */
+export interface Edit {
+  start: number;
+  end: number;
+  before: string;
+  after: string;
+}
+/** One thing about a template. line: where it stands in the code. fixes: what would put it right. */
+export interface Told {
+  text: string;
+  line?: number | null;
+  serious?: boolean;
+  fixes?: { text: string; edits: Edit[] }[];
+}
+/** What a template does, for a question about it. cards: parts of FreeMarker, with an example and what it writes. */
+export interface Explained {
+  title: string;
+  lines: Told[];
+  cards?: { name: string; text: string; example?: string; gives?: string }[];
+  code?: string;
+}
+/** What a change was, the one thing that is not clear about it, or the answer to a question. */
 export interface Asked {
   question?: { text: string; options: string[]; sentence: string };
+  answer?: Explained;
 }
-export type Change = { target?: string; source?: string; ask?: string; format?: string; rule?: Rule; remove?: boolean; rename?: string; add?: string; exact?: boolean; each?: string; only?: { field: string; operator: string; value?: Scalar | Scalar[] } | null; absent?: string | null; check?: Json; recheck?: number; when?: Asking | null; message?: string; drop_check?: number };
+export type Change = { code?: Edit[]; target?: string; source?: string; ask?: string; format?: string; rule?: Rule; remove?: boolean; rename?: string; add?: string; exact?: boolean; each?: string; only?: { field: string; operator: string; value?: Scalar | Scalar[] } | null; absent?: string | null; check?: Json; recheck?: number; when?: Asking | null; message?: string; drop_check?: number };
 
 /** An input to try a template with. expect says what should come of it; one of your own has none. */
 export interface TestInput {
@@ -364,6 +388,8 @@ export interface Twin {
 export interface Answer {
   kind: 'trace' | 'record' | 'list' | 'compare' | 'draft' | 'question' | 'help' | 'note' | 'saved';
   reply: string;
+  /** How something is written in FreeMarker. */
+  taught?: Explained;
   agent?: Kind;
   of?: Kind | 'category';
   opco?: string;

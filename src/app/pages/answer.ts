@@ -4,6 +4,7 @@ import { show } from '../core/fields';
 import { nice } from '../core/labels';
 import { Json, Kind } from '../core/models';
 import { Records } from '../core/records';
+import { AnswerCard } from '../ui/answer';
 import { Icon } from '../ui/icon';
 
 /** What the backend also understands. Each one can be clicked and is then sent as it stands. */
@@ -12,7 +13,7 @@ const EXAMPLES = ['compare demo-power-tz with Kenya', 'list templates', 'change 
 /** An answer that is no page of its own: a list, a comparison, or a question back. */
 @Component({
   selector: 'app-answer-page',
-  imports: [Icon],
+  imports: [AnswerCard, Icon],
   template: `
     @if (records.said(); as s) {
       <div class="page">
@@ -33,6 +34,7 @@ const EXAMPLES = ['compare demo-power-tz with Kenya', 'list templates', 'change 
             @if (rows().length) { <div class="card table"><table><thead><tr><th>Value</th>@for (o of s.answer.opcos; track o) { <th>{{ desk.country(o) }}</th> }</tr></thead><tbody>@for (c of rows(); track c.path) { <tr><th scope="row" [title]="c.path">{{ nice(c.path) }}</th><td>{{ text(c.before) }}</td><td>{{ text(c.after) }}</td></tr> }</tbody></table></div> }
             @if (s.answer.usual?.length) { <button class="link" (click)="all.set(!all())">{{ all() ? 'Leave out what is different in every country' : 'Show what is different in every country too' }}</button> }
           }
+          @case ('note') { @if (s.answer.taught; as t) { <div class="card"><app-answer [answer]="t" [bare]="true" /></div> } }
           @case ('help') { <p class="muted">For example:</p><ul class="examples">@for (e of examples; track e) { <li><button class="link" (click)="records.ask(e)">{{ e }}</button></li> }</ul> }
         }
       </div>

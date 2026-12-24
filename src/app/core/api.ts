@@ -7,7 +7,7 @@ import { Progress, Uploader } from './upload';
 export { ApiError };
 
 /** The backend this page needs: API_LEVEL in the backend's app/version.py. Raise both together. */
-export const NEEDS_API_LEVEL = 8;
+export const NEEDS_API_LEVEL = 9;
 
 interface Envelope<T> {
   st: boolean;

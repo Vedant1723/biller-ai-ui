@@ -196,3 +196,10 @@ const DOES = /^(?:create|add|new|make|onboard|register|update|change|set|edit|in
 export function isRequest(text: string): boolean {
   return DOES.test(text.trim()) && text.trim().split(/\s+/).length > 1;
 }
+
+/** Is this a question about the template? “why is status FAILED”, and not “can you remove remarks?”. */
+export function asks(text: string): boolean {
+  const said = text.trim();
+  if (/^(?:can|could|would) you\b|^please\b/i.test(said)) return false;
+  return /^(?:why|what(?:'s|s)?|where|which|how|who|does|is|are|will|would|explain|describe|tell me|show me (?:why|where|how|what)|when (?:does|do|will|is it|would)|any (?:mistakes?|problems?|errors?)|(?:check|review) (?:this|the|it|my|for)\b)(?:\s|$)/i.test(said) || (said.endsWith('?') && !/^(?:set|send|use|remove|add|rename|make|fill)\b/i.test(said));
+}
