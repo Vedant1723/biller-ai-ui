@@ -1,6 +1,6 @@
 import { afterNextRender, Component, computed, ElementRef, HostListener, inject, input, output, signal, viewChild } from '@angular/core';
 import { Change, Row, Rule, View } from '../core/models';
-import { bare, leaf, spoken } from '../core/text';
+import { bare, leaf, nearness, spoken } from '../core/text';
 import { Icon, IconName } from './icon';
 import { RuleForm } from './rule';
 
@@ -102,7 +102,7 @@ export class FieldEditor {
     const field = (name: string): Choice => ({ key: name, field: name, name, detail: view.sources.find((s) => s.name === name)?.value ?? '', change: { target, source: name } });
     const names = view.sources.map((s) => s.name);
     const first = said ? [] : [...new Set([row.source_field, ...(row.suggestions ?? [])])].filter((n) => names.includes(n));
-    const named = view.sources.filter((s) => !first.includes(s.name) && words.every((w) => `${bare(s.name)} ${spoken(s.name)}`.toLowerCase().includes(w))).map((s) => s.name);
+    const named = view.sources.filter((s) => !first.includes(s.name) && words.every((w) => `${bare(s.name)} ${spoken(s.name)}`.toLowerCase().includes(w))).map((s) => s.name).sort((a, b) => (said ? nearness(a, said) - nearness(b, said) : 0));
     // Fields that only hold what was typed come last: someone who types 3.0 means the value.
     const holding = said ? view.sources.filter((s) => !named.includes(s.name) && (s.value ?? '').toLowerCase().includes(said.toLowerCase())).map((s) => s.name) : [];
     const inside = [...said.matchAll(/\{([^{}]+)\}/g)].map((m) => names.find((n) => n === m[1] || bare(n) === m[1] || spoken(n) === m[1] || bare(n).endsWith('.' + m[1])));

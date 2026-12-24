@@ -145,6 +145,14 @@ describe('the condition editor', () => {
     expect(ui.made[0]).toEqual(same);
   });
 
+  it('offers the field with exactly this name first', async () => {
+    const more = (name: string) => ({ name, value: name, used: 0 });
+    const ui = await edit({ view: view({ sources: ['txn.refund', 'refs.code', 'txn.ref'].map(more) }) });
+    await ui.click('.way', 'The value of a field');
+    await ui.put('Field', 'ref');
+    expect(ui.text('app-value .from')).toEqual(['txn.ref', 'txn.refund', 'refs.code']);
+  });
+
   it('keeps the field when someone opens it and chooses nothing', async () => {
     const ui = await edit({ rule: { branches: [{ field: 'code', operator: 'exists', then: 'A' }], else: 'B' } });
     await ui.click('.token', 'code');
@@ -357,6 +365,15 @@ describe('the address of the partner', () => {
     box.dispatchEvent(new Event('input'));
     await ui.settle();
     expect(ui.text('.say.warn')).toEqual([]);
+  });
+
+  it('tells the backend how a live template was when it was opened, so that a change of somebody else is noticed', async () => {
+    const draft = { action: 'update', kind: 'template', opco: 'KE', params: { id: 'zuri', tenantId: 'KE' }, body: {}, changes: [], missing: [], warnings: ['The response template was changed in Sculpt by somebody else after you opened it here.'], name: 'zuri', lines: {} };
+    const live = { live: { id: 'zuri', tenantId: 'KE' }, record: {} };
+    const ui = await show(Save, { draftTemplate: async () => draft, elsewhere: async () => ({ places: [], unclear: [] }) }, work(view(), live), () => ({ work: { ...TestBed.inject(Works).all()[0], sides: { response: { view: view({ template: 'MINE' }), first: 'T', past: [], future: [] } } } }));
+    await ui.settle(5);
+    const sent = api['draftTemplate'].mock.calls[0][0];
+    expect([sent.was, sent.parts[0].template, ui.text('.say.warn')]).toEqual([{ response: 'T' }, 'MINE', [draft.warnings[0]]]);
   });
 
   it('reads what someone types as a domain', () => {

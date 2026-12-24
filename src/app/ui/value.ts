@@ -1,6 +1,6 @@
 import { Component, computed, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { View } from '../core/models';
-import { bare, spoken } from '../core/text';
+import { bare, nearness, spoken } from '../core/text';
 import { Icon } from './icon';
 
 export interface Written {
@@ -66,7 +66,8 @@ export class ValueBox {
     const words = this.typed().toLowerCase().split(/[\s._]+/).filter(Boolean);
     const all = this.view().sources.filter((s) => words.every((w) => `${bare(s.name)} ${spoken(s.name)}`.toLowerCase().includes(w)));
     // The HTTP status is no field of the answer, so it has to be seen.
-    return [...all.filter((s) => s.http), ...all.filter((s) => !s.http)].slice(0, 40);
+    const near = this.typed().trim() ? [...all].sort((a, b) => nearness(a.name, this.typed()) - nearness(b.name, this.typed())) : all;
+    return [...near.filter((s) => s.http), ...near.filter((s) => !s.http)].slice(0, 40);
   });
 
   protected sample(name: string) {

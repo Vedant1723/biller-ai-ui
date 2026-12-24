@@ -520,7 +520,7 @@ export class Works {
   }
   /** A new template is named after the partner, unless it has a name of its own. */
   draft(work: Work, values: Json, { name = '', partner = '', complete = false } = {}) {
-    return this.api.draftTemplate({ opco: work.opco, parts: this.parts(work), ...(work.live ? { params: work.live } : { name, partner, api: work.preset?.id ?? '' }), values, complete });
+    return this.api.draftTemplate({ opco: work.opco, parts: this.parts(work), ...(work.live ? { params: work.live, was: Object.fromEntries(SIDES.filter((s) => work.sides[s]).map((s) => [s, work.sides[s]!.first])) } : { name, partner, api: work.preset?.id ?? '' }), values, complete });
   }
   elsewhere(work: Work) {
     return this.api.elsewhere(work.opco, this.parts(work), work.live!);

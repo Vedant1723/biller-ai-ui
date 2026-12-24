@@ -86,7 +86,7 @@ export class Api {
   live(opco: string, flow: string, tenant = '') {
     return this.call<Built>('workbench/live', { opco, flow, tenant });
   }
-  draftTemplate(request: { opco: string; parts: Part[]; params?: Params; name?: string; partner?: string; api?: string; values?: Json; complete?: boolean }) {
+  draftTemplate(request: { opco: string; parts: Part[]; params?: Params; name?: string; partner?: string; api?: string; values?: Json; complete?: boolean; was?: Partial<Record<Side, string>> }) {
     return this.call<Draft>('workbench/draft', { ...request, params: request.params ?? {}, parts: request.parts.map(partOf) });
   }
   /** The same change in the other countries where this partner is live, each as a draft. */

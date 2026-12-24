@@ -4,6 +4,11 @@ import { Format, Json, Row, View } from './models';
 export const bare = (path: string) => path.replace(/\{[^}]*\}/g, '');
 /** The name of a field as people read it: items[].code is the code of each item. */
 export const spoken = (path: string) => /^addProps\.http_?status/i.test(path) ? 'HTTP status' : bare(path).replace(/(?<=.)\.0(?=\.|$)/g, '[]');
+/** How well a name fits what is typed: the whole name, its last part, or only some of it. “ref” is txn.ref before txn.refund. */
+export function nearness(name: string, typed: string): number {
+  const [full, said] = [spoken(name).toLowerCase(), typed.trim().toLowerCase()];
+  return full === said ? 0 : full.endsWith('.' + said) ? 1 : 2;
+}
 const partsOf = (path: string) => bare(path).split('.').filter(Boolean);
 
 /** The last name of a field, and what stands around it. The first item of a list is the list itself. */
