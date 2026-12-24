@@ -161,10 +161,29 @@ export function object(text: string): Json | null {
   }
 }
 
+const CURL = /(?:^|\n)[ \t]*(?:[$#>%][ \t]*)?curl(?:\.exe)?[ \t]+[^\s]/gi;
+/** How many cURL commands a text has. */
+export const curls = (text: string) => text.match(CURL)?.length ?? 0;
+// "3=000000", "DE3: 000000", "[003] 000000" and "MTI: 0200" on a line, or the message as it is sent: type, bitmap, values.
+const ISO_LINE = /^[ \t]*(?:\d{1,3}[ \t]*[=:|]|\[\d{1,3}\]|(?:DE|F|Bit|Field)[ \t]*[-.#]?[ \t]*\d{1,3}\b|\[?MTI\b)[ \t]*(?:\([^)\n]*\))?[ \t]*[=:|-]?[ \t]*\S/i;
+const ISO_WIRE = /^(?:ISO\d{9}|\d{4})?[012][1-8]\d[0-5][0-9A-F]{16}/i;
+/** Which type a sample has, as soon as it is there. '' when it looks like none. The backend reads it again, with its mistakes. */
+export function kindOf(text: string): 'JSON' | 'XML' | 'ISO 8583' | 'cURL' | 'form' | '' {
+  const said = text.trim();
+  if (curls(said)) return 'cURL';
+  if (/^<isomsg\b|^<(?:field|bit|de)\s[^>]*\bid\s*=/i.test(said)) return 'ISO 8583';
+  if (said[0] === '<') return 'XML';
+  if (said[0] === '{') return /^\{\s*"(?:MTI|0{1,3}|DE0{1,3})"\s*:\s*"?[012]\d{3}"?/i.test(said) ? 'ISO 8583' : 'JSON';
+  const lines = said.split('\n').filter((line) => line.trim() && !/^\s*[.…]{2,}\s*$/.test(line));
+  if (ISO_WIRE.test(said) || (lines.length > 1 && lines.every((line) => ISO_LINE.test(line)))) return 'ISO 8583';
+  if (said[0] === '[') return 'JSON';
+  return /^[\w.[\]-]+=[^\n]*(?:&|$)/.test(said) ? 'form' : '';
+}
+
 /** Is this something to build from, and not words to search for? */
 export function isPaste(text: string): boolean {
   const said = text.trim();
-  return /^(?:[{[<]|curl\s|\d{1,3}\s*=.*\n)/i.test(said) || /<#|\$\{/.test(said) || (said.includes('\n') && /[{<]/.test(said)) || said.length > 400;
+  return /^[{[<]/.test(said) || ['cURL', 'ISO 8583'].includes(kindOf(said)) || /<#|\$\{/.test(said) || (said.includes('\n') && /[{<]/.test(said)) || said.length > 400;
 }
 
 /** The first words of a request in plain language, which is no name to search for. */

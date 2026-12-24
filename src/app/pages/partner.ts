@@ -3,7 +3,7 @@ import { Api } from '../core/api';
 import { Desk } from '../core/desk';
 import { Operation, Partner, Preset, ReviewItem } from '../core/models';
 import { Nav } from '../core/nav';
-import { fits, Partners, questionsOf, said } from '../core/partners';
+import { fits, kinds, Partners, questionsOf, said } from '../core/partners';
 import { verdict } from '../core/text';
 import { SIDES, Works } from '../core/works';
 import { Icon } from '../ui/icon';
@@ -39,7 +39,7 @@ type Kind = 'all' | 'ours' | 'own';
           @for (o of shown(); track o.id) {
             <li class="card">
               <div class="top">
-                <div class="grow"><h2>{{ o.name }}</h2>@if (o.method || o.url || o.page) { <p class="mono">{{ [o.method, o.url].join(' ') }}@if (o.page) { <span class="page-no">page {{ o.page }}</span> }</p> }</div>
+                <div class="grow"><h2>{{ o.name }}</h2>@if (o.method || o.url || o.page || type(o)) { <p class="mono">@if (type(o); as t) { <span class="type" title="The type of the partner’s messages">{{ t }}</span> }{{ [o.method, o.url].join(' ') }}@if (o.page) { <span class="page-no">page {{ o.page }}</span> }</p> }</div>
                 @if (partners.building() === o.id) { <span class="wait"><span class="spin"></span>Building</span> }
                 @else if (fits(o)) { <label>Filled from our <select [attr.aria-label]="'Our standard API for ' + o.name" (change)="partners.choose(p.id, o.id, $any($event.target).value || null)">@for (s of choices(o); track s.id) { <option [value]="s.id" [selected]="s.id === o.preset">{{ s.name }}</option> }<option value="">None of these</option></select></label> }
               </div>
@@ -71,7 +71,7 @@ type Kind = 'all' | 'ours' | 'own';
   `,
   styles: `
     .page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; max-width: 66rem; align-content: start; } header { display: flex; align-items: start; flex-wrap: wrap; gap: .5rem 1rem; } header p { color: var(--soft); margin-top: .125rem; } header .grow { flex-basis: 16rem; } .h1 { display: block; width: min(100%, 40rem); font-size: 1.5rem; font-weight: 640; font-stretch: 112%; letter-spacing: -.018em; margin-left: -.5rem; padding: .0625rem .4375rem !important; border-color: transparent !important; background: none; } .h1:hover { border-color: var(--line-strong) !important; } .h1:focus { border-color: var(--ours) !important; }
-    .find { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem 1rem; } .find input { flex: 0 1 20rem; } .page > ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; } li.card { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; padding: 1.125rem 1.25rem; } .top { display: flex; align-items: start; gap: .25rem 1rem; flex-wrap: wrap; } .top .grow { flex-basis: 18rem; } .top .mono { color: var(--muted); overflow-wrap: anywhere; } .page-no { margin-left: .75rem; } .top label { color: var(--soft); } .top select { padding: .125rem .375rem !important; border-color: transparent; background: none; color: var(--ours); font-weight: 560; } .top select:hover { border-color: var(--line-strong); } .wait { display: flex; align-items: center; gap: .5rem; min-height: 2.25rem; color: var(--soft); } .top .wait { min-height: 0; }
+    .find { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem 1rem; } .find input { flex: 0 1 20rem; } .page > ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; } li.card { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; padding: 1.125rem 1.25rem; } .top { display: flex; align-items: start; gap: .25rem 1rem; flex-wrap: wrap; } .top .grow { flex-basis: 18rem; } .top .mono { color: var(--muted); overflow-wrap: anywhere; } .page-no { margin-left: .75rem; } .type { margin-right: .75rem; font-weight: 560; color: var(--theirs); } .top label { color: var(--soft); } .top select { padding: .125rem .375rem !important; border-color: transparent; background: none; color: var(--ours); font-weight: 560; } .top select:hover { border-color: var(--line-strong); } .wait { display: flex; align-items: center; gap: .5rem; min-height: 2.25rem; color: var(--soft); } .top .wait { min-height: 0; }
     blockquote { margin: 0; padding-left: .875rem; border-left: 3px solid var(--theirs); color: var(--soft); overflow-wrap: anywhere; } .why { color: var(--soft); }
     .open { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1.75rem; padding: .625rem .625rem .625rem 1rem; border-radius: .75rem; background: var(--paper); color: inherit; text-decoration: none; } .open:hover { background: var(--hover); } .open b { font-weight: 600; margin-right: .5rem; }
     .ways { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; } .ways .btn { min-height: 2rem; } .ways label { position: relative; } .ways label:focus-within { outline: 2px solid var(--ours); } .ways select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 1rem; }
@@ -87,6 +87,7 @@ export class PartnerPage {
   protected readonly sides = SIDES;
   protected readonly verdict = verdict;
   protected readonly fits = fits;
+  protected readonly type = kinds;
   protected readonly questionsOf = questionsOf;
   protected readonly many = MANY;
   protected readonly atOnce = AT_ONCE;

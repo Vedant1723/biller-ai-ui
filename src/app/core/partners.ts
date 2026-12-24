@@ -153,6 +153,12 @@ export function said(sample?: Sample | null): string {
   if (typeof sample.payload !== 'string') return JSON.stringify(sample.payload, null, 2);
   return sample.format === 'XML' ? prettyXml(sample.payload) : pretty(sample.payload);
 }
+/** The types of a partner's messages: "XML", or "XML request, JSON response" when they are not the same. */
+export function kinds(o: Operation): string {
+  const name = (sample: Sample | null) => (sample?.format === 'ISO' ? 'ISO 8583' : (sample?.format ?? ''));
+  const [asked, answered] = [name(o.request), name(o.response ?? o.errorResponse)];
+  return !asked || !answered || asked === answered ? asked || answered : `${asked} request, ${answered} response`;
+}
 /** What is left to ask the partner. Much of what a document does not say is settled when the template is built. */
 export const questionsOf = (o: Operation) => (o.review ?? []).filter((r) => !r.field || !o.open || o.open.includes(r.field));
 /** Does it go through one of our standard APIs? The others keep the request and the response of the partner. */

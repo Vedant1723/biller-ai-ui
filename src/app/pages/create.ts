@@ -4,7 +4,7 @@ import { Json, Preset, Side } from '../core/models';
 import { Nav } from '../core/nav';
 import { Api } from '../core/api';
 import { DOCUMENTS, Partners } from '../core/partners';
-import { isPaste, object, unwrap } from '../core/text';
+import { curls, isPaste, kindOf, object, unwrap } from '../core/text';
 import { Ours, Works } from '../core/works';
 import { Icon } from '../ui/icon';
 import { Sample } from '../ui/sample';
@@ -157,22 +157,24 @@ export class CreatePage {
   protected read(text: string) {
     const said = text.trim();
     if (!said) return '';
-    if (/^curl\s/i.test(said)) return 'A cURL command. Its address and headers are used too.';
-    if (said[0] === '<') return 'XML';
-    if (said[0] === '{' || said[0] === '[') {
-      try {
-        const count = (value: unknown): number => (value && typeof value === 'object' ? Object.values(value).reduce((sum: number, v) => sum + count(v), 0) : 1);
-        const fields = count(JSON.parse(said));
-        return `JSON, ${fields} ${fields === 1 ? 'field' : 'fields'}`;
-      } catch {
-        return 'JSON with a mistake in it. It is repaired where that is clear.';
-      }
+    const [kind, dots] = [kindOf(said), /\.\.|…/.test(said) ? ', with “...” for what is not shown' : ''];
+    if (kind === 'cURL') return curls(said) > 1 ? `${curls(said)} cURL commands. Each of them becomes an API of its own.` : 'A cURL command. Its address and headers are used too.';
+    if (kind === 'XML') return 'XML' + dots;
+    if (kind === 'ISO 8583') return 'ISO 8583 message' + dots;
+    if (kind === 'form') return 'Fields of a form: name=value';
+    if (kind !== 'JSON') return said.includes('=') ? 'Lines of field=value' : 'This does not look like a sample.';
+    try {
+      const count = (value: unknown): number => (value && typeof value === 'object' ? Object.values(value).reduce((sum: number, v) => sum + count(v), 0) : 1);
+      const fields = count(JSON.parse(said));
+      return `JSON, ${fields} ${fields === 1 ? 'field' : 'fields'}`;
+    } catch {
+      return dots ? 'JSON' + dots : 'JSON with a mistake in it. It is repaired where that is clear.';
     }
-    return said.includes('=') ? 'Lines of field=value' : 'This does not look like a sample.';
   }
   protected async build() {
     if (!this.ready()) return;
-    const curl = /^curl\s/i.test(this.sent().trim());
+    const curl = curls(this.sent());
+    if (curl > 1) return void this.partners.readAll([new File([this.sent()], 'curl.txt', { type: 'text/plain' })]);
     await this.works.make({ ...(curl ? { text: this.sent() } : { request: this.sent() }), response: this.got(), failure: this.lost(), preset: this.preset() === OWN ? '' : this.preset(), ours: this.entered(), country: this.opco() }, this.partner().trim(), this.opco(), this.given());
   }
   protected more() {

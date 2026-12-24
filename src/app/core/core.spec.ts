@@ -6,7 +6,7 @@ import { nice } from './labels';
 import { Json, Row, View } from './models';
 import { Nav } from './nav';
 import { cleanAuuid, Session } from './session';
-import { ago, bare, firstLine, grouped, isPaste, isRequest, leaf, parent, places, pretty, prettyJson, spoken, unwrap, verdict, wrap } from './text';
+import { ago, bare, firstLine, grouped, curls, isPaste, isRequest, kindOf, leaf, parent, places, pretty, prettyJson, spoken, unwrap, verdict, wrap } from './text';
 import { Theme } from './theme';
 import { zip } from './zip';
 
@@ -68,6 +68,9 @@ describe('texts', () => {
     expect([5, 61, 3 * 60, 3600, 5 * 3600, 26 * 3600].map((s) => ago(now - s * 1000, now))).toEqual(['just now', '1 minute ago', '3 minutes ago', '1 hour ago', '5 hours ago', '1 day ago']);
     expect(ago('2026-06-01T00:00:00Z', now)).toContain('2026');
   });
+  it.each([['{"a": 1}', 'JSON'], ['[{"a": ....}]', 'JSON'], ['<Pay>....</Pay>', 'XML'], ['<isomsg><field id="0" value="0200"/></isomsg>', 'ISO 8583'], ['0=0200\n3=000000\n....\n4=5', 'ISO 8583'], ['MTI: 0200\nDE3 : 000000', 'ISO 8583'], ['[000] 0200\n[003] 000000', 'ISO 8583'],
+    ['{"MTI": "0200", "DE3": "0"}', 'ISO 8583'], ['0200B238000108A08000000000000400000050000', 'ISO 8583'], ['# Pay\n$ curl -X POST https://x', 'cURL'], ['curl.exe https://x', 'cURL'], ['a=1&b=2', 'form'], ['umeme uganda', ''], ['100 people\n200 people', '']])('%s is %s', (text, kind) => expect(kindOf(text)).toBe(kind));
+  it('counts cURL commands', () => expect([curls('curl https://a'), curls('curl https://a\n\n# next\ncurl -d x https://b'), curls('the curling club')]).toEqual([1, 2, 0]));
   it.each([['{"a": 1}', true], [' <Envelope/>', true], ['curl -X POST https://x', true], ['0=0200\n2=4042', true], ['<#assign a = 1>', true], ['Request:\n{"a": 1}', true], ['umeme uganda', false], ['disable biller acme', false], ['a=b', false]])('%s is something to build from: %s', (text, expected) => expect(isPaste(text)).toBe(expected));
   it.each([['disable biller acme', true], ['compare acme with Kenya', true], ['list', false], ['demo power', false], ['new vision', true]])('%s is something to do: %s', (text, expected) => expect(isRequest(text)).toBe(expected));
 });
