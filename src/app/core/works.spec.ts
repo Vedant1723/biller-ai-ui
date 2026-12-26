@@ -296,6 +296,17 @@ describe('what someone works on', () => {
     expect(t.now().found).toEqual([]);
   });
 
+  it('shows a meter number that is written like a phone number until it is sent as it is', async () => {
+    const number: Remark = { side: 'request', kind: 'number', field: 'meterNo', text: 'It is written like a phone number.', fix: { label: 'Send it as it is', changes: [{ target: 'meterNo', source: 'order.account', format: 'none' }] } };
+    const meter = { ...row('meterNo', 'order.account'), format: 'phone:0/1' };
+    const change = vi.fn(async () => side('two', { rows: [{ ...meter, format: undefined }] }));
+    const t = start({ live: async () => built({ kind: 'live', name: 'acme', params: { id: 'acme', tenantId: 'KE' }, found: [number], sides: { request: side('one', { rows: [meter] }), response: side('one') } }), change });
+    await t.works.openLive('KE', 'acme');
+    expect([t.now().side, t.works.remarks(t.now(), 'request'), t.works.remarks(t.now(), 'response')]).toEqual(['request', [number], []]);
+    await t.works.fix(t.now(), number);
+    expect([change.mock.calls[0].slice(1), t.works.remarks(t.now(), 'request')]).toEqual([[number.fix!.changes, ''], []]);
+  });
+
   it('reads a template again that got the same change from another country', async () => {
     const live = vi.fn(async (opco: string, flow: string) => built({ kind: 'live', name: flow, opco, params: { id: flow, tenantId: opco } }));
     const t = start({ live, change: async () => side('mine'), apply: async () => ({ kind: 'saved', reply: '' }) });

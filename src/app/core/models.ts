@@ -463,7 +463,7 @@ export interface Room {
 /** Something in a live template that works and may still be wrong, with the change that puts it right when there is one. */
 export interface Remark {
   side: Side;
-  kind: 'broken' | 'always' | 'typo' | 'bare' | 'reference' | 'secret';
+  kind: 'broken' | 'number' | 'always' | 'typo' | 'bare' | 'reference' | 'secret';
   field: string;
   text: string;
   fix: { label: string; changes: Change[]; complete?: boolean } | null;

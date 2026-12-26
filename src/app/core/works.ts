@@ -262,7 +262,7 @@ export class Works {
     this.kept.delete(id);
     const work = this.from(built, { id, name: built.name || flow, opco, live: built.params, record: built.record, found: built.found ?? [], also: built.also, whose: built.partner ?? undefined, updated: Date.now() });
     // It opens on the side where something is wrong.
-    const first = work.found!.find((r) => ['always', 'typo'].includes(r.kind) && work.sides[r.side]);
+    const first = work.found!.find((r) => ['number', 'always', 'typo'].includes(r.kind) && work.sides[r.side]);
     this.show({ ...work, side: first?.side ?? work.side });
   }
   /** To the page for replicating, with these templates chosen, as in “copy template x to Uganda”. */
@@ -338,6 +338,7 @@ export class Works {
     return (work.found ?? []).filter((r) => {
       if (r.side !== side || !view) return false;
       if (r.kind === 'bare') return !work.complete;
+      if (r.kind === 'number') return view.rows.some((row) => row.target_field === r.field && row.format?.startsWith('phone:'));
       if (r.kind === 'typo') return view.rows.some((row) => (side === 'request' ? row.source_field : row.target_field) === r.field);
       return r.kind === 'reference' || view.rows.some((row) => row.target_field === r.field && row.kind === 'fixed');
     });
