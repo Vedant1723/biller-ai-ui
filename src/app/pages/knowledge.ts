@@ -37,7 +37,7 @@ import { WorthALook } from '../ui/worth';
               <span>in the partner's</span><select aria-label="Side" (change)="side.set($any($event.target).value); ask(said())"><option value="request" [selected]="side() === 'request'">request</option><option value="response" [selected]="side() === 'response'">response</option></select></div>
             @if (guess(); as g) {
               <p class="guess" role="status">
-                @if (g.field) { It is filled from <b class="mono ours">{{ g.field }}</b>. <span class="muted">{{ g.reason }}, {{ percent(g.confidence) }} sure.</span> } @else { <span>{{ g.reason }}{{ g.words?.length ? '.' : '' }}</span> }
+                @if (g.field) { <span>It is filled from <b class="mono ours">{{ g.field }}</b>.</span> <span class="muted">{{ g.reason }}, {{ percent(g.confidence) }} sure.</span> } @else { <span>{{ g.reason }}{{ g.words?.length ? '.' : '' }}</span> }
                 @if (g.words?.length) { <span class="muted">It goes by “{{ g.words!.join('”, “') }}”.</span> }
                 @for (v of values(g); track v) { <span class="mono theirs">{{ v }}</span> }
                 @if (g.others.length) { <span class="muted">{{ g.field ? 'It would also offer' : 'It would offer' }}@for (o of g.others.slice(0, 3); track o) { <b class="mono ours">{{ o }}</b> }</span> }
@@ -59,7 +59,7 @@ import { WorthALook } from '../ui/worth';
   `,
   styles: `
     .page { display: grid; gap: 1.125rem; align-content: start; } .tabs { justify-self: start; } .sum { max-width: 52rem; font-size: 1.0625rem; color: var(--soft); } .sum b { color: var(--ink); font-weight: 600; }
-    .try { padding: 1rem 1.25rem; display: grid; gap: .75rem; } .ask { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; } .ask label { font-weight: 600; } .ask input { flex: 1 1 18rem; max-width: 34rem; } .guess { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline; } .guess span b { margin-left: .625rem; }
+    .try { padding: 1rem 1.25rem; display: grid; gap: .75rem; } .ask { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; } .ask label { font-weight: 600; } .ask input { flex: 1 1 18rem; max-width: 34rem; } .guess { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline; } .guess .muted b { margin-left: .625rem; } .guess b { overflow-wrap: anywhere; }
     .find { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: .5rem; } .words > li { display: grid; grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr); gap: .5rem 1.25rem; padding: .625rem 1.25rem; } .words > li + li { border-top: 1px solid var(--line); } .words div { display: grid; overflow-wrap: anywhere; } .words p { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-content: start; } .words i { font-style: normal; color: var(--muted); font-size: .6875rem; margin-left: .25rem; vertical-align: .125rem; }
     @media (max-width: 720px) { .words > li { grid-template-columns: 1fr; } }
   `,
