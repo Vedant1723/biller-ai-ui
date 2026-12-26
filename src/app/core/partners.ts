@@ -117,7 +117,7 @@ export class Partners {
     }
     if (!Object.keys(sides).length) return null;
     if (operation.work) this.works.all.update((all) => all.filter((w) => w.id !== operation.work));
-    return this.works.add(this.works.from({ kind: 'built', sides, url: operation.url, method: operation.method }, { partner: partner.id, ...(operation.dummyUrl ? { dummy: operation.url } : {}), name: `${operation.name}, ${partner.partner}`, who: partner.partner }));
+    return this.works.add(this.works.from({ kind: 'built', sides, url: addressOf(operation), method: operation.method }, { partner: partner.id, ...(operation.dummyUrl ? { dummy: addressOf(operation) } : {}), name: `${operation.name}, ${partner.partner}`, who: partner.partner }));
   }
 
   change(partnerId: string, operationId: string, values: Partial<Operation>) {
@@ -133,13 +133,14 @@ export class Partners {
     const operations = partner.operations.map((o) => {
       const url = under(o.url, before);
       if (url === null) return o;
-      moved.set(o.id, base + url);
-      return { ...o, url: base + url, dummyUrl: false, addressNote: o.dummyUrl && !o.path ? 'The document has no path for this API, so check the end of the address.' : o.addressNote && !o.dummyUrl ? o.addressNote : '' };
+      const kept = o.templateUrl === undefined ? {} : { templateUrl: base + (under(o.templateUrl, before) ?? '') };
+      moved.set(o.id, addressOf({ url: base + url, ...kept }));
+      return { ...o, ...kept, url: base + url, dummyUrl: false, addressNote: o.dummyUrl && !o.path ? 'The document has no path for this API, so check the end of the address.' : o.addressNote && !o.dummyUrl ? o.addressNote : '' };
     });
     this.keep(this.all().map((p) => (p.id === id ? { ...p, base, updated: Date.now(), operations } : p)));
     for (const o of partner.operations) {
       const work = this.works.all().find((w) => w.id === o.work);
-      if (work && !work.live && moved.has(o.id) && work.url === o.url) this.works.patch(work.id, { url: moved.get(o.id)!, dummy: undefined });
+      if (work && !work.live && moved.has(o.id) && work.url === addressOf(o)) this.works.patch(work.id, { url: moved.get(o.id)!, dummy: undefined });
     }
   }
   rename(id: string, partner: string) {
@@ -182,6 +183,8 @@ export function kinds(o: Operation): string {
 export const questionsOf = (o: Operation) => (o.review ?? []).filter((r) => !r.field || !o.open || o.open.includes(r.field));
 /** Does it go through one of our standard APIs? The others keep the request and the response of the partner. */
 export const fits = (o: Operation) => !!o.work || (!!o.preset && !o.skipped);
+/** The address of an API as its flow template keeps it. */
+export const addressOf = (o: Pick<Operation, 'url' | 'templateUrl'>) => o.templateUrl ?? o.url;
 /** The domain that the APIs of a document are at. */
 export function baseOf(partner: Partner): string {
   const dummy = partner.operations.find((o) => o.dummyUrl)?.url;

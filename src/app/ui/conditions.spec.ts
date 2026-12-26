@@ -354,6 +354,29 @@ describe('the address of the partner', () => {
     ui.fixture.destroy();
   });
 
+  it('keeps what is constant behind the question mark, also when the domain changes', async () => {
+    const [whole, kept] = ['https://uat.zuri.example/gw?channel=airtel&msisdn=2547', 'https://uat.zuri.example/gw?channel=airtel'];
+    const ui = await open({ operations: [api_('pay', { url: whole, templateUrl: kept })], domains: [{ label: '', url: 'https://uat.zuri.example' }] });
+    const [works, partners] = [TestBed.inject(Works), TestBed.inject(Partners)];
+    const id = works.add(works.from({ kind: 'built', sides: { response: view() }, url: kept }));
+    partners.change(partners.all()[0].id, 'pay', { work: id });
+    partners.rebase(partners.all()[0].id, 'https://new.zuri.example');
+    expect([addresses(), works.all().find((w) => w.id === id)!.url]).toEqual([['https://new.zuri.example/gw?channel=airtel&msisdn=2547'], 'https://new.zuri.example/gw?channel=airtel']);
+    ui.fixture.destroy();
+  });
+
+  it('is saved as it is, and only one from before loses its example values', async () => {
+    const draft = { action: 'create', kind: 'template', opco: 'KE', params: { id: 'zuri', tenantId: 'KE' }, body: {}, changes: [], missing: [], warnings: [], name: 'zuri' };
+    const url = 'https://uat.zuri.example/gw?action=pay';
+    for (const [exact, shown] of [[true, url], [undefined, 'https://uat.zuri.example/gw']] as const) {
+      const ui = await show(Save, { draftTemplate: async () => draft }, work(view(), { who: 'Zuri', url, exact }), () => ({ work: TestBed.inject(Works).all()[0] }));
+      await ui.settle(5);
+      expect(ui.find<HTMLInputElement>('#save-url').value).toBe(shown);
+      ui.fixture.destroy();
+      TestBed.resetTestingModule();
+    }
+  });
+
   it('is said to be a dummy one when saving, which stays possible', async () => {
     const dummy = 'https://dummy.partner.example/v1/pay';
     const draft = { action: 'create', kind: 'template', opco: 'KE', params: { id: 'zuri', tenantId: 'KE' }, body: {}, changes: [], missing: [], warnings: [], name: 'zuri' };

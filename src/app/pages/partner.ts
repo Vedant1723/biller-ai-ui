@@ -3,7 +3,7 @@ import { Api } from '../core/api';
 import { Desk } from '../core/desk';
 import { Operation, Partner, Preset, ReviewItem } from '../core/models';
 import { Nav } from '../core/nav';
-import { baseOf, fits, kinds, Partners, questionsOf, said, tidy } from '../core/partners';
+import { addressOf, baseOf, fits, kinds, Partners, questionsOf, said, tidy } from '../core/partners';
 import { verdict } from '../core/text';
 import { SIDES, Works } from '../core/works';
 import { Icon } from '../ui/icon';
@@ -181,7 +181,7 @@ export class PartnerPage {
   }
   /** To the form for a new template, with the samples of this API. There our own request and response can be entered. */
   protected enter(partner: Partner, o: Operation) {
-    this.works.seed.set({ partner: partner.partner, opco: partner.opco, request: said(o.request), response: said(o.response), failure: said(o.errorResponse), url: o.url, method: o.method, ...(o.dummyUrl ? { dummy: o.url } : {}) });
+    this.works.seed.set({ partner: partner.partner, opco: partner.opco, request: said(o.request), response: said(o.response), failure: said(o.errorResponse), url: addressOf(o), method: o.method, ...(o.dummyUrl ? { dummy: addressOf(o) } : {}) });
     this.nav.go('new', 'template');
   }
   protected load() {

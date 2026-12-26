@@ -39,6 +39,8 @@ export interface Work {
   /** Its other settings, such as headers and status. Read again when it is opened. */
   record?: Json;
   url: string;
+  /** The address is as the template keeps it. Older ones still have the values of an example behind the question mark. */
+  exact?: true;
   /** The dummy address it got because the document has none. As long as it stands there, it is asked for when saving. */
   dummy?: string;
   method: string;
@@ -231,7 +233,7 @@ export class Works {
     const sides: Work['sides'] = {};
     for (const side of SIDES) if (built.sides?.[side]) sides[side] = { view: built.sides[side]!, first: built.sides[side]!.template, past: [], future: [] };
     return {
-      id: crypto.getRandomValues(new Uint32Array(2)).join('').slice(0, 14), name: built.kind === 'built' ? partnerOf(built) : (built.name ?? ''), who: partnerOf(built), headers: built.headers, ...(built.kind === 'opened' && built.name ? { flow: built.name } : {}), about: about(built), opco: this.desk.opco(), url: built.url ?? '', method: built.method || 'POST',
+      id: crypto.getRandomValues(new Uint32Array(2)).join('').slice(0, 14), name: built.kind === 'built' ? partnerOf(built) : (built.name ?? ''), who: partnerOf(built), headers: built.headers, ...(built.kind === 'opened' && built.name ? { flow: built.name } : {}), about: about(built), opco: this.desk.opco(), url: built.url ?? '', exact: true, method: built.method || 'POST',
       preset: built.preset, sides, side: SIDES.find((s) => sides[s]?.view.rows.length || sides[s]?.view.unreadable) ?? (sides.request ? 'request' : 'response'), updated: Date.now(), ...extra,
     };
   }

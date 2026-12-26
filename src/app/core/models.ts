@@ -517,6 +517,8 @@ export interface Operation {
   /** The address as the document writes it. */
   path?: string;
   dummyUrl?: boolean;
+  /** What goes into the flow template, when that is not the whole address: without the values of one example behind the question mark. */
+  templateUrl?: string;
   addressNote?: string;
   page: number | null;
   preset: string | null;
