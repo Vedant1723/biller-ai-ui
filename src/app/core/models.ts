@@ -643,6 +643,8 @@ export interface Knowledge {
   glossary: Entry[];
   names: number;
   approved: number;
+  /** Descriptions in documents that people explained by how they filled the fields. */
+  lessons?: number;
   learned: Learned | null;
 }
 export interface Guess {
@@ -651,4 +653,7 @@ export interface Guess {
   reason: string;
   others: string[];
   fixed?: boolean;
+  /** For a description: the words that decided, and the values that it lists. */
+  words?: string[];
+  values?: Record<string, string>;
 }

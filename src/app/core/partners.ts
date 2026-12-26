@@ -93,7 +93,7 @@ export class Partners {
     this.building.set(operationId);
     if (operation.skipped) this.change(partnerId, operationId, { preset: chosen, skipped: null });
     try {
-      const built = await this.api.onboard(operation, chosen);
+      const built = await this.api.onboard(operation, chosen, this.find(partnerId)?.opco || this.desk.opco());
       const work = await this.toWork(built, operation, this.find(partnerId)!);
       const problem = Object.entries(built.problems).map(([side, said]) => `The ${side}: ${said}`).join(' ');
       this.change(partnerId, operationId, { preset: chosen, open: built.open, work: work ?? undefined, problem: work ? problem : problem || 'The document has no sample or field table for this API. Paste a sample to build it.' });

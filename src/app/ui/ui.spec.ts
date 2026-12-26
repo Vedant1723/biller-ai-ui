@@ -1107,6 +1107,15 @@ describe('what it knows', () => {
     expect(api['tryName']).toHaveBeenCalledWith('custMobNo', 'request');
     expect(ui.text('.guess')[0]).toContain('It is filled from payer.msisdn . Learned from live templates, 93% sure.');
   });
+  it('can be tried with what a document says about a field', async () => {
+    const answer = { field: '', confidence: 0.97, reason: 'It is how it is paid. It takes the value of the partner for mobile money', others: [], is: 'payment method', words: ['cash', 'mobile'], values: { '01': 'cash', '02': 'mobile money', X: '' } };
+    const ui = await show(KnowledgePage, { knowledge: async () => ({ ...known, lessons: 12 }), tryName: async () => answer });
+    expect(ui.text('.sum')[0]).toContain('People have taught it what 12 descriptions in documents mean.');
+    await ui.type('#try', '01 = cash, 02 = mobile money');
+    await new Promise((done) => setTimeout(done, 220));
+    await ui.settle();
+    expect([ui.text('.guess')[0], ui.find('#try').classList.contains('mono')]).toEqual(['It is how it is paid. It takes the value of the partner for mobile money. It goes by “cash”, “mobile”. 01 cash 02 mobile money X', false]);
+  });
   it('does not claim to know anything before the templates were read, or while it puts together what was read', async () => {
     const [nothing, soon] = [{ ...known, learned: null, glossary: [], names: 0 }, { ...known, glossary: [], names: 0 }];
     expect((await show(KnowledgePage, { knowledge: async () => nothing })).text('.sum')[0]).toContain('It has not read the live templates yet.');
@@ -1268,7 +1277,7 @@ describe('a document of a partner', () => {
     await drop(ui);
     await ui.click('.ways button', 'It is our Transaction status');
     await ui.settle(5);
-    expect([api['choose'].mock.calls[0], api['onboard'].mock.calls.at(-1)!.slice(1), ui.text('app-theirs')]).toEqual([[expect.objectContaining({ id: 'odd' }), 'TxnStatus'], ['TxnStatus'], []]);
+    expect([api['choose'].mock.calls[0], api['onboard'].mock.calls.at(-1)!.slice(1), ui.text('app-theirs')]).toEqual([[expect.objectContaining({ id: 'odd' }), 'TxnStatus'], ['TxnStatus', ''], []]);
     expect(ui.text('header p')).toEqual(['2 APIs in zuri.pdf.']);
     await pick(ui, 'Our standard API for Pay Bill', '');
     expect([api['choose'].mock.calls.at(-1), ui.text('.card .why')]).toEqual([[expect.objectContaining({ id: 'pay' }), null], ['You use the partner’s own request and response for this one.']]);

@@ -158,12 +158,13 @@ export class Api {
   document(file: File, progress?: Progress) {
     return this.uploader.document(file, progress);
   }
-  onboard(operation: Operation, preset: string) {
+  /** One API of a document as templates. country: how a phone number, a currency or a country is written where the document does not name one. */
+  onboard(operation: Operation, preset: string, country = '') {
     const { request, response, errorResponse } = operation;
     const side = (sample: Operation['request']) => sample && { format: sample.format, payload: sample.payload, fields: sample.fields ?? [], ...(sample.built ? { built: true } : {}) };
     // The plan was made for one standard API; with another one chosen, the service matches fields itself.
     const plan = operation.plan && operation.planPreset === preset ? operation.plan : undefined;
-    return this.call<Onboarded>('transformations/onboard', { preset, request: side(request), response: side(response), errorResponse: side(errorResponse), use_learned: true, run_tests: false, ...(plan ? { plan } : {}) });
+    return this.call<Onboarded>('transformations/onboard', { preset, request: side(request), response: side(response), errorResponse: side(errorResponse), use_learned: true, run_tests: false, ...(plan ? { plan } : {}), ...(/^[A-Z]{2}$/.test(country) ? { country } : {}) });
   }
   /** What a person said about an API of a document: one of our standard APIs, or null for none of them. It is read that way from then on. */
   choose({ name, url, path, request, response }: Operation, preset: string | null) {
@@ -186,8 +187,9 @@ export class Api {
   knowledge() {
     return this.call<Knowledge>('biller-ai/knowledge');
   }
-  tryName(name: string, side: Side) {
-    return this.call<Guess>('biller-ai/knowledge/try', { name, side });
+  /** What would fill a field of a partner. said: its name, or what a document says about it. */
+  tryName(said: string, side: Side) {
+    return this.call<Guess>('biller-ai/knowledge/try', /\s/.test(said) ? { text: said, side } : { name: said, side });
   }
   learning() {
     return this.call<LearningStatus>('biller-ai/learning');

@@ -199,6 +199,24 @@ describe('the backend connection', () => {
     expect([sent[0].plan, 'plan' in sent[1]]).toEqual([plan, false]);
   });
 
+  it('says for which country an API is built, when one is chosen', async () => {
+    const target = api(async () => json({ st: true, data: {} }));
+    const sent: { country?: string }[] = [];
+    (target as unknown as { call: (path: string, body: unknown) => Promise<unknown> }).call = async (_path, body) => (sent.push(body as object), {});
+    const operation = { id: 'op1', name: 'Pay', method: '', url: '', page: null, preset: 'ProcessTxn', request: null, response: null, errorResponse: null, headers: [], warnings: [] };
+    for (const country of ['UG', '', 'ALL']) await target.onboard(operation, 'ProcessTxn', country);
+    expect(sent.map((body) => ('country' in body ? body.country : 'none'))).toEqual(['UG', 'none', 'none']);
+  });
+
+  it('asks what a name means, or what a description means', async () => {
+    const target = api(async () => json({ st: true, data: {} }));
+    const sent: unknown[] = [];
+    (target as unknown as { call: (path: string, body: unknown) => Promise<unknown> }).call = async (_path, body) => (sent.push(body), {});
+    await target.tryName('custMobNo', 'request');
+    await target.tryName('Phone number of the payer', 'response');
+    expect(sent).toEqual([{ name: 'custMobNo', side: 'request' }, { text: 'Phone number of the payer', side: 'response' }]);
+  });
+
   it('says that a sample was made from a field table, because its zeros are nobody’s values', async () => {
     const target = api(async () => json({ st: true, data: {} }));
     const sent: { request: object; response: object }[] = [];
