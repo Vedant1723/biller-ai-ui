@@ -4,7 +4,7 @@ import { Json, Preset, Side } from '../core/models';
 import { Nav } from '../core/nav';
 import { Api } from '../core/api';
 import { DOCUMENTS, Partners } from '../core/partners';
-import { curls, isPaste, kindOf, object, unwrap } from '../core/text';
+import { asksInUrl, curls, isPaste, kindOf, object, unwrap } from '../core/text';
 import { Ours, Works } from '../core/works';
 import { Icon } from '../ui/icon';
 import { Sample } from '../ui/sample';
@@ -32,7 +32,7 @@ const OWN = 'own';
             @if (!extra()) { <button type="button" class="link" title="Headers and additional properties that the template can read too" (click)="extra.set(true)">Add headers</button> }
           </app-sample>
           <app-icon name="to" />
-          <app-sample class="theirs" name="t-request" label="Partner’s request" hint="A sample of what the partner receives: JSON, XML, ISO lines or cURL" [says]="read(sent())" [text]="sent()" (typed)="sent.set($event)" />
+          <app-sample class="theirs" name="t-request" label="Partner’s request" hint="A sample of what the partner receives: JSON, XML, ISO lines or cURL" [says]="asked()" [text]="sent()" (typed)="sent.set($event)" />
           @if (extra()) {
             <div class="all two">
               <app-sample class="ours" name="t-headers" label="Headers that come with our request" [rows]="4" hint='{ "x-country": "KE" }' [says]="headers().trim() ? (parsed().headers ? 'Read as headers.name' : 'This is no JSON object yet') : 'Optional'" [text]="headers()" (typed)="headers.set($event)" />
@@ -110,6 +110,11 @@ export class CreatePage {
     if (!Object.keys({ ...headers, ...properties }).length) return written;
     const own = unwrap(written.request ?? '');
     return { ...written, request: JSON.stringify({ inputRequest: own.source, inputHeaders: { ...own.headers, ...headers }, additionalProperties: { ...own.properties, ...properties } }) };
+  });
+  /** What the request of the partner looks like, and that a GET sends it in its URL. */
+  protected readonly asked = computed(() => {
+    const said = this.read(this.sent());
+    return said && !curls(this.sent()) && asksInUrl(String(this.given()['httpMethod'] ?? '')) ? `${said}. A ${this.given()['httpMethod']} sends ${said.startsWith('JSON, 1 ') ? 'it' : 'them'} in its URL.` : said;
   });
   private readonly samples = computed(() => [this.sent(), this.got()].map((said) => isPaste(said) || said.includes('=')));
   /** What is still needed before it can be built. */

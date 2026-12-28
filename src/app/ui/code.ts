@@ -9,14 +9,14 @@ const NAMES = /("(?:\\.|[^"\\])*"(?=\s*:))|("(?:\\.|[^"\\])*")/g;
 /** Text in the colours of its two voices: what is read from the input, and the names of what is written. Can be edited. */
 @Component({
   selector: 'app-code',
-  host: { '[class.answer]': "direction() === 'RESPONSE'", '[class.editable]': 'editable()' },
+  host: { '[class.answer]': "direction() === 'RESPONSE'", '[class.editable]': 'editable()', '[class.wraps]': 'wrap()' },
   template: `
     @if (numbered()) { <div class="numbers" aria-hidden="true" #numbers>@for (n of lines(); track $index) {<span [class.mark]="n === marked()">{{ n }}</span>}</div> }
     <div class="field">
       <pre #shown [attr.tabindex]="editable() ? null : 0" [attr.aria-hidden]="editable() || null"><code>@for (part of parts(); track $index) {<span [class]="part.kind">{{ part.text }}</span>}
 </code></pre>
       @if (editable()) {
-        <textarea #box [attr.aria-label]="label()" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" [value]="text()" (input)="typed.emit(box.value)" (scroll)="follow()" (keydown.tab)="indent($any($event))"></textarea>
+        <textarea #box [attr.aria-label]="label()" spellcheck="false" autocomplete="off" autocapitalize="off" [attr.wrap]="wrap() ? 'soft' : 'off'" [value]="text()" (input)="typed.emit(box.value)" (scroll)="follow()" (keydown.tab)="indent($any($event))"></textarea>
       }
     </div>
   `,
@@ -24,7 +24,7 @@ const NAMES = /("(?:\\.|[^"\\])*"(?=\s*:))|("(?:\\.|[^"\\])*")/g;
     :host { --from: var(--ours); --to: var(--theirs); display: flex; min-width: 0; min-height: 0; overflow: hidden; background: var(--card); } :host(.answer) { --from: var(--theirs); --to: var(--ours); }
     .field { position: relative; flex: 1; min-width: 0; display: grid; } .field > * { grid-area: 1 / 1; }
     pre, textarea { margin: 0; padding: .875rem 1rem; font: var(--code); tab-size: 2; white-space: pre; overflow: auto; border: 0 !important; border-radius: 0; box-shadow: none !important; }
-    textarea { width: 100%; height: 100%; resize: none; background: transparent; color: transparent; caret-color: var(--ink); } textarea::selection { background: color-mix(in srgb, var(--from) 26%, transparent); color: transparent; }
+    :host(.wraps) :is(pre, textarea) { white-space: pre-wrap; overflow-wrap: anywhere; } textarea { width: 100%; height: 100%; resize: none; background: transparent; color: transparent; caret-color: var(--ink); } textarea::selection { background: color-mix(in srgb, var(--from) 26%, transparent); color: transparent; }
     .editable pre, :host(.editable) pre { overflow: hidden; pointer-events: none; }
     .numbers { flex: none; padding: .875rem 0; overflow: hidden; text-align: right; user-select: none; color: var(--muted); font: var(--code); font-size: .75rem; line-height: 1.788; border-right: 1px solid var(--line); background: var(--card); } .numbers span { display: block; padding: 0 .625rem 0 .875rem; opacity: .75; } .numbers .mark { background: var(--bad-soft); color: var(--bad); opacity: 1; }
     .comment { color: var(--muted); font-style: italic; } .logic { color: var(--warn); } .from { color: var(--from); font-weight: 560; } .to { color: var(--to); }
@@ -37,6 +37,8 @@ export class Code {
   readonly numbered = input(false);
   readonly marked = input(0);
   readonly label = input('Text');
+  /** One long line, such as an address, goes on in the next one. */
+  readonly wrap = input(false);
   /** A whole record, and no template. */
   readonly json = input(false);
   readonly typed = output<string>();

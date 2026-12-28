@@ -56,7 +56,7 @@ describe('what someone works on', () => {
     const t = start({ build, open });
     const ours = { request: '{"inputRequest": {"id": 1}, "inputHeaders": {"x-till": "4"}}', response: '{"state": 1}' };
     await t.works.make({ request: '{"x": 1}', response: '{"ok": 1}', ours: { ...ours, failure: ' ' } as never }, 'Zuri', 'KE', { url: 'https://zuri.example', httpMethod: 'PUT', status: 'DISABLED' });
-    expect(build).toHaveBeenLastCalledWith({ request: '{"x": 1}', response: '{"ok": 1}', ours });
+    expect(build).toHaveBeenLastCalledWith({ request: '{"x": 1}', response: '{"ok": 1}', url: 'https://zuri.example', method: 'PUT', ours });
     expect([t.now().ours, t.now().preset, t.now().url, t.now().method, t.now().settings, t.now().who]).toEqual([ours, null, 'https://zuri.example', 'PUT', { status: 'DISABLED' }, 'Zuri']);
     // Headers go along, and what someone changed on the page is what counts.
     await t.works.edit(t.now(), 'response', { target: '{"state": 1, "kwh": 2}' });

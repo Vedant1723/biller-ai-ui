@@ -8,6 +8,7 @@ import { Code } from './code';
 import { Icon } from './icon';
 
 export type Shown = 'output' | 'template' | 'input' | 'sample';
+type Texts = 'template' | 'source' | 'target' | 'headers' | 'properties' | 'url';
 
 /** What goes out, and the texts behind it. Every text can be edited; everything else follows by itself. */
 @Component({
@@ -35,12 +36,15 @@ export type Shown = 'output' | 'template' | 'input' | 'sample';
           @if (view().test.status === 'failed') {
             <div class="say bad" role="alert"><app-icon name="alert" /><div><p class="what"><b>{{ view().wrong?.text || firstLine(view().test.error) }}</b></p>@for (f of view().wrong?.fixes; track f.text) { <button class="btn" (click)="works.change(work(), side(), [{ code: f.edits }])">{{ f.text }}</button> } @if (line(); as l) { <button class="link" (click)="shown.set('template')">Show line {{ l }}</button> } @if (view().wrong || view().test.error.length > firstLine(view().test.error).length + 20) { <details class="why"><summary>Details</summary><pre>{{ view().test.error }}</pre></details> }</div></div>
           } @else if (view().test.status === 'untested') { <div class="say warn"><app-icon name="info" /><p>{{ view().test.note || view().test.error || 'The template could not be run here.' }}</p></div> }
-          @if (view().test.output) { <app-code [text]="pretty(view().test.output)" [direction]="view().direction" /> }
+          @if (called(); as url) { <p class="call"><b>{{ method() }}</b><span class="mono">{{ url }}</span></p> }
+          @if (view().test.output) { <app-code [text]="pretty(view().test.output)" [direction]="view().direction" /> } @else if (called() && view().test.status === 'passed') { <p class="note plain">No message is sent with it.</p> }
           @if (view().test.made) { <p class="note">There was no sample, so the input was made up from the fields the template reads. Paste a real one under {{ tabs()[2][1] }}.</p> }
         }
       }
       @case ('template') {
-        <app-code [text]="text('template')" [direction]="view().direction" [editable]="true" [numbered]="true" [marked]="line()" label="Template" (typed)="edit('template', $event)" />
+        @if (coded()) { <section class="first"><h3>URL</h3><app-code class="short" [text]="text('url')" [direction]="view().direction" [editable]="true" [wrap]="true" label="URL as a template" (typed)="edit('url', $event)" /></section> }
+        @if (coded() && !text('template').trim()) { <p class="note plain">There is no request template, because no message is sent with this call.</p> }
+        @else { <app-code [text]="text('template')" [direction]="view().direction" [editable]="true" [numbered]="true" [marked]="line()" label="Template" (typed)="edit('template', $event)" /> }
         @if (view().test.status === 'failed') { <p class="note bad">{{ view().wrong?.text || firstLine(view().test.error) }}</p> }
 
       }
@@ -66,7 +70,7 @@ export type Shown = 'output' | 'template' | 'input' | 'sample';
     .head { display: flex; align-items: center; gap: .5rem; padding: .5rem .625rem; border-bottom: 1px solid var(--line); min-height: 3.125rem; overflow-x: auto; }
     app-code { flex: 1 1 auto; min-height: 12rem; } app-code.short { flex: none; min-height: 0; max-height: 14rem; }
     .which { display: flex; gap: 1rem; padding: .5rem 1rem 0; } .which button { color: var(--muted); font-weight: 560; padding: .125rem 0; border-bottom: 2px solid transparent; } .which [aria-pressed='true'] { color: var(--ink); border-color: var(--ink); }
-    .say { margin: .75rem; } .what { margin-bottom: .25rem; } .say .btn { min-height: 1.875rem; margin-right: .75rem; } .note { padding: .625rem 1rem; color: var(--muted); font-size: .875rem; border-top: 1px solid var(--line); } .note.bad { color: var(--bad); } .why { border: 0; margin-top: .375rem; } .why pre { max-height: 14rem; overflow: auto; font: var(--code); font-size: .75rem; white-space: pre-wrap; margin: .375rem 0 0; }
+    .say { margin: .75rem; } .what { margin-bottom: .25rem; } .say .btn { min-height: 1.875rem; margin-right: .75rem; } .note { padding: .625rem 1rem; color: var(--muted); font-size: .875rem; border-top: 1px solid var(--line); } .note.bad { color: var(--bad); } .note.plain { border: 0; } .first { border-bottom: 1px solid var(--line); } .first h3 { padding: .625rem 1rem 0; font-size: .875rem; color: var(--soft); } .call { display: flex; align-items: baseline; gap: .625rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); } .call b { font-size: .8125rem; color: var(--soft); } .call span { min-width: 0; overflow-wrap: anywhere; color: var(--theirs); } .why { border: 0; margin-top: .375rem; } .why pre { max-height: 14rem; overflow: auto; font: var(--code); font-size: .75rem; white-space: pre-wrap; margin: .375rem 0 0; }
     details { border-top: 1px solid var(--line); } summary { padding: .5rem 1rem; color: var(--soft); font-weight: 560; cursor: pointer; } .why summary { padding: 0; }
     .fill { flex: 1; display: flex; flex-direction: column; gap: .75rem; padding: 1rem; } .fill textarea { flex: 1; min-height: 12rem; font: var(--code); resize: none; } .again { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; padding: .625rem 1rem; border-top: 1px solid var(--line); background: var(--ours-soft); } .again p { flex: 1; min-width: 14rem; font-size: .875rem; }
   `,
@@ -97,6 +101,10 @@ export class Pane {
   protected readonly stale = linkedSignal<string, boolean>({ source: this.identity, computation: () => false });
   protected readonly line = computed(() => Number(this.view().test.status === 'failed' ? (this.view().wrong?.line ?? this.view().test.error.match(/\bline (\d+)/)?.[1] ?? 0) : 0));
   protected readonly failure = signal<{ output: string; error: string } | null>(null);
+  /** The address that is called, when the input decides what it is or nothing else is sent. */
+  protected readonly called = computed(() => (this.side() === 'request' && this.view().url && (this.coded() || this.view().rows.some((r) => r.where) || !this.view().test.output) ? (this.view().test.url ?? '') : ''));
+  protected readonly coded = computed(() => this.side() === 'request' && /<#|\$\{/.test(this.view().url ?? ''));
+  protected readonly method = computed(() => String(this.work().settings?.['httpMethod'] ?? this.work().method));
 
   constructor() {
     // The failed reply goes through the template as it is now, whenever it is looked at.
@@ -112,23 +120,23 @@ export class Pane {
     });
   }
 
-  protected text(key: 'template' | 'source' | 'target' | 'headers' | 'properties'): string {
+  protected text(key: Texts): string {
     const typing = this.typing();
     if (typing?.key === key + this.side()) return typing.text;
-    const value = this.view()[key];
+    const value = this.view()[key] ?? '';
     return typeof value === 'string' ? value : Object.keys(value).length ? JSON.stringify(value, null, 2) : '';
   }
   protected has(key: 'headers' | 'properties') {
     return !!Object.keys(this.view()[key] ?? {}).length;
   }
-  protected edit(key: 'template' | 'source' | 'target' | 'headers' | 'properties', text: string) {
+  protected edit(key: Texts, text: string) {
     const side = this.side();
     this.typing.set({ key: key + side, text });
     this.fault.set('');
     clearTimeout(this.clock);
     this.clock = setTimeout(() => void this.read(key, side, text), 550);
   }
-  private async read(key: 'template' | 'source' | 'target' | 'headers' | 'properties', side: Side, text: string) {
+  private async read(key: Texts, side: Side, text: string) {
     let value: string | Json = text;
     if (key === 'headers' || key === 'properties') {
       try {

@@ -19,6 +19,9 @@ export interface Desked {
   view: View;
   /** The template when it was opened or last saved. */
   first: string;
+  /** The address then, as Sculpt keeps it and as people read it. Only a request has one. */
+  address?: string;
+  shown?: string;
   past: View[];
   future: View[];
 }
@@ -47,6 +50,8 @@ export interface Work {
   /** Headers of a cURL command. The value of a secret one was left out. */
   headers?: Json;
   preset?: { id: string; name: string } | null;
+  /** The one of our APIs that an API of a document is. A new template gets its name from it. */
+  api?: string;
   /** Our own request and response, as someone entered or changed them. Without them, one of our APIs stands for our side. */
   ours?: Ours;
   sides: Partial<Record<Side, Desked>>;
@@ -67,7 +72,7 @@ export interface Work {
   /** Someone changed a sample of this live template. */
   sampled?: boolean;
 }
-type Kept = Omit<Work, 'sides' | 'record'> & { sides: Partial<Record<Side, { part: Part; first: string; failure?: string }>> };
+type Kept = Omit<Work, 'sides' | 'record'> & { sides: Partial<Record<Side, { part: Part; first: string; address?: string; shown?: string; failure?: string }>> };
 
 /** The fields of a template record that hold a side: its template, sample, expected output and type. */
 export const RECORD: Record<Side, [string, string, string, string]> = {
@@ -127,6 +132,12 @@ export function about(built: Built): string {
   return (built.sides?.request ?? built.sides?.response)?.rows.slice(0, 3).map((r) => leaf(r.target_field)).join(', ') ?? '';
 }
 export const titled = (work: Work) => work.name || 'New partner';
+/** The address as people read it: https://partner.example/customers/{accountNumber}. */
+export const shownUrl = (work: Work) => work.sides.request?.view.pattern || (/<#|\$\{/.test(work.url) ? '' : work.url);
+/** Is the address another one than when the template was opened or last saved? */
+const moved = ({ view, address }: Desked) => !!view.url && view.url !== (address ?? view.url);
+/** One side as it begins: this is what Sculpt has, or what was built. */
+const begun = (view: View): Desked => ({ view, first: view.template, ...(view.direction === 'REQUEST' ? { address: view.url ?? '', shown: view.pattern ?? '' } : {}), past: [], future: [] });
 
 /** What someone filled in for a new template, in the places where a work keeps it. */
 export function apart({ url, httpMethod, headers, flowName, ...rest }: Json): Partial<Work> {
@@ -193,9 +204,10 @@ export class Works {
   /** From the form for a new template: the partner and the country are known already, and whatever else was filled in there. */
   async make(request: Parameters<Api['build']>[0], partner: string, opco: string, settings: Json = {}, dummy?: string) {
     const [began, ours] = [performance.now(), said(request.ours)];
-    const built = await this.desk.run('Building', () => this.api.build({ ...request, ours }));
+    const [url, method] = [String(settings['url'] ?? ''), String(settings['httpMethod'] ?? '')];
+    const built = await this.desk.run('Building', () => this.api.build({ ...request, ours, ...(url ? { url, ...(method ? { method } : {}) } : {}) }));
     if (!built?.sides) return void (built && this.desk.say('There is no sample in it that could be read.', 'bad'));
-    this.show(this.from(built, { opco, ...(partner ? { name: partner, who: partner } : {}), ...(Object.keys(ours).length ? { ours } : {}), ...apart(settings), ...(dummy ? { dummy } : {}) }));
+    this.show(this.from(built, { opco, ...(partner ? { name: partner, who: partner } : {}), ...(Object.keys(ours).length ? { ours } : {}), ...apart(settings), ...(built.sides.request?.url ? { url: built.sides.request.url } : {}), ...(dummy ? { dummy } : {}) }));
     this.finished(built, began);
     const wrong = Object.entries(built.problems ?? {}).map(([side, why]) => `The ${side} is not built. ${why}`);
     if (wrong.length) this.desk.say(wrong.join(' '), 'bad');
@@ -205,7 +217,7 @@ export class Works {
     const { source: own, headers, properties } = unwrap(said(ours).request ?? '');
     const from = own.trimStart().startsWith('<') ? 'XML' : 'JSON';
     const template = `<#assign body = ${from === 'XML' ? "xml['child::node()']" : 'JsonUtils.getJsonAsMap(input)'}>\n${format === 'JSON' ? '{\n}' : ''}`;
-    const view = await this.desk.run('Starting a template', () => this.api.open({ direction: 'REQUEST', source_format: from, target_format: format, template, source: own, headers, properties, target: '', notes: {} }));
+    const view = await this.desk.run('Starting a template', () => this.api.open({ direction: 'REQUEST', source_format: from, target_format: format, template, source: own, headers, properties, target: '', url: String(settings['url'] ?? ''), notes: {} }));
     if (view) this.show(this.from({ kind: 'opened', sides: { request: view } }, { opco, ...(partner ? { name: partner, who: partner } : {}), ...(Object.keys(said(ours)).length ? { ours: said(ours) } : {}), ...apart(settings) }));
   }
   /** What is known of a new template already, for the form: samples of an API in a document, for example. */
@@ -219,7 +231,13 @@ export class Works {
     if (draft) this.beginning.set({ ...draft.body, tenantId: '' });
   }
   /** Another value for a field of the flow template. The address, the method, the headers and the name of a new one have a place of their own. */
-  set(work: Work, key: string, value: unknown) {
+  set(work: Work, key: string, value: unknown): void | Promise<unknown> {
+    const request = work.sides.request;
+    if (key === 'url' && request?.view.url) {
+      // The request fills it, so it is changed there: as a step that can be undone.
+      const typed = String(value ?? '').trim();
+      return typed && typed !== request.view.pattern && typed !== request.view.url ? this.change(work, 'request', [{ address: typed === request.shown ? request.address : typed }]) : undefined;
+    }
     if (!work.live) {
       const { settings, ...own } = apart({ [key]: value });
       if (!settings) return this.patch(work.id, own);
@@ -231,9 +249,9 @@ export class Works {
 
   from(built: Built, extra: Partial<Work> = {}): Work {
     const sides: Work['sides'] = {};
-    for (const side of SIDES) if (built.sides?.[side]) sides[side] = { view: built.sides[side]!, first: built.sides[side]!.template, past: [], future: [] };
+    for (const side of SIDES) if (built.sides?.[side]) sides[side] = begun(built.sides[side]!);
     return {
-      id: crypto.getRandomValues(new Uint32Array(2)).join('').slice(0, 14), name: built.kind === 'built' ? partnerOf(built) : (built.name ?? ''), who: partnerOf(built), headers: built.headers, ...(built.kind === 'opened' && built.name ? { flow: built.name } : {}), about: about(built), opco: this.desk.opco(), url: built.url ?? '', exact: true, method: built.method || 'POST',
+      id: crypto.getRandomValues(new Uint32Array(2)).join('').slice(0, 14), name: built.kind === 'built' ? partnerOf(built) : (built.name ?? ''), who: partnerOf(built), headers: built.headers, ...(built.kind === 'opened' && built.name ? { flow: built.name } : {}), about: about(built), opco: this.desk.opco(), url: built.sides?.request?.url || built.url || '', exact: true, method: built.method || 'POST',
       preset: built.preset, sides, side: SIDES.find((s) => sides[s]?.view.rows.length || sides[s]?.view.unreadable) ?? (sides.request ? 'request' : 'response'), updated: Date.now(), ...extra,
     };
   }
@@ -281,7 +299,7 @@ export class Works {
   }
   private wasChanged(id: string) {
     const kept = this.kept.get(id);
-    return !!kept && SIDES.some((s) => kept.sides[s] && kept.sides[s]!.part.template !== kept.sides[s]!.first);
+    return !!kept && SIDES.some((s) => kept.sides[s] && (kept.sides[s]!.part.template !== kept.sides[s]!.first || (!!kept.sides[s]!.part.url && kept.sides[s]!.part.url !== (kept.sides[s]!.address ?? kept.sides[s]!.part.url))));
   }
 
   /** After a reload only the texts are there. The table and the output are read again. */
@@ -291,12 +309,14 @@ export class Works {
     this.kept.delete(id);
     const work = this.all().find((w) => w.id === id);
     if (!work) return;
-    const opened = await this.desk.run('Opening', () => Promise.all(SIDES.filter((s) => kept.sides[s]).map(async (s) => [s, { ...(await this.api.open(kept.sides[s]!.part)), failure: kept.sides[s]!.failure }] as const)));
+    // What was kept by an earlier version has its address beside the sides only.
+    const whole = (s: Side) => ({ ...kept.sides[s]!.part, ...(s === 'request' && !kept.sides[s]!.part.url ? { url: kept.exact || /<#|\$\{/.test(kept.url) ? kept.url : kept.url.replace(/[?#].*$/, '') } : {}) });
+    const opened = await this.desk.run('Opening', () => Promise.all(SIDES.filter((s) => kept.sides[s]).map(async (s) => [s, { ...(await this.api.open(whole(s))), failure: kept.sides[s]!.failure }] as const)));
     if (!opened) {
       this.kept.set(id, kept);
       return;
     }
-    const sides = Object.fromEntries(opened.map(([s, view]) => [s, { view, first: kept.sides[s]!.first, past: [], future: [] }]));
+    const sides = Object.fromEntries(opened.map(([s, view]) => [s, { ...begun(view), first: kept.sides[s]!.first, ...(kept.sides[s]!.address === undefined ? {} : { address: kept.sides[s]!.address, shown: kept.sides[s]!.shown }) }]));
     this.put({ ...work, sides }, false);
   }
   /** Live templates whose other fields could not be read. */
@@ -340,6 +360,7 @@ export class Works {
       if (r.kind === 'bare') return !work.complete;
       if (r.kind === 'number') return view.rows.some((row) => row.target_field === r.field && row.format?.startsWith('phone:'));
       if (r.kind === 'typo') return view.rows.some((row) => (side === 'request' ? row.source_field : row.target_field) === r.field);
+      if (r.kind === 'beside') return view.rows.some((row) => row.target_field === r.field && !!row.rule);
       return r.kind === 'reference' || view.rows.some((row) => row.target_field === r.field && row.kind === 'fixed');
     });
   }
@@ -357,14 +378,15 @@ export class Works {
   async putBack(work: Work, record: Json) {
     const text = (side: Side) => String(record[side === 'request' ? 'requestTemplate' : 'responseTemplate'] ?? '');
     const sides = SIDES.filter((s) => work.sides[s] && text(s));
-    const views = await this.desk.run('Bringing it back', () => Promise.all(sides.map((s) => this.api.open({ ...work.sides[s]!.view, template: text(s) }))));
+    const url = work.sides.request?.view.url ? String(record['url'] ?? '') : '';
+    const views = await this.desk.run('Bringing it back', () => Promise.all(sides.map((s) => this.api.open({ ...work.sides[s]!.view, template: text(s), ...(s === 'request' && url ? { url, names: [] } : {}) }))));
     if (!views) return;
     // References without braces are completed for the page, so the texts are compared as the page shows them.
-    sides.forEach((s, i) => (views[i].template === work.sides[s]!.view.template ? undefined : this.step(work.id, s, { ...views[i], failure: work.sides[s]!.view.failure })));
-    const settings = Object.fromEntries(Object.entries(record).filter(([key, value]) => !OWN.test(key) && other(value, work.record?.[key])));
+    sides.forEach((s, i) => (views[i].template === work.sides[s]!.view.template && (views[i].url ?? '') === (work.sides[s]!.view.url ?? '') ? undefined : this.step(work.id, s, { ...views[i], failure: work.sides[s]!.view.failure })));
+    const settings = Object.fromEntries(Object.entries(record).filter(([key, value]) => !OWN.test(key) && !(key === 'url' && url) && other(value, work.record?.[key])));
     this.patch(work.id, { settings: Object.keys(settings).length ? settings : undefined });
     const back = this.all().find((w) => w.id === work.id)!;
-    this.patch(work.id, { side: sides.find((s) => back.sides[s]!.view.template !== back.sides[s]!.first) ?? work.side });
+    this.patch(work.id, { side: sides.find((s) => back.sides[s]!.view.template !== back.sides[s]!.first || moved(back.sides[s]!)) ?? work.side });
     this.desk.say(this.dirty(back) ? 'This is how it was. It is live again once you save it.' : 'It is the same as what is live now.', this.dirty(back) ? 'good' : 'info');
   }
   /** The code or a sample was edited by hand. The table and the output follow. */
@@ -382,10 +404,34 @@ export class Works {
     if (work.live && (part.source ?? part.headers ?? part.properties ?? part.target) !== undefined) this.patch(work.id, { sampled: true });
     return true;
   }
+  /** The partner is somewhere else: what was built keeps its path and what fills it. One whose address was changed by hand stays as it is. */
+  rebase(id: string, before: string, base: string) {
+    const other = (url?: string) => (url?.includes(before) ? url.replace(before, base) : url);
+    const kept = this.kept.get(id);
+    if (kept?.sides.request) this.kept.set(id, { ...kept, sides: { ...kept.sides, request: { ...kept.sides.request, part: { ...kept.sides.request.part, url: other(kept.sides.request.part.url) } } } });
+    this.update(id, (work) => {
+      const now = work.sides.request;
+      const view = now && { ...now.view, url: other(now.view.url), pattern: other(now.view.pattern), test: { ...now.view.test, url: other(now.view.test.url) } };
+      return { ...work, url: other(work.url)!, ...(other(work.url) === work.url ? {} : { dummy: undefined }), sides: now ? { ...work.sides, request: { ...now, view: view! } } : work.sides };
+    });
+  }
+  /** A request with another address, to look at. take() makes it a step of the work. */
+  async readdress(view: View, typed: string): Promise<View> {
+    return { ...(await this.api.change(view, [{ address: typed }])), failure: view.failure };
+  }
+  /** An address that is a template, changed as people read it. */
+  async address(url: string, typed: string): Promise<string> {
+    const part: Part = { direction: 'REQUEST', source_format: 'JSON', target_format: 'JSON', template: '', source: '', headers: {}, properties: {}, target: '', url, names: [], notes: {} };
+    return (await this.api.change(part, [{ address: typed }])).url!;
+  }
+  take(work: Work, side: Side, view: View) {
+    if (this.all().find((w) => w.id === work.id)?.sides[side]?.view !== view) this.step(work.id, side, view);
+  }
   /** The whole record as it would be saved now, the way Sculpt keeps it. What nobody changed is exactly as it is live. */
   raw(work: Work): Json {
     const live = work.record ?? {};
     const body: Json = { ...(work.live ? live : this.beginning() ?? {}), ...(work.live ? {} : { url: work.url, httpMethod: work.method, headers: work.headers ?? {}, flowName: work.flow ?? '' }), ...work.settings };
+    if (work.live && work.sides.request && moved(work.sides.request)) body['url'] = work.sides.request.view.url;
     for (const side of SIDES) {
       const [now, [template, input, ideal, type]] = [work.sides[side], RECORD[side]];
       if (!now) continue;
@@ -435,7 +481,7 @@ export class Works {
     for (const key of new Set([...Object.keys(now), ...Object.keys(value)])) {
       if (TEXT_KEYS.includes(key) || !changed(key)) continue;
       if (MANAGED.test(key) || (work.live && (key === 'flowName' || key === 'tenantId'))) fixed.push(key);
-      else this.set(current(), key, value[key] ?? null);
+      else await this.set(current(), key, value[key] ?? null);
     }
     return { fixed, failed: false };
   }
@@ -454,7 +500,7 @@ export class Works {
     this.update(id, (work) => {
       const now = work.sides[side];
       const past = now ? [...now.past, now.view].slice(-STEPS) : [];
-      return { ...work, sides: { ...work.sides, [side]: { view, first: now?.first ?? '', past, future: [] } } };
+      return { ...work, ...(side === 'request' && view.url ? { url: view.url } : {}), sides: { ...work.sides, [side]: { ...(now ?? { ...begun(view), first: '', ...(work.live ? { address: work.url } : {}) }), view, past, future: [] } } };
     });
   }
   undo(id: string, side: Side) {
@@ -468,14 +514,14 @@ export class Works {
       const now = work.sides[side];
       const view = now?.[from].at(-1);
       if (!now || !view) return work;
-      return { ...work, sides: { ...work.sides, [side]: { ...now, view, [from]: now[from].slice(0, -1), [to]: [...now[to], now.view] } } };
+      return { ...work, ...(side === 'request' && view.url ? { url: view.url } : {}), sides: { ...work.sides, [side]: { ...now, view, [from]: now[from].slice(0, -1), [to]: [...now[to], now.view] } } };
     });
   }
 
-  /** Samples of the partner, as they are now: what its request looks like, and what it answers. */
+  /** Samples of the partner, as they are now: what its request looks like, what it answers, and its address with a name for what changes in it. */
   private samples(work: Work) {
     const { request, response } = work.sides;
-    return { request: request?.view.target ?? '', response: response?.view.source ?? '', failure: response?.view.failure ?? '' };
+    return { request: request?.view.target ?? '', response: response?.view.source ?? '', failure: response?.view.failure ?? '', url: shownUrl(work), method: work.method };
   }
   /** Our side as it is now: what someone entered, or what a live template has. */
   private own(work: Work): Ours {
@@ -501,7 +547,7 @@ export class Works {
   /** The other side, from a sample that was pasted into it. ours: our own side of it, when it is none of our APIs. */
   async addSide(work: Work, side: Side, text: string, ours = '') {
     const own = said({ ...this.own(work), ...(ours.trim() ? { [side]: ours } : {}) });
-    const built = await this.desk.run('Building', () => this.api.build({ [side]: text, preset: work.preset?.id ?? '', ...(own[side] ? { ours: { [side]: own[side] } } : {}), country: work.opco }));
+    const built = await this.desk.run('Building', () => this.api.build({ [side]: text, preset: work.preset?.id ?? '', ...(own[side] ? { ours: { [side]: own[side] } } : {}), country: work.opco, ...(side === 'request' ? { url: shownUrl(work), method: work.method } : {}) }));
     if (!built?.sides?.[side]) return;
     this.step(work.id, side, built.sides[side]!);
     this.patch(work.id, { side, preset: work.preset ?? built.preset, ...(ours.trim() ? { ours: { ...work.ours, [side]: ours } } : {}) });
@@ -511,7 +557,7 @@ export class Works {
 
   /** Is there anything that Sculpt does not have? */
   dirty(work: Work): boolean {
-    return !!work.complete || !!Object.keys(work.settings ?? {}).length || SIDES.some((s) => work.sides[s] && work.sides[s]!.view.template !== work.sides[s]!.first) || this.sampled(work);
+    return !!work.complete || !!Object.keys(work.settings ?? {}).length || SIDES.some((s) => work.sides[s] && (work.sides[s]!.view.template !== work.sides[s]!.first || moved(work.sides[s]!))) || this.sampled(work);
   }
   /** Someone changed a sample of a live template, and it is not back to what it was. */
   private sampled(work: Work): boolean {
@@ -523,7 +569,7 @@ export class Works {
   }
   /** A new template is named after the partner, unless it has a name of its own. */
   draft(work: Work, values: Json, { name = '', partner = '', complete = false } = {}) {
-    return this.api.draftTemplate({ opco: work.opco, parts: this.parts(work), ...(work.live ? { params: work.live, was: Object.fromEntries(SIDES.filter((s) => work.sides[s]).map((s) => [s, work.sides[s]!.first])) } : { name, partner, api: work.preset?.id ?? '' }), values, complete });
+    return this.api.draftTemplate({ opco: work.opco, parts: this.parts(work), ...(work.live ? { params: work.live, was: { ...Object.fromEntries(SIDES.filter((s) => work.sides[s]).map((s) => [s, work.sides[s]!.first])), ...(work.sides.request?.address ? { url: work.sides.request.address } : {}) } } : { name, partner, api: work.preset?.id ?? work.api ?? '' }), values, complete });
   }
   elsewhere(work: Work) {
     return this.api.elsewhere(work.opco, this.parts(work), work.live!);
@@ -550,7 +596,7 @@ export class Works {
     const params: Params = { ...draft.params, tenantId: String(draft.body['tenantId'] ?? work.opco) };
     const id = `${draft.opco}-${params.tenantId}-${params.id}`;
     const now = this.all().find((w) => w.id === work.id) ?? work;
-    const sides = Object.fromEntries(SIDES.filter((s) => now.sides[s]).map((s) => [s, { ...now.sides[s]!, first: now.sides[s]!.view.template }]));
+    const sides = Object.fromEntries(SIDES.filter((s) => now.sides[s]).map((s) => [s, { ...now.sides[s]!, first: now.sides[s]!.view.template, address: now.sides[s]!.view.url, shown: now.sides[s]!.view.pattern }]));
     this.all.update((all) => all.filter((w) => w.id !== work.id && w.id !== id));
     this.put({ ...now, id, sides, complete: false, settings: undefined, sampled: undefined, found: now.found?.filter((r) => r.kind !== 'bare' || !now.complete), live: params, name: params.id, opco: draft.opco, record: answer.record ?? draft.body, url: String(draft.body['url'] ?? now.url), savedAt: Date.now(), updated: Date.now() });
     this.cases.move(work, { ...now, id, live: params, opco: draft.opco });
@@ -599,7 +645,7 @@ export class Works {
       const { record, sides, ...all } = w;
       const rest = { ...all, ...(w.settings ? { settings: discreet(w.settings) } : {}), ...(w.headers ? { headers: Object.fromEntries(Object.entries(w.headers).map(([key, value]) => [key, typedSecret(value, key) ? '' : value])) } : {}) };
       const kept = this.kept.get(w.id);
-      return kept ? { ...kept, ...rest, sides: kept.sides } : { ...rest, sides: Object.fromEntries(SIDES.filter((s) => sides[s]).map((s) => [s, { part: partOf(sides[s]!.view), first: sides[s]!.first, failure: sides[s]!.view.failure }])) };
+      return kept ? { ...kept, ...rest, sides: kept.sides } : { ...rest, sides: Object.fromEntries(SIDES.filter((s) => sides[s]).map((s) => [s, { part: partOf(sides[s]!.view), first: sides[s]!.first, address: sides[s]!.address, shown: sides[s]!.shown, failure: sides[s]!.view.failure }])) };
     };
     while (list.length) {
       try {

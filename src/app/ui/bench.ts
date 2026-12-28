@@ -77,10 +77,11 @@ function mended(template: string, fixes: Fix[]) {
           @for (f of r.fixes; track f.start + f.title) {
             <div class="fix"><p><b>{{ f.title }}</b>@if (f.line > 1 || f.before) { <span class="muted">line {{ f.line }}</span> }</p>@if (f.before) { <code class="minus">{{ f.before }}</code> }<code class="plus">{{ f.after.trim() }}</code><button class="btn" (click)="fix(f)">Apply this fix</button></div>
           }
+          @if (r.url && view().rows.length && view().rows[0].where) { <p class="call"><b>{{ method() }}</b><span class="mono">{{ r.url }}</span></p> }
           @if (r.output) { <app-code [text]="pretty(r.output)" [direction]="view().direction" /> }
           @if (r.error && r.error !== r.said) { <details><summary>What FreeMarker said</summary><pre>{{ r.error }}</pre></details> }
           @if (!case()) { <div class="keep"><button class="btn" [disabled]="mine().length >= most" (click)="add(r)"><app-icon name="plus" />Keep it as a test case</button><span class="muted">{{ r.status === 'passed' || r.said.startsWith('Stopped') ? 'What happened now is what is expected then.' : 'It has to work then.' }}</span></div> }
-          @if (r.output && r.status === 'passed' && (at() === own || edited())) { <div class="keep"><button class="btn" (click)="keep()">Use it as the sample</button><span class="muted">Then the table and the output follow it.</span></div> }
+          @if ((r.output || r.url) && r.status === 'passed' && (at() === own || edited())) { <div class="keep"><button class="btn" (click)="keep()">Use it as the sample</button><span class="muted">Then the table and the output follow it.</span></div> }
         } @else { <p class="nothing">{{ running() ? 'Running' : at() === own ? 'Write or paste an input, and press Run. Then you can keep it as a test case.' : 'Not run yet.' }}</p> }
         @if (case(); as c) { <app-expect [expect]="c.expect" [rows]="view().rows" [came]="!!result()?.output" (changed)="put({ expect: $event })" (taken)="put({ expect: came(result()!) })" /> }
       </section>
@@ -94,6 +95,7 @@ function mended(template: string, fixes: Fix[]) {
     section { display: flex; flex-direction: column; } .head { display: flex; align-items: center; gap: .75rem; min-height: 3.125rem; padding: .4375rem .625rem .4375rem 1rem; } h3 { font-size: .9375rem; } app-code { flex: 1 0 12rem; } app-code.short { flex: none; min-height: 0; max-height: 12rem; } details { flex: none; border-top: 1px solid var(--line); } summary { padding: .5rem 1rem; color: var(--soft); font-weight: 560; cursor: pointer; } pre { max-height: 16rem; overflow: auto; margin: 0; padding: 0 1rem .75rem; font: var(--code); font-size: .75rem; white-space: pre-wrap; }
     .out .say { margin: 0 .75rem .625rem; flex: none; } .fault { padding: .5rem 1rem; color: var(--bad); font-size: .875rem; border-top: 1px solid var(--line); } .nothing { padding: 0 1rem; color: var(--muted); }
     .fix { flex: none; display: grid; justify-items: start; gap: .3125rem; margin: 0 .75rem .625rem; padding: .75rem .875rem; border: 1px solid var(--line); border-radius: .625rem; } .fix p { display: flex; flex-wrap: wrap; gap: .5rem; } .fix code { max-width: 100%; padding: .125rem .5rem; border-radius: .25rem; font: var(--code); overflow-wrap: anywhere; } .minus { background: var(--bad-soft); text-decoration: line-through; } .plus { background: var(--good-soft); } .fix .btn { margin-top: .25rem; min-height: 2rem; }
+    .call { flex: none; display: flex; align-items: baseline; gap: .625rem; padding: .25rem 1rem .75rem; } .call b { font-size: .8125rem; color: var(--soft); } .call span { min-width: 0; overflow-wrap: anywhere; color: var(--theirs); }
     .keep { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; padding: .625rem .75rem; border-top: 1px solid var(--line); font-size: .875rem; }
     @media (max-width: 1080px) { .bench { grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr); height: auto; } .bench > * { overflow: visible; } nav { grid-row: 1 / 3; } .out { border-left: 1px solid var(--line); border-top: 1px solid var(--line); min-height: 16rem; } }
     @media (max-width: 720px) { header { flex-wrap: wrap; gap: .5rem; } header p { order: 1; flex-basis: 100%; } header .btn { flex: 1; } header .tabs { flex-basis: 100%; } header .tabs button { flex: 1; justify-content: center; } .bench { grid-template-columns: minmax(0, 1fr); } .bench > * + * { border-left: 0; border-top: 1px solid var(--line); } .bench > nav { grid-row: auto; max-height: 15rem; overflow: auto; } }
@@ -113,9 +115,10 @@ export class Bench {
   protected readonly pretty = pretty;
   protected readonly view = computed(() => this.work().sides[this.side()]!.view);
   protected readonly sides = computed(() => SIDES.filter((s) => this.work().sides[s]));
+  protected readonly method = computed(() => String(this.work().settings?.['httpMethod'] ?? this.work().method));
   /** Another side, or another template, is another test. */
   private readonly bench = computed(() => this.work().id + this.side());
-  private readonly template = computed(() => this.bench() + '\0' + this.view().template);
+  private readonly template = computed(() => this.bench() + '\0' + this.view().template + '\0' + (this.view().url ?? ''));
 
   protected readonly inputs = linkedSignal<string, TestInput[]>({ source: this.bench, computation: () => [] });
   protected readonly failed = signal('');

@@ -5,7 +5,7 @@ import { Json, Preset, Side, View } from '../core/models';
 import { Nav } from '../core/nav';
 import { Partners } from '../core/partners';
 import { bare, isPaste, object, verdict } from '../core/text';
-import { SIDES, Work, Works } from '../core/works';
+import { shownUrl, SIDES, Work, Works } from '../core/works';
 import { save as deliver, zip } from '../core/zip';
 import { Bench } from '../ui/bench';
 import { History } from '../ui/history';
@@ -37,7 +37,7 @@ const LEARNED = /^(?:Learned from|As in |You approved)/;
             @else if (w.preset || w.ours) {
               <label>Filled from our <select aria-label="Our standard API" (mousedown)="load()" (focus)="load()" (change)="$any($event.target).value && works.rebuild(w, $any($event.target).value)">@if (!w.preset) { <option value="" selected>own samples</option> }@for (p of presets(); track p.id) { <option [value]="p.id" [selected]="p.id === w.preset?.id">{{ p.name }}</option> }</select></label>
             }
-            @if (w.url) { <span class="mono wide" [title]="w.url">{{ w.method }} {{ w.url }}</span> }
+            @if (shownUrl(w); as url) { <span class="mono wide" [title]="url">{{ w.method }} {{ url }}</span> }
           </p>
         </div>
         <div class="acts">
@@ -78,7 +78,7 @@ const LEARNED = /^(?:Learned from|As in |You approved)/;
       } @else if (tab() === 'all' || tab() === 'json') {
         @if (w.live ? w.record : works.beginning(); as record) {
           @if (tab() === 'json') { <section class="card" aria-label="The flow template as JSON"><app-raw [value]="raw()" [about]="aboutRaw(w)" [(draft)]="draft" (used)="use($event)" /></section> }
-          @else { <section class="card all" aria-label="All fields of the flow template"><app-settings [record]="record" [values]="filled(w)" [fresh]="!w.live" [texts]="texts(w)" (changed)="works.set(w, $event.key, $event.value)" (open)="show($event)" /></section> }
+          @else { <section class="card all" aria-label="All fields of the flow template"><app-settings [record]="spoken(w, record)" [values]="filled(w)" [fresh]="!w.live" [texts]="texts(w)" (changed)="works.set(w, $event.key, $event.value)" (open)="show($event)" /></section> }
         } @else if (works.unread().includes(w.id)) { <div class="card empty"><p class="muted">The fields could not be read. <button class="link" (click)="works.refill(w)">Try again</button></p></div> }
         @else { <div class="card empty"><p class="muted">{{ desk.connected() ? 'Reading the fields' : 'The systems of the organisation are not connected, so the fields of a flow template are not known here.' }}</p></div> }
       } @else if (now(); as n) {
@@ -111,7 +111,7 @@ const LEARNED = /^(?:Learned from|As in |You approved)/;
   styles: `
     :host { display: flex; flex-direction: column; gap: .75rem; padding: 1rem clamp(.75rem, 1.6vw, 1.5rem) 1.5rem; }
     .top { display: flex; align-items: start; gap: 1rem; } .title { flex: 1; min-width: 0; } h1, .h1 { font-size: 1.375rem; font-weight: 640; font-stretch: 112%; letter-spacing: -.018em; line-height: 1.25; overflow-wrap: anywhere; } .h1 { display: block; width: min(100%, 40rem); margin: -.1875rem 0 -.1875rem -.5rem; padding: .125rem .4375rem !important; border-color: transparent !important; background: none; text-overflow: ellipsis; } .h1:hover { border-color: var(--line-strong) !important; } .h1:focus { border-color: var(--ours) !important; }
-    .title p { display: flex; align-items: center; gap: .375rem 1rem; margin-top: .25rem; color: var(--soft); min-width: 0; } .title .mono { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .title select { padding: .125rem .375rem !important; border-color: transparent; background: none; font-weight: 560; color: var(--ours); } .title select:hover { border-color: var(--line-strong); } label { white-space: nowrap; }
+    .title p { display: flex; align-items: center; gap: .375rem 1rem; margin-top: .25rem; color: var(--soft); min-width: 0; } .title .mono { flex: 1 1 0; min-width: 8rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .title select { padding: .125rem .375rem !important; border-color: transparent; background: none; font-weight: 560; color: var(--ours); } .title select:hover { border-color: var(--line-strong); } label { white-space: nowrap; }
     .from { display: inline-flex; align-items: center; gap: .125rem; color: var(--soft); text-decoration: none; font-weight: 560; font-size: .875rem; } .from:hover { color: var(--ink); } .from app-icon { width: 1rem; height: 1rem; margin-left: -.25rem; }
     .acts { display: flex; align-items: center; gap: .25rem; } .acts .copy { margin-left: .5rem; } .acts .main { margin-left: .25rem; } .more { position: relative; } .more .pop { right: 0; top: calc(100% + .25rem); width: 18rem; padding: .375rem; } .more .opt app-icon { width: 1.0625rem; height: 1.0625rem; color: var(--muted); }
     .sides { display: flex; align-items: center; gap: 1rem; } .sides .state { font-size: .8125rem; } .sides app-icon { width: 1rem; height: 1rem; } .sides > .tabs { flex: none; } .how { margin-left: auto; } .hint { min-width: 0; color: var(--muted); font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -133,6 +133,7 @@ export class WorkPage {
   protected readonly works = inject(Works);
   protected readonly sides = SIDES;
   protected readonly verdict = verdict;
+  protected readonly shownUrl = shownUrl;
   protected readonly bare = bare;
   protected readonly menu = signal(false);
   protected readonly saving = signal(false);
@@ -197,7 +198,12 @@ export class WorkPage {
   }
   /** What a new template has for the fields that a work keeps in places of their own, and everything that was changed. */
   protected filled(work: Work): Json {
-    return { ...(work.live ? {} : { url: work.url, httpMethod: work.method, headers: work.headers ?? {}, flowName: work.flow ?? '' }), ...work.settings };
+    const url = work.sides.request?.view.url ? { url: shownUrl(work) } : work.live ? {} : { url: work.url };
+    return { ...(work.live ? {} : { httpMethod: work.method, headers: work.headers ?? {}, flowName: work.flow ?? '' }), ...url, ...work.settings };
+  }
+  /** The record with its address as people read it, when the request fills it. */
+  protected spoken(work: Work, record: Json): Json {
+    return work.live && work.sides.request?.shown ? { ...record, url: work.sides.request.shown } : record;
   }
   protected changes(work: Work) {
     return work.live ? Object.keys(work.settings ?? {}).length : 0;
@@ -296,6 +302,7 @@ export class WorkPage {
       if (view.source) files[`${side}-input.${kind(view.source_format)}`] = view.source;
       if (view.target) files[`${side}-sample.${kind(view.target_format)}`] = view.target;
       if (view.test.output) files[`${side}-output.${kind(view.target_format)}`] = view.test.output;
+      if (side === 'request' && /<#|\$\{/.test(view.url ?? '')) files['url.ftl'] = view.url!;
     }
     deliver(zip(Object.entries(files).map(([name, text]) => ({ name, text }))), (slug(work.name || work.about || '') || 'template') + '.zip');
   }

@@ -1,10 +1,10 @@
 import { Component, computed, inject, input, OnInit, output, signal, viewChild } from '@angular/core';
 import { ApiError } from '../core/api';
 import { Desk } from '../core/desk';
-import { Draft, Json, Place, Side } from '../core/models';
+import { Draft, Json, Place, Side, View } from '../core/models';
 import { nice } from '../core/labels';
 import { show } from '../core/fields';
-import { SIDES, Work, Works } from '../core/works';
+import { Desked, shownUrl, SIDES, Work, Works } from '../core/works';
 import { Dialog } from './dialog';
 import { Icon } from './icon';
 import { Lines } from './lines';
@@ -36,7 +36,7 @@ const SAMPLES: Record<string, string> = { requestInput: 'our request', idealRequ
         }
         @if (!work().live || more()) {
           <div class="row"><label for="save-url">Partner address</label><div class="pair"><select #method aria-label="Method" (change)="http.set(method.value); later()">@for (m of methods; track m) { <option [selected]="m === http()">{{ m }}</option> }</select><input #url id="save-url" class="mono" spellcheck="false" placeholder="https://partner.example/pay" [value]="address()" (input)="address.set(url.value.trim()); later()" /></div></div>
-          @if (address() && address() === plain(work().dummy)) { <div class="say warn"><app-icon name="alert" /><p>This is a dummy address, because the document does not say the real one. You can save it now and change it later.</p></div> }
+          @if (dummy()) { <div class="say warn"><app-icon name="alert" /><p>This is a dummy address, because the document does not say the real one. You can save it now and change it later.</p></div> }
           @if (more()) { <div class="row"><label for="save-headers">Headers</label><textarea #heads id="save-headers" class="mono" rows="2" spellcheck="false" placeholder='{"Accept": "application/json"}' [value]="headers()" (input)="headers.set(heads.value); later()"></textarea></div> }
         }
         @if (!work().live && !naming() && draft()?.name; as name) { <p class="called">In Sculpt it is called <b class="mono">{{ name }}</b>&ngsp;&ngsp;<button type="button" class="link"(click)="named.set(name); naming.set(true)">Change</button></p> }
@@ -44,6 +44,7 @@ const SAMPLES: Record<string, string> = { requestInput: 'our request', idealRequ
           @for (s of changedSides(); track s) {
             <section><h3>{{ s === 'request' ? 'Request template' : 'Response template' }}</h3><app-lines [lines]="d.lines![s]!" /></section>
           }
+          @if (work().live && d.lines?.url?.length) { <section><h3>URL</h3><app-lines [lines]="d.lines!.url!" [wrap]="true" /></section> }
           @if (d.bare || complete()) {
             <label class="bare"><input type="checkbox" [checked]="complete()" (change)="complete.set($any($event.target).checked); look()" /><span>Also put braces around {{ d.bare || 'the' }} {{ d.bare === 1 ? 'reference' : 'references' }} that {{ d.bare === 1 ? 'is' : 'are' }} live without them, such as <span class="mono">$body.x</span>. Sculpt sends those as plain text.</span></label>
           }
@@ -60,7 +61,7 @@ const SAMPLES: Record<string, string> = { requestInput: 'our request', idealRequ
                     <label><input type="checkbox" [disabled]="p.state !== 'ready'" [checked]="chosen().includes(p)" (change)="choose(p)" /><b>{{ p.name }}</b></label>
                     <span class="grow">@if (p.state === 'ready') { <span class="mono">{{ p.flow }}</span> }@if (p.why) { <span class="why">{{ p.why }}</span> }</span>
                     @if (p.draft) { <button type="button" class="link" [attr.aria-expanded]="seen() === p" [attr.aria-label]="'What changes in ' + p.name" (click)="seen.set(seen() === p ? null : p)">{{ seen() === p ? 'Hide' : 'Look' }}</button> }
-                    @if (seen() === p) { @for (s of sides; track s) { @if (p.draft!.lines?.[s]; as lines) { <app-lines [lines]="lines" /> } } }
+                    @if (seen() === p) { @for (s of sides; track s) { @if (p.draft!.lines?.[s]; as lines) { <app-lines [lines]="lines" /> } } @if (p.draft!.lines?.url; as lines) { <app-lines [lines]="lines" [wrap]="true" /> } }
                   </li>
                 }
               </ul>
@@ -110,6 +111,13 @@ export class Save implements OnInit {
   protected readonly address = signal('');
   /** One that was made before the backend took the example values out of an address. */
   protected readonly plain = (url = '') => (this.work().exact ? url : url.replace(/[?#].*$/, ''));
+  /** The domain is still the one that stands in for an unknown one. */
+  protected readonly dummy = computed(() => {
+    const site = (url = '') => url.match(/^https?:\/\/[^/?#]+/i)?.[0].toLowerCase();
+    return !!this.work().dummy && site(this.address()) === site(this.work().dummy);
+  });
+  /** The request fills the address, so another one is changed there. The view with it, until it is saved. */
+  private moved?: { typed: string; view: View };
   protected readonly http = signal('POST');
   protected readonly headers = signal('');
   protected readonly more = signal(false);
@@ -123,7 +131,7 @@ export class Save implements OnInit {
 
   protected readonly changedSides = computed<Side[]>(() => SIDES.filter((s) => this.work().live && this.draft()?.lines?.[s]?.length));
   /** Templates and samples are shown on the page already. */
-  protected readonly others = computed(() => (this.draft()?.changes ?? []).filter((c) => !/^(?:requestTemplate|responseTemplate|requestInput|responsePayload|idealRequestOutput|responseIdealResponse)$/.test(c.path)));
+  protected readonly others = computed(() => (this.draft()?.changes ?? []).filter((c) => !/^(?:requestTemplate|responseTemplate|requestInput|responsePayload|idealRequestOutput|responseIdealResponse)$/.test(c.path) && !(c.path === 'url' && this.draft()!.lines?.url)));
   protected readonly samples = computed(() => {
     const names = (this.work().live ? (this.draft()?.changes ?? []) : []).flatMap((c) => SAMPLES[c.path] ?? []);
     return names.length ? `The ${names.length === 1 ? 'sample' : 'samples'} of ${list(names)} ${names.length === 1 ? 'changes' : 'change'}${this.changedSides().length || this.others().length ? ' too' : ''}.` : '';
@@ -160,7 +168,7 @@ export class Save implements OnInit {
     this.partner.set(work.who ?? '');
     this.complete.set(!!work.complete);
     this.opco.set(work.opco || this.desk.opco());
-    this.address.set(work.live ? String(work.settings?.['url'] ?? said('url')) : this.plain(work.url));
+    this.address.set(shownUrl(work) && work.sides.request?.view.url ? shownUrl(work) : work.live ? String(work.settings?.['url'] ?? said('url')) : this.plain(work.url));
     this.http.set((work.live ? String(work.settings?.['httpMethod'] ?? said('httpMethod')) : work.method) || 'POST');
     const headers = (work.live ? (work.settings?.['headers'] ?? work.record?.['headers']) : work.headers) as Json | undefined;
     this.headers.set(headers && Object.keys(headers).length ? JSON.stringify(headers, null, 2) : '');
@@ -196,10 +204,11 @@ export class Save implements OnInit {
       return this.problem.set('The headers are not valid JSON. Write them as {"name": "value"}.');
     }
     const turn = ++this.turn;
-    const live = this.work().live;
-    const values = { ...this.work().settings, ...(live && !this.more() ? {} : { url: this.address(), httpMethod: this.http(), headers }) };
+    const [live, request] = [this.work().live, this.work().sides.request];
     try {
-      const draft = await this.works.draft({ ...this.work(), opco: this.opco() }, values, { ...called, complete: this.complete() });
+      const work = request?.view.url ? await this.readdressed(request) : this.work();
+      const values = { ...this.work().settings, ...(live && !this.more() ? {} : { ...(request?.view.url ? {} : { url: this.address() }), httpMethod: this.http(), headers }) };
+      const draft = await this.works.draft({ ...work, opco: this.opco() }, values, { ...called, complete: this.complete() });
       if (turn === this.turn) this.draft.set(draft);
     } catch (error) {
       if (turn !== this.turn) return;
@@ -208,11 +217,22 @@ export class Save implements OnInit {
       this.again.set(true);
     }
   }
+  /** The work with the address that stands in the box, when that is another one. */
+  private async readdressed(request: Desked): Promise<Work> {
+    const typed = this.address();
+    if (!typed || typed === (request.view.pattern || request.view.url)) {
+      this.moved = undefined;
+      return this.work();
+    }
+    if (this.moved?.typed !== typed) this.moved = { typed, view: await this.works.readdress(request.view, typed) };
+    return { ...this.work(), url: this.moved.view.url!, sides: { ...this.work().sides, request: { ...request, view: this.moved.view } } };
+  }
   protected async save() {
     if (!this.ready()) return;
     this.saving.set(true);
     this.problem.set('');
     try {
+      if (this.moved) this.works.take(this.work(), 'request', this.moved.view);
       const answer = await this.works.apply(this.work(), this.draft()!);
       const [done, failed]: [string[], string[]] = [[this.desk.country(this.opco())], []];
       for (const place of this.chosen())

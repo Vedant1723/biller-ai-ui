@@ -94,7 +94,7 @@ export class Partners {
     if (operation.skipped) this.change(partnerId, operationId, { preset: chosen, skipped: null });
     try {
       const built = await this.api.onboard(operation, chosen, this.find(partnerId)?.opco || this.desk.opco());
-      const work = await this.toWork(built, operation, this.find(partnerId)!);
+      const work = await this.toWork(built, operation, this.find(partnerId)!, chosen);
       const problem = Object.entries(built.problems).map(([side, said]) => `The ${side}: ${said}`).join(' ');
       this.change(partnerId, operationId, { preset: chosen, open: built.open, work: work ?? undefined, problem: work ? problem : problem || 'The document has no sample or field table for this API. Paste a sample to build it.' });
     } catch (error) {
@@ -103,7 +103,7 @@ export class Partners {
       this.building.set('');
     }
   }
-  private async toWork(built: Onboarded, operation: Operation, partner: Partner) {
+  private async toWork(built: Onboarded, operation: Operation, partner: Partner, api: string) {
     const sides: Built['sides'] = {};
     for (const side of SIDES) {
       const made = built[side];
@@ -112,12 +112,13 @@ export class Partners {
       sides[side] = await this.api.open({
         direction: side === 'request' ? 'REQUEST' : 'RESPONSE', source_format: made.source_format, target_format: made.target_format, template: made.result.template,
         source: text(made.source), headers: {}, properties: {}, target: text(made.target), notes: notesOf(made.result.mappings, questions), auto: true,
+        ...(side === 'request' ? { url: made.result.url ?? addressOf(operation), names: made.result.names ?? [] } : {}),
       });
       if (side === 'response' && operation.errorResponse) sides[side]!.failure = text(operation.errorResponse.payload);
     }
     if (!Object.keys(sides).length) return null;
     if (operation.work) this.works.all.update((all) => all.filter((w) => w.id !== operation.work));
-    return this.works.add(this.works.from({ kind: 'built', sides, url: addressOf(operation), method: operation.method }, { partner: partner.id, ...(operation.dummyUrl ? { dummy: addressOf(operation) } : {}), name: `${operation.name}, ${partner.partner}`, who: partner.partner }));
+    return this.works.add(this.works.from({ kind: 'built', sides, url: addressOf(operation), method: operation.method }, { partner: partner.id, api, ...(operation.dummyUrl ? { dummy: addressOf(operation) } : {}), name: `${operation.name}, ${partner.partner}`, who: partner.partner }));
   }
 
   change(partnerId: string, operationId: string, values: Partial<Operation>) {
@@ -140,7 +141,7 @@ export class Partners {
     this.keep(this.all().map((p) => (p.id === id ? { ...p, base, updated: Date.now(), operations } : p)));
     for (const o of partner.operations) {
       const work = this.works.all().find((w) => w.id === o.work);
-      if (work && !work.live && moved.has(o.id) && work.url === addressOf(o)) this.works.patch(work.id, { url: moved.get(o.id)!, dummy: undefined });
+      if (work && !work.live && moved.has(o.id)) this.works.rebase(work.id, before, base);
     }
   }
   rename(id: string, partner: string) {

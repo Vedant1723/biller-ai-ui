@@ -62,6 +62,8 @@ export interface Row {
   reason: string;
   confidence: number;
   check?: boolean;
+  /** It is a part of the URL, and no field of the message: in its path, or behind the question mark. */
+  where?: 'site' | 'path' | 'query';
   suggestions?: string[];
   /** A new field of our own request that could fill it, for something only the customer knows. */
   ask?: string;
@@ -93,6 +95,10 @@ export interface Part {
   /** The input was made up, because the template has none. It is shown, and not saved. */
   made?: boolean | null;
   target: string;
+  /** The address that a request goes to. Sculpt fills it from the same input, so it can be a template too. */
+  url?: string;
+  /** What the partner calls the parts of its path that change. */
+  names?: string[];
   notes: Record<string, Note>;
   /** Add the conditions that the document says. */
   auto?: boolean;
@@ -123,7 +129,9 @@ export interface View extends Part {
   wrong?: Told | null;
   /** Conditions that fit and are not there yet. */
   ideas?: Idea[];
-  test: { status: 'passed' | 'failed' | 'untested' | 'different'; error: string; output: string; note: string; made: boolean };
+  test: { status: 'passed' | 'failed' | 'untested' | 'different'; error: string; output: string; note: string; made: boolean; /** The address that is called with this input. */ url?: string };
+  /** The address as people read it: https://partner.example/customers/{accountNumber}. */
+  pattern?: string;
   /** Why this template can only be changed in the code, or empty. */
   unreadable: string;
   /** References without braces that were completed. */
@@ -163,7 +171,7 @@ export interface Asked {
   question?: { text: string; options: string[]; sentence: string };
   answer?: Explained;
 }
-export type Change = { code?: Edit[]; target?: string; source?: string; ask?: string; format?: string; rule?: Rule; remove?: boolean; rename?: string; add?: string; exact?: boolean; each?: string; only?: { field: string; operator: string; value?: Scalar | Scalar[] } | null; absent?: string | null; check?: Json; recheck?: number; when?: Asking | null; message?: string; drop_check?: number };
+export type Change = { /** The whole address, with a name in braces for what is filled. */ address?: string; code?: Edit[]; target?: string; source?: string; ask?: string; format?: string; rule?: Rule; remove?: boolean; rename?: string; add?: string; exact?: boolean; each?: string; only?: { field: string; operator: string; value?: Scalar | Scalar[] } | null; absent?: string | null; check?: Json; recheck?: number; when?: Asking | null; message?: string; drop_check?: number };
 
 /** An input to try a template with. expect says what should come of it; one of your own has none. */
 export interface TestInput {
@@ -192,6 +200,8 @@ export interface TestRun {
   said: string;
   error: string;
   output: string;
+  /** The address that would be called. */
+  url?: string;
   /** Every value of the output, by its field. */
   values?: Record<string, string | null>;
   fixes: Fix[];
@@ -293,7 +303,7 @@ export interface Draft {
   fingerprint: string;
   missing: string[];
   warnings: string[];
-  lines?: Partial<Record<Side, Line[]>>;
+  lines?: Partial<Record<Side | 'url', Line[]>>;
   /** References without braces that stay as they are live. */
   bare?: number;
   /** What a new record is called: for a template made from the partner, for others as it was said. */
@@ -328,6 +338,8 @@ export interface Copy {
   state: 'new' | 'there' | 'same' | 'taken' | 'failed';
   why: string;
   url: string;
+  /** The address as people read it. */
+  pattern?: string;
   method: string;
   headers: Json;
   comes: { url?: 'live' | 'sibling' | 'changed' | 'same'; headers?: string[]; flow?: string };
@@ -335,7 +347,7 @@ export interface Copy {
   doubts: string[];
   /** Texts that still speak of the other country, and what they may have to say. */
   says: { text: string; instead: string }[];
-  lines: Partial<Record<Side, Line[]>>;
+  lines: Partial<Record<Side | 'url', Line[]>>;
   draft: Draft | null;
 }
 export interface Copies {
@@ -437,7 +449,7 @@ export interface Changed {
 export interface Past extends Changed {
   changes: Difference[];
   /** The lines of a template that changed. */
-  lines?: Partial<Record<Side, Line[]>>;
+  lines?: Partial<Record<Side | 'url', Line[]>>;
 }
 
 // ------------------------------------------------------------------ the control room
@@ -463,7 +475,7 @@ export interface Room {
 /** Something in a live template that works and may still be wrong, with the change that puts it right when there is one. */
 export interface Remark {
   side: Side;
-  kind: 'broken' | 'number' | 'always' | 'typo' | 'bare' | 'reference' | 'secret';
+  kind: 'broken' | 'number' | 'always' | 'typo' | 'beside' | 'bare' | 'reference' | 'secret';
   field: string;
   text: string;
   fix: { label: string; changes: Change[]; complete?: boolean } | null;
@@ -499,6 +511,8 @@ export interface Sample {
   fields?: FieldRule[];
   /** The document has no sample, so this one was made from its field table or schema: 0 and false in it are nobody's values. */
   built?: boolean;
+  /** This is no message: all of it goes into the address, as with a GET. */
+  inAddress?: boolean;
 }
 export interface ReviewItem {
   operation: string;
@@ -508,6 +522,14 @@ export interface ReviewItem {
   blocking: boolean;
 }
 /** One API found in a partner document. */
+/** A part of an address that changes: {accountNumber} in its path, or what stands behind the question mark. */
+export interface Parameter {
+  name: string;
+  in: 'path' | 'query';
+  example?: string;
+  description?: string;
+  required?: boolean;
+}
 export interface Operation {
   id: string;
   name: string;
@@ -526,6 +548,8 @@ export interface Operation {
   response: Sample | null;
   errorResponse: Sample | null;
   headers: FieldRule[];
+  /** What changes in its address with every call. A GET asks everything there. */
+  parameters?: Parameter[];
   warnings: string[];
   /** basis: what tells what it is for. "description" when the document says so, "learned" when people did, else its name, its fields or its address. */
   plan?: { category: string; evidence: string; basis?: string[]; authentication: string | null; encryption: string | null; request_plan: unknown; response_plan: unknown } | null;
@@ -572,7 +596,8 @@ export interface OnboardedSide {
   target: unknown;
   source_format: Format;
   target_format: Format;
-  result: { template: string; mappings: MappingRow[]; warnings: string[] };
+  /** url: the address as a template, when anything in it changes. */
+  result: { template: string; mappings: MappingRow[]; warnings: string[]; url?: string; names?: string[] };
 }
 export interface Onboarded {
   request?: OnboardedSide;

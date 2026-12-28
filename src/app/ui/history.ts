@@ -23,6 +23,7 @@ import { Lines } from './lines';
               @if (p.back) { <button type="button" class="btn" title="It is shown first, and saved when you press Save" (click)="back(p)"><app-icon name="undo" />Go back to before this</button> }</div>
             @if (p.action === 'create') { <p class="muted">{{ p.ok ? 'It was created.' : p.summary }}</p> } @else if (!p.ok) { <p class="muted">{{ p.summary }}</p> }
             @for (s of sides; track s) { @if (p.lines?.[s]?.length) { <div><h3>{{ s === 'request' ? 'Request template' : 'Response template' }}</h3><app-lines [lines]="p.lines![s]!" /></div> } }
+            @if (p.lines?.url?.length) { <div><h3>URL</h3><app-lines [lines]="p.lines!.url!" [wrap]="true" /></div> }
             @if (p.changes.length) { <dl>@for (c of p.changes.slice(0, 24); track c.path) { <dt [title]="c.path">{{ nice(c.path) }}</dt><dd><s>{{ text(c.before) }}</s> <b>{{ text(c.after) }}</b></dd> }</dl> }
           </section>
         } @empty { <p class="muted">Nothing was changed from here yet. From the first change on, everyone sees who made it, and how it was before can be brought back.</p> }

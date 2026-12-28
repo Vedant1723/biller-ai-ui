@@ -51,6 +51,13 @@ export function grouped(rows: Row[], format: Format): { name: string; rows: Row[
   return found.map((g) => ({ ...g, name: g.name.split('.').slice(shared).join('.') }));
 }
 
+/** An address in pieces, to show what changes in it: https://partner.example/customers/ and {accountNumber}. */
+export function pieces(url: string): { text: string; changes: boolean }[] {
+  return url.split(/(\{[^{}]+\})/).filter(Boolean).map((text) => ({ text, changes: /^\{[^{}]+\}$/.test(text) }));
+}
+/** APIs that send no message: everything that they ask is in their address. */
+export const asksInUrl = (method: string) => /^(?:GET|DELETE|HEAD)$/i.test(method);
+
 /** In one line, what a person should know about a side. */
 export function verdict(view: View): { tone: 'good' | 'warn' | 'bad' | 'off'; text: string } {
   if (view.test.status === 'failed') return { tone: 'bad', text: 'Does not work yet' };

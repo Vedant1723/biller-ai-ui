@@ -11,7 +11,7 @@ export const EXAMPLE = `curl -X POST https://api.kilima-energie.example/v1/paiem
     "telephone": "+235660000001",
     "nom": "Jane Doe"
   },
-  "canal": "MOBILE"
+  "canal": "AIRTEL"
 }'
 
 {

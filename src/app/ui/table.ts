@@ -2,7 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, ElementRef, inject, input, linkedSignal, signal } from '@angular/core';
 import { Desk } from '../core/desk';
 import { Asked, Change, Edit, Explained, Filled, Idea, Row, Side } from '../core/models';
-import { asks, bare, grouped, holder, leaf, places, spoken } from '../core/text';
+import { asks, asksInUrl, bare, grouped, holder, leaf, pieces, places, spoken } from '../core/text';
 import { Work, Works } from '../core/works';
 import { AnswerCard } from './answer';
 import { OPERATORS, valueOf } from './asked';
@@ -35,9 +35,21 @@ import { Icon } from './icon';
         <ul>@for (i of ideas(); track i.id) { <li><p><span class="mono to">{{ i.targets.map(leaf).join(', ') }}</span> {{ i.title || i.text }}<small>{{ i.why }}</small></p><button class="btn" [attr.aria-label]="'Add the condition for ' + i.targets.map(leaf).join(' and ')" (click)="addIdea(i)">Add</button></li> }</ul>
       </section>
     }
+    @if (address(); as url) {
+      @if (retyping()) {
+        <form class="url" (submit)="$event.preventDefault(); readdress(whole.value)" (keydown.escape)="$event.stopPropagation(); retyping.set(false)">
+          <label>URL<textarea #whole id="whole-url" class="mono" rows="2" autocomplete="off" spellcheck="false" [value]="url" (keydown.enter)="$event.preventDefault(); readdress(whole.value)"></textarea></label>
+          <p>Put a name in braces for what is different in every call, such as /customers/{{ '{' }}accountNumber{{ '}' }}.</p>
+          <div class="ends"><button class="btn">Use it</button><button type="button" class="btn plain" (click)="retyping.set(false)">Cancel</button></div>
+        </form>
+      } @else {
+        <div class="url"><button class="whole" title="Change the URL" [attr.aria-label]="'Change the URL ' + url" (click)="retype()"><b>{{ method() }}</b><span class="mono">@for (p of pieces(url); track $index) {@if (p.changes) {<i>{{ p.text }}</i>} @else {{{ p.text }}}}</span><app-icon name="edit" /></button><button class="ico s" aria-label="Add a parameter to the URL" title="Add a parameter to the URL" (click)="start('field', 'URL', urlAt())"><app-icon name="plus" /></button></div>
+      }
+    }
     @for (g of groups(); track g.name + $index; let at = $index) {
-      @if (g.name) {
-        <h3 class="mono"><span>{{ g.name }}</span>
+      @if (!g.name && at && groups()[at - 1].rows[0].where) { <h3 class="mono"><span class="said">In the message</span></h3> }
+      @if (g.name && !(g.rows[0].where && address())) {
+        <h3 class="mono"><span [class.said]="g.rows[0].where">{{ g.rows[0].where ? 'In the URL' : g.name }}</span>
           @if (listed(g.rows[0]); as l) {
             @if (l.each) {
               <small>one for each of {{ spoken(l.each) }}</small>
@@ -45,7 +57,7 @@ import { Icon } from './icon';
             }
             @else if (l.one && !still() && !finding() && inputs().length) { <select class="each" [attr.aria-label]="'How often ' + g.name + ' is sent'" title="It is sent once. It can also be sent for every item of a list" (change)="$any($event.target).value && apply({ target: l.target, each: $any($event.target).value })"><option value="">once</option>@for (n of inputs(); track n) { <option [value]="n">for each of {{ spoken(n) }}</option> }</select> }
           }
-          @if (!still() && !finding() && lined()) { <button class="ico s" [attr.aria-label]="'Add a field to ' + g.name" [title]="plain(g.rows[0]) ? 'Add another one' : 'Add a field here'" (click)="into(g.rows, at)"><app-icon name="plus" /></button>@if (view().target_format === 'JSON') { <button class="ico s" [attr.aria-label]="'Remove ' + g.name + ' and everything in it'" title="Remove it with everything in it" (click)="drop(g.rows[0].target_field)"><app-icon name="trash" /></button> } }
+          @if (!still() && !finding() && lined() && !g.rows[0].where) { <button class="ico s" [attr.aria-label]="'Add a field to ' + g.name" [title]="plain(g.rows[0]) ? 'Add another one' : 'Add a field here'" (click)="into(g.rows, at)"><app-icon name="plus" /></button>@if (view().target_format === 'JSON') { <button class="ico s" [attr.aria-label]="'Remove ' + g.name + ' and everything in it'" title="Remove it with everything in it" (click)="drop(g.rows[0].target_field)"><app-icon name="trash" /></button> } }
         </h3>
         @if (listed(g.rows[0]); as l) {
           @if (choosing() === l.target) {
@@ -61,7 +73,7 @@ import { Icon } from './icon';
       <ul>
         @for (r of g.rows; track r.target_field) {
           <li [class.check]="r.check" [class.open]="editing() === r.target_field" [class.shut]="!r.line && r.kind === 'code'">
-            <button class="line" [attr.aria-expanded]="editing() === r.target_field" [attr.title]="tip(r)" (click)="still() ? why(r) : open(r, at)">
+            <button class="line" [attr.aria-expanded]="editing() === r.target_field" [attr.title]="tip(r)" (click)="still() && !r.where ? why(r) : open(r, at)">
               <span class="name mono">{{ leaf(r.target_field) }}</span>
               <span class="value mono" [class.none]="!r.value || r.kind === 'empty'">@if (r.kind === 'empty') { nothing in it yet } @else {@if (r.same && !r.check) { <app-icon name="check"aria-label="Same as in the sample" /> }{{ r.value || (r.value === '' || r.value === null ? 'empty' : r.value) }}}</span>
               <span class="source">
@@ -76,7 +88,7 @@ import { Icon } from './icon';
                 }
               </span>
             </button>
-            @if (!still() && conditional(r) && editing() !== r.target_field) { <button class="ico s if" [attr.aria-label]="'Add a condition to ' + leaf(r.target_field)" title="Make it depend on a condition" (click)="when(r)"><app-icon name="rule" /></button> }
+            @if ((!still() || r.where) && conditional(r) && editing() !== r.target_field) { <button class="ico s if" [attr.aria-label]="'Add a condition to ' + leaf(r.target_field)" title="Make it depend on a condition" (click)="when(r)"><app-icon name="rule" /></button> }
             @if (r.check) {
               <div class="look">
                 <span>{{ r.reason }}</span>
@@ -92,7 +104,8 @@ import { Icon } from './icon';
         }
       </ul>
       @if (adding() && under() === at) { <ng-container [ngTemplateOutlet]="fresh" /> }
-    } @empty { <p class="nothing">{{ said().trim() ? 'No field is called like this.' : sent() ? 'It sends no body, as a lookup in the address often does.' : 'It returns nothing.' }}</p> }
+    } @empty { <p class="nothing">{{ said().trim() ? 'No field is called like this.' : sent() ? 'It sends no message' + (address() ? ', and nothing in its URL changes.' : '.') : 'It returns nothing.' }}</p> }
+    @if (bareCall() && !finding() && view().rows.length) { <p class="nothing">It sends no message. Everything that it asks is in the URL.</p> }
     @if (view().not_sent.length && !finding()) {
       <div class="left"><span>In the sample, but not sent:</span>@for (f of view().not_sent.slice(0, 12); track f) { <button class="chip mono to" [title]="'Add ' + f" (click)="add(f)"><app-icon name="plus" />{{ spoken(f) }}</button> }</div>
     }
@@ -101,7 +114,7 @@ import { Icon } from './icon';
         <form class="new" (submit)="$event.preventDefault(); make()" (keydown.escape)="$event.stopPropagation(); adding.set(null)">
           <label>{{ what === 'field' ? 'Name' : what === 'group' ? 'Name of the group' : 'Name of the list' }}<input id="new-name" class="mono" autocomplete="off" spellcheck="false" [placeholder]="what === 'field' ? 'newField' : what === 'group' ? 'customer' : 'items'" [value]="named()" (input)="named.set($any($event.target).value)" /></label>
           @if (what !== 'field') { <label>{{ what === 'group' ? 'Its first field' : 'What each item has' }}<input id="new-inner" class="mono" autocomplete="off" spellcheck="false" [placeholder]="what === 'group' ? 'name' : 'code'" [value]="inner()" (input)="inner.set($any($event.target).value)" /></label> }
-          @if (inside().length) { <label>Inside<select id="new-inside" (change)="where.set($any($event.target).value)"><option value="" [selected]="!where()">{{ view().target_format === 'JSON' ? 'The top level' : 'Where the others are' }}</option>@for (p of inside(); track p.path) { <option [value]="p.path" [selected]="p.path === where()">{{ p.name }}</option> }</select></label> }
+          @if (inside().length && where() !== 'URL') { <label>Inside<select id="new-inside" (change)="where.set($any($event.target).value)"><option value="" [selected]="!where()">{{ view().target_format === 'JSON' ? 'The top level' : 'Where the others are' }}</option>@for (p of inside(); track p.path) { <option [value]="p.path" [selected]="p.path === where()">{{ p.name }}</option> }</select></label> }
           <div class="ends"><button class="btn" [disabled]="!named().trim()">Add</button><button type="button" class="btn plain" (click)="adding.set(null)">Cancel</button></div>
         </form>
       }
@@ -109,8 +122,8 @@ import { Icon } from './icon';
     @if (!still()) {
       <div class="foot">
         @if (adding() && under() < 0) { <ng-container [ngTemplateOutlet]="fresh" /> }
-        <button class="btn plain" (click)="start('field')"><app-icon name="plus" />Add a field</button>
-        @if (lined()) { <button class="btn plain" title="An object with fields of its own, such as customer" (click)="start('group')"><app-icon name="plus" />Add a group</button><button class="btn plain" title="Something that can be there several times, such as items" (click)="start('list')"><app-icon name="plus" />Add a list</button> }
+        @if (bareCall()) { <button class="btn plain" (click)="start('field', 'URL')"><app-icon name="plus" />Add a parameter</button> } @else { <button class="btn plain" (click)="start('field')"><app-icon name="plus" />Add a field</button> }
+        @if (lined() && !bareCall()) { <button class="btn plain" title="An object with fields of its own, such as customer" (click)="start('group')"><app-icon name="plus" />Add a group</button><button class="btn plain" title="Something that can be there several times, such as items" (click)="start('list')"><app-icon name="plus" />Add a list</button> }
         @if (!guarding() && !view().checks.length && !fitting().length) { <button class="btn plain" (click)="guarding.set(true)"><app-icon name="check" />Add a check</button> }
       </div>
     }
@@ -134,7 +147,9 @@ import { Icon } from './icon';
     .asks { display: flex; flex-wrap: wrap; gap: .25rem; padding: .375rem .5rem; border-bottom: 1px solid var(--line); } .asks button { min-height: 1.75rem; padding: .125rem .5rem; border-radius: .5rem; color: var(--soft); font-size: .875rem; } .asks button:hover { background: var(--hover); color: var(--ink); }
     .ask { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .625rem 1rem; background: var(--ours-soft); } .ask p { font-weight: 560; margin-right: .25rem; } .ask .btn { min-height: 1.875rem; padding: .125rem .625rem; }
     .all { display: flex; align-items: center; gap: .75rem; padding: .5rem .5rem .5rem 1rem; border-bottom: 1px solid var(--line); color: var(--warn); font-weight: 560; } .all span { flex: 1; } .all .btn { min-height: 2rem; color: var(--ink); }
-    h3.mono { display: flex; align-items: center; gap: .125rem; min-height: 2.5rem; padding: .625rem 1rem 0; color: var(--muted); font-weight: 500; } h3 span { margin-right: .375rem; overflow-wrap: anywhere; } h3 :is(small, .each) { font-family: 'Archivo Variable', sans-serif; font-weight: 400; } .each { padding: 0 .25rem !important; border-color: transparent; background: none; color: var(--muted); font-size: .8125rem; } .each:hover, .each:focus { border-color: var(--line-strong); color: var(--ink); } h3 .ico { opacity: 0; } h3:hover .ico, h3 .ico:focus-visible { opacity: 1; } section h3 { padding: 0 0 .25rem; }
+    h3.mono { display: flex; align-items: center; gap: .125rem; min-height: 2.5rem; padding: .625rem 1rem 0; color: var(--muted); font-weight: 500; } h3 span { margin-right: .375rem; overflow-wrap: anywhere; } h3 :is(small, .each, .said) { font-family: 'Archivo Variable', sans-serif; font-weight: 400; } .each { padding: 0 .25rem !important; border-color: transparent; background: none; color: var(--muted); font-size: .8125rem; } .each:hover, .each:focus { border-color: var(--line-strong); color: var(--ink); } h3 .ico { opacity: 0; } h3:hover .ico, h3 .ico:focus-visible { opacity: 1; } section h3 { padding: 0 0 .25rem; }
+    .url { display: flex; align-items: center; gap: .125rem; padding: .625rem .5rem 0; } .whole { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: .625rem; min-height: 2.25rem; padding: .375rem .5rem; border-radius: .5rem; text-align: left; } .whole:hover { background: var(--hover); } .whole b { font-size: .8125rem; color: var(--soft); } .whole span { min-width: 0; overflow-wrap: anywhere; color: var(--soft); } .whole i { font-style: normal; font-weight: 600; color: var(--to); } .whole app-icon { align-self: center; flex: none; width: 1rem; height: 1rem; color: var(--muted); opacity: 0; } .whole:is(:hover, :focus-visible) app-icon { opacity: 1; }
+    form.url { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; margin: .625rem .5rem .25rem; padding: .75rem .875rem .875rem; border-radius: .75rem; background: var(--paper); border: 1px solid var(--line); } form.url label { display: grid; gap: .1875rem; font-size: .875rem; font-weight: 560; } form.url textarea { width: 100%; font-weight: 400; background: var(--card); overflow-wrap: anywhere; resize: vertical; } form.url p { color: var(--soft); font-size: .875rem; }
     .into { display: inline-flex; align-items: center; gap: .25rem; color: var(--ours); font-weight: 560; } .into app-icon { width: .9375rem; height: .9375rem; } .line:disabled { opacity: 1; }
     .new { display: flex; flex-wrap: wrap; align-items: end; gap: .625rem .75rem; margin: .25rem .5rem .5rem; padding: .75rem .875rem .875rem; border-radius: .75rem; background: var(--paper); border: 1px solid var(--line); } .new label { display: grid; gap: .1875rem; font-size: .875rem; font-weight: 560; } .new :is(input, select) { font-weight: 400; background: var(--card); } .new input { width: 12rem; } .new select { max-width: 15rem; } .ends { display: flex; gap: .25rem; } .foot .new { flex-basis: 100%; margin: 0 0 .25rem; }
     li { position: relative; } .line { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(6rem, 1.15fr) minmax(8rem, 1.3fr); gap: .875rem; align-items: baseline; width: 100%; padding: .4375rem 1rem; text-align: left; } .line:hover, li.open > .line { background: var(--hover); } .line:focus-visible { outline-offset: -2px; border-radius: .5rem; }
@@ -147,7 +162,7 @@ import { Icon } from './icon';
     .left { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; padding: .75rem 1rem .25rem; } .left > span { color: var(--soft); font-size: .875rem; }
     .foot { display: flex; flex-wrap: wrap; gap: .25rem; padding: .5rem; }
     section { margin: 0 1rem; padding: .875rem 0 1rem; border-top: 1px solid var(--line); } .checks li { display: flex; align-items: center; min-height: 2rem; } .checks button.grow { min-height: 2rem; padding: .1875rem .5rem; margin-left: -.5rem; border-radius: .5rem; text-align: left; overflow-wrap: anywhere; } .checks button.grow:not(:disabled):hover { background: var(--hover); } .checks button.grow:disabled { opacity: 1; } .checks small { margin-left: .5rem; } .checks .form { display: block; } .fits { gap: .75rem; padding: .3125rem .5rem; margin: .125rem -.5rem; border-radius: .5rem; background: var(--ours-soft); } .fits app-icon { width: 1rem; height: 1rem; margin-right: .375rem; vertical-align: -.1875rem; color: var(--ours); } .fits small { display: block; margin: 0; } .fits .btn { min-height: 1.875rem; } section > .btn { margin-left: -.875rem; } .nothing { padding: 1rem; color: var(--muted); }
-    @media (hover: none) { h3 .ico, .if { opacity: 1; } }
+    @media (hover: none) { h3 .ico, .if, .whole app-icon { opacity: 1; } }
     @media (max-width: 720px) { .new :is(input, select) { width: 100%; max-width: none; } .new label { flex: 1 1 100%; } .line { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: .125rem .75rem; padding-block: .625rem; } .source { grid-column: 1 / -1; } h3.mono { padding-top: 1rem; } .say-it input::placeholder { font-size: .875rem; } }
   `,
 })
@@ -159,6 +174,7 @@ export class FieldTable {
   readonly side = input.required<Side>();
   protected readonly spoken = spoken;
   protected readonly leaf = leaf;
+  protected readonly pieces = pieces;
   protected readonly sent = computed(() => this.side() === 'request');
   protected readonly desked = computed(() => this.work().sides[this.side()]!);
   protected readonly view = computed(() => this.desked().view);
@@ -184,7 +200,15 @@ export class FieldTable {
   protected readonly where = signal('');
   protected readonly named = signal('');
   protected readonly inner = signal('');
-  protected readonly inside = computed(() => (this.lined() ? places(this.view().rows) : []));
+  protected readonly inside = computed(() => (this.lined() ? places(this.view().rows.filter((r) => !r.where)) : []));
+  /** The address of a request, as people read it. Its parts stand below it. */
+  protected readonly address = computed(() => (this.sent() && !this.finding() ? (this.view().url ? this.view().pattern || this.view().url! : '') : ''));
+  protected readonly method = computed(() => String(this.work().settings?.['httpMethod'] ?? this.work().method));
+  /** Only a URL is called, and no message is sent. */
+  protected readonly bareCall = computed(() => this.sent() && !!this.view().url && asksInUrl(this.method()) && this.view().rows.every((r) => r.where));
+  protected readonly retyping = linkedSignal<string, boolean>({ source: this.identity, computation: () => false });
+  /** Below which group the form for a new parameter opens: the parts of the URL, or at the end when there are none. */
+  protected readonly urlAt = computed(() => (this.groups()[0]?.rows[0].where ? 0 : -1));
   /** Can a field have fields of its own? ISO lines cannot. */
   protected readonly lined = computed(() => this.view().target_format !== 'ISO');
   /** A new check is being written, or one that is there is being changed: its place. */
@@ -308,20 +332,32 @@ export class FieldTable {
     this.adding.set(what);
     setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('#new-name')?.focus());
   }
+  protected retype() {
+    this.editing.set('');
+    this.retyping.set(true);
+    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('#whole-url')?.focus());
+  }
+  protected async readdress(typed: string) {
+    const now = this.view();
+    if (!typed.trim() || typed.trim() === (now.pattern || now.url) || (await this.apply({ address: typed.trim() }))) this.retyping.set(false);
+  }
   protected make() {
     const [what, name, inner] = [this.adding(), this.named().trim(), this.inner().trim()];
     if (!name) return undefined;
     const path = [this.where(), name, what === 'list' ? '0' : '', what === 'group' ? inner || 'newField' : what === 'list' ? inner : ''].filter(Boolean).join('.');
     // At the top level of JSON is a place of its own. In XML there is one element around everything.
-    return this.add(path, this.view().target_format === 'JSON');
+    return this.add(path, this.view().target_format === 'JSON' || this.where() === 'URL');
   }
-  /** The new field is filled by itself when something fits, and opened to change it. */
+  /** The new field is filled by itself when something fits. Otherwise it is opened, to choose what goes in. */
   protected async add(name: string, exact = false) {
     if (!name.trim()) return;
     const before = new Set(this.view().rows.map((r) => r.target_field));
     if (!(await this.apply({ add: name.trim(), ...(exact ? { exact } : {}) }))) return;
     this.adding.set(null);
-    this.editing.set(this.view().rows.find((r) => !before.has(r.target_field))?.target_field ?? '');
+    // The table gets the new view a moment later.
+    const now = this.works.all().find((w) => w.id === this.work().id)?.sides[this.side()]?.view ?? this.view();
+    const row = now.rows.find((r) => !before.has(r.target_field));
+    this.editing.set(row && row.kind !== 'empty' && (row.check || row.source_field.length < 2) ? row.target_field : '');
   }
   /** One of several values, as in ["USSD", "APP"]. */
   protected plain(row: Row) {

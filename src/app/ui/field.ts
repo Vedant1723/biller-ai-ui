@@ -55,11 +55,11 @@ interface Choice {
       }
       @if (row().kind === 'field' && row().absent !== undefined) {
         <div class="ways" role="group" aria-label="When the input does not have it"><span>When it is missing</span>
-          <button [attr.aria-pressed]="row().absent === null" (click)="absent(null)">{{ view().direction === 'REQUEST' ? 'send nothing at all' : 'stop with an error' }}</button><button [attr.aria-pressed]="row().absent === ''" (click)="absent('')">leave it empty</button>
+          <button [attr.aria-pressed]="row().absent === null" (click)="absent(null)">{{ view().direction === 'REQUEST' ? 'send nothing at all' : 'stop with an error' }}</button><button [attr.aria-pressed]="row().absent === ''" (click)="absent('')">{{ row().where === 'query' ? 'leave it out' : 'leave it empty' }}</button>
           <input #other class="mono" autocomplete="off" spellcheck="false" aria-label="What is sent when it is missing" placeholder="or send this" [class.on]="!!row().absent" [value]="row().absent || ''" (change)="absent(other.value.trim())" />
         </div>
       }
-      <footer><button class="btn plain" (click)="mode.set('name')"><app-icon name="edit" />Rename</button><button class="btn plain danger" (click)="done.emit({ target: row().target_field, remove: true })"><app-icon name="trash" />Remove</button></footer>
+      @if (row().where !== 'path' && row().where !== 'site') { <footer><button class="btn plain" (click)="mode.set('name')"><app-icon name="edit" />Rename</button><button class="btn plain danger" (click)="done.emit({ target: row().target_field, remove: true })"><app-icon name="trash" />Remove</button></footer> }
     }
   `,
   styles: `

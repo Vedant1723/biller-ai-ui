@@ -32,8 +32,9 @@ interface Row {
   texts?: Record<string, string>;
   /** Every other field that someone changed, by its name in Sculpt. undefined: it was taken out. */
   edits?: Json;
-  /** The headers as they are typed. */
+  /** The headers and the address as they are typed. */
   headers?: string;
+  typed?: string;
   /** What is unfolded. */
   form?: boolean;
   more?: boolean;
@@ -115,7 +116,7 @@ interface Info extends Partial<Copies> {
                   <div class="form">
                     @if (c.state !== 'there') { <label class="row"><span>Name in Sculpt</span><input #name class="mono" spellcheck="false" [value]="r.name ?? c.flow" (input)="set(r, { name: name.value.trim() }); later(r)" /></label> }
                     @if (c.draft) {
-                      <div class="row"><span>Address</span><div class="pair"><select #method [attr.aria-label]="'Method in ' + title(r)" (change)="put(r, 'httpMethod', method.value)">@for (m of methods; track m) { <option [selected]="m === body(r)['httpMethod']">{{ m }}</option> }</select><input #url class="mono" spellcheck="false" [attr.aria-label]="'Address in ' + title(r)" placeholder="https://partner.example/pay" [value]="body(r)['url'] ?? ''" (input)="put(r, 'url', url.value.trim())" /></div></div>
+                      <div class="row"><span>Address</span><div class="pair"><select #method [attr.aria-label]="'Method in ' + title(r)" (change)="put(r, 'httpMethod', method.value)">@for (m of methods; track m) { <option [selected]="m === body(r)['httpMethod']">{{ m }}</option> }</select><input #url class="mono" spellcheck="false" [attr.aria-label]="'Address in ' + title(r)" placeholder="https://partner.example/pay" [value]="address(r)" (input)="readdress(r, url.value.trim())" /></div></div>
                       @if (from(r); as f) { <p class="note" [class.look]="f[0]">{{ f[1] }}</p> }
                       @if (keys(r); as k) { <p class="note" [class.look]="k[0]">{{ k[1] }}</p> }
                       @if (swaps(r).length) { <p class="note swaps">Changed for {{ c.name }}:@for (x of swaps(r); track x.before) { <span class="swap"><s class="mono">{{ x.before }}</s> <b class="mono">{{ x.after }}</b></span> }</p> }
@@ -133,7 +134,7 @@ interface Info extends Partial<Copies> {
                   </div>
                 }
                 @if (r.json && c.draft && r.step !== 'saved') { <app-json [value]="body(r)" [editable]="true" [label]="'JSON of ' + title(r)" (changed)="rewrite(r, $event)" (valid)="set(r, { odd: !$event })" /> }
-                @if (r.lines) { @for (s of both; track s) { @if (c.lines[s]; as lines) { <div><h3>{{ s === 'request' ? 'Request template' : 'Response template' }}</h3><app-lines [lines]="lines" /></div> } } }
+                @if (r.lines) { @for (s of both; track s) { @if (c.lines[s]; as lines) { <div><h3>{{ s === 'request' ? 'Request template' : 'Response template' }}</h3><app-lines [lines]="lines" /></div> } } @if (c.lines.url; as lines) { <div><h3>URL</h3><app-lines [lines]="lines" [wrap]="true" /></div> } }
               }
             </article>
           }
@@ -355,6 +356,25 @@ export class ReplicatePage {
   protected put(row: Row, key: string, value: unknown) {
     this.set(row, { edits: { ...this.now(row).edits, [key]: value } });
   }
+  /** The address as people read it, with a name in braces for what is filled when it is called. */
+  protected address(row: Row): string {
+    const url = String(this.body(row)['url'] ?? '');
+    return row.typed ?? (row.edits && 'url' in row.edits ? url : row.copy!.pattern || url);
+  }
+  protected readdress(row: Row, typed: string) {
+    const url = String(this.body(row)['url'] ?? '');
+    if (!/<#|\$\{/.test(url)) return this.put(row, 'url', typed);
+    // It is code, and what fills it stays.
+    clearTimeout(this.clocks.get('url ' + row.key));
+    this.set(row, { typed, busy: true, problem: '' });
+    this.clocks.set('url ' + row.key, setTimeout(async () => {
+      const made = typed ? await this.works.address(url, typed).catch((error: Error) => error) : '';
+      if (this.now(row).typed !== typed) return;
+      if (made instanceof Error) return this.set(row, { busy: false, problem: made.message });
+      this.put(row, 'url', made);
+      this.set(row, { busy: false });
+    }, 350));
+  }
   private now(row: Row) {
     return this.rows().find((r) => r.key === row.key) ?? row;
   }
@@ -370,7 +390,7 @@ export class ReplicatePage {
     const moved = name !== (now.name ?? now.copy!.flow) || tenant !== (now.tenant ?? now.copy!.tenant);
     delete edits['flowName'];
     delete edits['tenantId'];
-    this.set(row, { edits, headers: undefined, ...(moved ? { name, tenant } : {}) });
+    this.set(row, { edits, headers: undefined, typed: undefined, ...(moved ? { name, tenant } : {}) });
     if (moved) this.later(row);
   }
 
@@ -420,7 +440,7 @@ export class ReplicatePage {
     return row.copy.doubts.length + row.copy.says.length + [this.from(row), this.keys(row)].filter((said) => said?.[0]).length;
   }
   protected changes(row: Row) {
-    return SIDES.some((s) => row.copy!.lines[s]?.length);
+    return SIDES.some((s) => row.copy!.lines[s]?.length) || !!row.copy!.lines.url?.length;
   }
   /** Texts that still speak of the other country, and those that someone wrote anew. */
   protected texts(row: Row) {

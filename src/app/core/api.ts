@@ -7,7 +7,7 @@ import { Progress, Uploader } from './upload';
 export { ApiError };
 
 /** The backend this page needs: API_LEVEL in the backend's app/version.py. Raise both together. */
-export const NEEDS_API_LEVEL = 9;
+export const NEEDS_API_LEVEL = 10;
 
 interface Envelope<T> {
   st: boolean;
@@ -37,8 +37,8 @@ function describe(status: number, data: unknown): string {
 
 /** The fields the backend takes. What it worked out itself is not sent back. */
 export function partOf(view: Part): Part {
-  const { direction, source_format, target_format, template, source, headers, properties, made, target, notes } = view;
-  return { direction, source_format, target_format, template, source, headers, properties, made, target, notes: notes ?? {} };
+  const { direction, source_format, target_format, template, source, headers, properties, made, target, url, names, notes } = view;
+  return { direction, source_format, target_format, template, source, headers, properties, made, target, ...(direction === 'REQUEST' ? { url: url ?? '', names: names ?? [] } : {}), notes: notes ?? {} };
 }
 
 @Injectable({ providedIn: 'root' })
@@ -80,13 +80,13 @@ export class Api {
   test(part: Part, inputs: TestInput[] = [], opco = '') {
     return this.call<{ inputs: TestInput[]; runs: TestRun[] }>('workbench/test', { part: partOf(part), inputs, opco });
   }
-  build(request: { text?: string; request?: string; response?: string; failure?: string; preset?: string; ours?: Partial<Record<Side, string>>; country?: string }) {
+  build(request: { text?: string; request?: string; response?: string; failure?: string; preset?: string; ours?: Partial<Record<Side, string>>; country?: string; url?: string; method?: string }) {
     return this.call<Built>('workbench/build', request);
   }
   live(opco: string, flow: string, tenant = '') {
     return this.call<Built>('workbench/live', { opco, flow, tenant });
   }
-  draftTemplate(request: { opco: string; parts: Part[]; params?: Params; name?: string; partner?: string; api?: string; values?: Json; complete?: boolean; was?: Partial<Record<Side, string>> }) {
+  draftTemplate(request: { opco: string; parts: Part[]; params?: Params; name?: string; partner?: string; api?: string; values?: Json; complete?: boolean; was?: Partial<Record<Side | 'url', string>> }) {
     return this.call<Draft>('workbench/draft', { ...request, params: request.params ?? {}, parts: request.parts.map(partOf) });
   }
   /** The same change in the other countries where this partner is live, each as a draft. */
@@ -161,10 +161,12 @@ export class Api {
   /** One API of a document as templates. country: how a phone number, a currency or a country is written where the document does not name one. */
   onboard(operation: Operation, preset: string, country = '') {
     const { request, response, errorResponse } = operation;
-    const side = (sample: Operation['request']) => sample && { format: sample.format, payload: sample.payload, fields: sample.fields ?? [], ...(sample.built ? { built: true } : {}) };
+    const side = (sample: Operation['request']) => sample && { format: sample.format, payload: sample.payload, fields: sample.fields ?? [], ...(sample.built ? { built: true } : {}), ...(sample.inAddress ? { inAddress: true } : {}) };
     // The plan was made for one standard API; with another one chosen, the service matches fields itself.
     const plan = operation.plan && operation.planPreset === preset ? operation.plan : undefined;
-    return this.call<Onboarded>('transformations/onboard', { preset, request: side(request), response: side(response), errorResponse: side(errorResponse), use_learned: true, run_tests: false, ...(plan ? { plan } : {}), ...(/^[A-Z]{2}$/.test(country) ? { country } : {}) });
+    // With the parts of its address that change, the answer has the address as a template.
+    const parameters = operation.parameters?.length ? { url: operation.templateUrl ?? operation.url, parameters: operation.parameters } : {};
+    return this.call<Onboarded>('transformations/onboard', { preset, ...parameters, request: side(request), response: side(response), errorResponse: side(errorResponse), use_learned: true, run_tests: false, ...(plan ? { plan } : {}), ...(/^[A-Z]{2}$/.test(country) ? { country } : {}) });
   }
   /** What a person said about an API of a document: one of our standard APIs, or null for none of them. It is read that way from then on. */
   choose({ name, url, path, request, response }: Operation, preset: string | null) {
