@@ -4,7 +4,7 @@ import { Desk } from './desk';
 import { Built, MappingRow, Note, Onboarded, Operation, Partner, Sample, Side } from './models';
 import { Nav } from './nav';
 import { Session } from './session';
-import { pretty, prettyXml } from './text';
+import { leaf, pretty, prettyXml } from './text';
 import { SIDES, Works } from './works';
 
 const KEY = 'biller-ai.partners.2';
@@ -190,6 +190,17 @@ export function kinds(o: Operation): string {
   return !asked || !answered || asked === answered ? asked || answered : `${asked} request, ${answered} response`;
 }
 /** What is left to ask the partner. Much of what a document does not say is settled when the template is built. */
+/** How the answer of an API says whether it worked, as a sentence: "Success when STATUS is 200, else failed. Its text is in MESSAGE." */
+export function outcomeOf(o: Pick<Operation, 'outcome'>) {
+  const now = o.outcome;
+  if (!now) return '';
+  const some = (values: string[]) => (values.length > 5 ? `${values.slice(0, 4).join(', ')} or ${values.length - 4} more` : values.length > 1 ? `${values.slice(0, -1).join(', ')} or ${values.at(-1)}` : (values[0] ?? ''));
+  const waits = now.pending.length ? `pending when it is ${some(now.pending)}` : '';
+  const text = now.message ? ` Its text is in ${leaf(now.message)}.` : '';
+  if (!now.success.length && !now.present) return `${leaf(now.field)} says how it went${waits ? `, ${waits}` : ''}. The document does not say which value means success.${text}`;
+  return `Success when ${leaf(now.field)} is ${now.present ? 'there' : some(now.success)}, ${waits ? `${waits}, ` : ''}else failed.${text}`;
+}
+
 export const questionsOf = (o: Operation) => (o.review ?? []).filter((r) => !r.field || !o.open || o.open.includes(r.field));
 /** Does it go through one of our standard APIs? The others keep the request and the response of the partner. */
 export const fits = (o: Operation) => !!o.work || (!!o.preset && !o.skipped);

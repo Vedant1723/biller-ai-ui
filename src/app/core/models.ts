@@ -557,6 +557,8 @@ export interface Operation {
   response: Sample | null;
   errorResponse: Sample | null;
   headers: FieldRule[];
+  /** How its answer says whether it worked. present: the field only has to be there. No success and not present: the document does not say which value is a good one. */
+  outcome?: Outcome | null;
   /** What changes in its address with every call. A GET asks everything there. */
   parameters?: Parameter[];
   warnings: string[];
@@ -574,6 +576,16 @@ export interface Operation {
   problem?: string;
   /** Why a side of its template could not be built. */
   missing?: Partial<Record<Side, string>>;
+}
+export interface Outcome {
+  field: string;
+  success: string[];
+  pending: string[];
+  present: boolean;
+  /** The field with the partner's own text, if there is one. */
+  message: string;
+  evidence: string;
+  check: boolean;
 }
 export interface ParsedDocument {
   partner: string;

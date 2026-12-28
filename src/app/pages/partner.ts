@@ -3,7 +3,7 @@ import { Api } from '../core/api';
 import { Desk } from '../core/desk';
 import { Operation, Partner, Preset, ReviewItem } from '../core/models';
 import { Nav } from '../core/nav';
-import { addressOf, baseOf, fits, kinds, Partners, questionsOf, said, tidy } from '../core/partners';
+import { addressOf, baseOf, fits, kinds, outcomeOf, Partners, questionsOf, said, tidy } from '../core/partners';
 import { verdict } from '../core/text';
 import { SIDES, Works } from '../core/works';
 import { Icon } from '../ui/icon';
@@ -51,6 +51,7 @@ type Kind = 'all' | 'ours' | 'own';
               </div>
               @if (o.addressNote && !o.dummyUrl) { <p class="why">{{ o.addressNote }}</p> }
               @if (quote(o); as q) { <blockquote>{{ q }}</blockquote> }
+              @if (outcomeOf(o); as how) { <p class="why" [title]="o.outcome!.evidence">{{ how }}</p> }
               @if (fits(o)) {
                 @if (basis(o); as b) { <p class="why">{{ b }}</p> }
                 @if (work(o); as w) {
@@ -67,7 +68,7 @@ type Kind = 'all' | 'ours' | 'own';
               }
               @if (o.problem) { <div class="say warn"><app-icon name="alert" /><p>{{ o.problem }}</p></div> }
               @if (questionsOf(o); as open) { @if (open.length) { <div class="asks"><h3>Ask the partner</h3><ul>@for (r of asked(o, open); track $index) { <li [class.must]="r.blocking">{{ r.question }}</li> }</ul>@if (open.length > questions && !all().has(o.id)) { <button class="link" (click)="showAll(o.id)">{{ open.length - questions }} more</button> }</div> } }
-              @if (o.warnings.length || o.headers.length) { <details><summary>More from the document</summary>@for (w of o.warnings; track $index) { <p>{{ w }}</p> }@if (o.headers.length) { <p>Headers it expects: <span class="mono">{{ headers(o) }}</span>. They are set on the route or the template record, not in the template.</p> }</details> }
+              @if (o.warnings.length || o.headers.length || o.plan?.authentication) { <details><summary>More from the document</summary>@for (w of o.warnings; track $index) { <p>{{ w }}</p> }@if (o.headers.length) { <p>Headers it expects: <span class="mono">{{ headers(o) }}</span>. They are set on the route or the template record, not in the template.</p> }@if (o.plan?.authentication; as login) { <p>Login: {{ login }}</p> }</details> }
             </li>
           } @empty { <li class="muted">No API in this document is called “{{ wanted() }}”.</li> }
         </ul>
@@ -97,6 +98,7 @@ export class PartnerPage {
   protected readonly fits = fits;
   protected readonly type = kinds;
   protected readonly questionsOf = questionsOf;
+  protected readonly outcomeOf = outcomeOf;
   protected readonly many = MANY;
   protected readonly atOnce = AT_ONCE;
   protected readonly questions = QUESTIONS;

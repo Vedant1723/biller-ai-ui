@@ -5,6 +5,7 @@ import { changed, getAt, groups, HIDDEN, leaves, parse, setAt } from './fields';
 import { nice } from './labels';
 import { Json, Row, View } from './models';
 import { Nav } from './nav';
+import { outcomeOf } from './partners';
 import { cleanAuuid, Session } from './session';
 import { ago, asks, bare, curls, firstLine, grouped, isPaste, isRequest, kindOf, leaf, parent, places, pretty, prettyJson, spoken, unwrap, verdict, wrap } from './text';
 import { Theme } from './theme';
@@ -232,5 +233,21 @@ describe('a sentence about a template', () => {
   it('is a question or a change', () => {
     for (const text of ['why is status FAILED', 'what happens when email is missing?', 'where is msisdn used', 'when does it stop?', 'is anything wrong with it', 'check this template', 'status?']) expect([text, asks(text)]).toEqual([text, true]);
     for (const text of ['', 'use txn.ref for requestId', 'can you remove remarks?', 'check that phone is required', 'when currency is missing send KES', 'phone is required', 'whatever = 1', 'remove remarks?']) expect([text, asks(text)]).toEqual([text, false]);
+  });
+});
+
+describe('how an answer says that it worked', () => {
+  const said = (values: object) => outcomeOf({ outcome: { field: 'Reply.STATUS', success: ['200'], pending: [], present: false, message: '', evidence: '', check: false, ...values } });
+  it('is one sentence', () => {
+    expect(said({ message: 'Reply.MESSAGE' })).toBe('Success when STATUS is 200, else failed. Its text is in MESSAGE.');
+    expect(said({ field: 'Report.TxSts', success: ['ACSC', 'ACCC'], pending: ['A', 'B', 'C', 'D', 'E', 'F'] })).toBe('Success when TxSts is ACSC or ACCC, pending when it is A, B, C, D or 2 more, else failed.');
+    expect(said({ field: 'people.0', success: [], present: true })).toBe('Success when people[] is there, else failed.');
+  });
+  it('says when the document does not tell which value is a good one', () => {
+    expect(said({ success: [], pending: ['PDNG'] })).toBe('STATUS says how it went, pending when it is PDNG. The document does not say which value means success.');
+  });
+  it('is nothing for an API without one, and for a document read before', () => {
+    expect(outcomeOf({})).toBe('');
+    expect(outcomeOf({ outcome: null })).toBe('');
   });
 });
