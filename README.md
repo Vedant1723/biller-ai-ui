@@ -77,13 +77,15 @@ Below stands what was changed last, and by whom.
   changed. When it is none of them, enter our request and our response in the same place. The whole sample of a flow template, with headers, works too.
   **Add headers** has a place for the headers and the additional properties that come with our request.
 - Every sample can be pasted, dropped into its box, or opened from a file.
-- **All fields** has every other field of the flow template: address, method, headers, status, connection details, services and what else Sculpt keeps.
+- **Details** is the first page of every template. It has the flow name, the tenant, the domain and the endpoint, filled from the document and the country, and all of them can be changed.
+  Below stand **Request Transformation** and **Response Transformation**, which open the FreeMarker editors, the tests of each side, and every other field of the flow template.
 - **From nothing** starts an empty template, for someone who adds its fields by hand.
+- **Run tests** tries both sides, and each can be tested on its own. **Save to Sculpt** is off until they pass, and after every change until they pass again.
 - **Save to Sculpt** asks who the partner is, and names the template the way your live ones are named. Address, method and headers come from the
   cURL. For a live template it shows the lines that change.
 
 **A live template.** Type a part of its name and press Enter. It opens as a table with its real mapping and its live output, whoever wrote it.
-A change touches one expression and nothing else, and a template that cannot be shown as a table can be edited as code. **All fields** shows
+A change touches one expression and nothing else, and a template that cannot be shown as a table can be edited as code. **Details** shows
 the whole record as Sculpt keeps it. Everything in it can be changed, except what Sculpt sets itself. Keys stay hidden, and can be replaced. **JSON** is the same record as one raw JSON, to
 look at, to copy, and to change in one go. What is typed there waits until **Use these changes** or **Save to Sculpt**.
 

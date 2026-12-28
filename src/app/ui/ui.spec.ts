@@ -20,6 +20,7 @@ import { RecordPage } from '../pages/record';
 import { ReplicatePage } from '../pages/replicate';
 import { RoomPage } from '../pages/room';
 import { WorkPage } from '../pages/work';
+import { ANSWERS, toItsFields } from './testing';
 import { Box } from './box';
 import { Code } from './code';
 import { doesOf } from './form';
@@ -43,7 +44,7 @@ let api: Record<string, ReturnType<typeof vi.fn>>;
 /** A part of the page with a backend that answers what a test says. */
 async function show<T>(type: Type<T>, answers: Record<string, unknown> = {}, before: () => void = () => undefined, inputs: Record<string, unknown> | (() => Record<string, unknown>) = {}) {
   TestBed.resetTestingModule();
-  api = Object.fromEntries(Object.entries({ find: async () => ({ items: [], loading: false, countries: [], problem: '' }), presets: async () => [], read: async () => ({}), ...answers }).map(([name, answer]) => [name, vi.fn(answer as () => unknown)]));
+  api = Object.fromEntries(Object.entries({ ...ANSWERS, find: async () => ({ items: [], loading: false, countries: [], problem: '' }), presets: async () => [], read: async () => ({}), ...answers }).map(([name, answer]) => [name, vi.fn(answer as () => unknown)]));
   TestBed.configureTestingModule({ providers: [{ provide: Api, useValue: api }] });
   TestBed.inject(Session).signIn('B0000001');
   const desk = TestBed.inject(Desk);
@@ -55,6 +56,7 @@ async function show<T>(type: Type<T>, answers: Record<string, unknown> = {}, bef
   document.body.append(fixture.nativeElement);
   const ui = helpers(fixture as ComponentFixture<unknown>);
   await ui.settle();
+  if ((type as unknown) === WorkPage) await toItsFields(fixture.nativeElement, ui.settle);
   return { ...ui, desk };
 }
 /** Choose a field in a box of the condition editor, as someone who types a part of its name. */
@@ -225,7 +227,7 @@ describe('the fields of a template', () => {
     const rows = [row('acct', { source_field: 'txn.ref', check: true, reason: 'Another field is the account already', suggestions: ['payer.name'] }), row('plan', { kind: 'fixed', source_field: '=GOLD', check: true, reason: 'Our request has nothing like it', ask: 'orderDetails.plan' })];
     const ui = await show(WorkPage, { change: async () => view() }, work(view({ rows, to_check: 2 })));
     expect(ui.text('.look')).toEqual(['Another field is the account already Keep it payer.name Jane 30', 'Our request has nothing like it Ask for it as orderDetails.plan Always “GOLD”']);
-    expect(ui.text('.sides [role=tab]')[0]).toBe('Request 2 fields to look at');
+    expect(ui.text('.sides [role=tab]').slice(0, 2)).toEqual(['Details', 'Request 2 fields to look at']);
     await ui.click('.look .chip', 'Ask for it');
     expect(api['change'].mock.calls[0][1]).toEqual([{ target: 'plan', ask: 'orderDetails.plan' }]);
   });
@@ -445,10 +447,11 @@ describe('all fields of a flow template', () => {
 
   it('are there, whatever Sculpt calls them, and what is hidden stays hidden', async () => {
     const ui = await show(WorkPage, {}, live());
-    await ui.click('.sides [role=tab]', 'All fields');
+    await ui.click('.sides [role=tab]', 'Details');
     const names = ui.text('app-settings small');
-    expect(Object.keys(record).filter((name) => !names.includes(name))).toEqual([]);
-    expect(names.length).toBe(26);
+    // The name, the tenant and the address stand above the others.
+    expect(Object.keys(record).filter((name) => !names.includes(name))).toEqual(['flowName', 'tenantId', 'url', 'httpMethod'].filter((name) => name in record));
+    expect([names.length, (ui.find('#set-domain') as HTMLInputElement).value]).toEqual([22, 'https://a.example']);
     expect([ui.text('app-settings h2'), (ui.find('app-settings input[type=password]') as HTMLInputElement).value, ui.root.textContent!.includes('••')]).toEqual([['The partner', 'The flow', 'Templates and samples', 'More', 'Set by Sculpt'], '', false]);
     await ui.type('app-settings .find', 'lock');
     expect(ui.text('app-settings small')).toEqual(['optLock']);
@@ -457,8 +460,8 @@ describe('all fields of a flow template', () => {
   it('are changed in place, at every level, and wait to be saved', async () => {
     const ui = await show(WorkPage, {}, live());
     const now = () => TestBed.inject(Works).current()!.settings;
-    await ui.click('.sides [role=tab]', 'All fields');
-    await put(ui, '#set-url', 'https://b.example');
+    await ui.click('.sides [role=tab]', 'Details');
+    await put(ui, '#set-domain', 'b.example/');
     await put(ui, '#set-status', 'DISABLED');
     await ui.click('[role=switch]');
     await put(ui, '#set-serviceNames', 'ESB, USSD');
@@ -472,7 +475,7 @@ describe('all fields of a flow template', () => {
     read.dispatchEvent(new Event('change', { bubbles: true }));
     await ui.settle();
     expect(now()).toEqual({ url: 'https://b.example', status: 'DISABLED', requireValidation: false, serviceNames: ['ESB', 'USSD'], headers: { 'x-api-key': 'demo-key-not-real', 'x-till': '4' }, connectionDetails: { timeouts: { read: 45 } } });
-    expect([ui.text('.sides [role=tab]').at(-2), ui.text('.acts .main')]).toEqual(['All fields 6 changed', ['Save to Sculpt']]);
+    expect([ui.text('.sides [role=tab]')[0], ui.text('.acts .main')]).toEqual(['Details 6 changed', ['Save to Sculpt']]);
     // A key never stays in this browser, and what is as it was is no change.
     expect(JSON.stringify(localStorage)).not.toContain('demo-key-not-real');
     await ui.click('.was', 'was https://a.example');
@@ -486,19 +489,19 @@ describe('all fields of a flow template', () => {
       work(view({ made: false }), { live: { id: 'acme-ke-ProcessTxn', tenantId: 'KE' }, name: 'acme-ke-ProcessTxn' })();
       TestBed.inject(Desk).status.set(null);
     });
-    await ui.click('.sides [role=tab]', 'All fields');
+    await ui.click('.sides [role=tab]', 'Details');
     expect(read).not.toHaveBeenCalled();
     ui.desk.status.set(status);
     await ui.settle(5);
-    expect([ui.text('.empty'), read.mock.calls]).toEqual([['The fields could not be read. Try again'], [['template', 'KE', { id: 'acme-ke-ProcessTxn', tenantId: 'KE' }]]]);
+    expect([ui.text('.empty'), read.mock.calls]).toEqual([['The other fields could not be read. Try again'], [['template', 'KE', { id: 'acme-ke-ProcessTxn', tenantId: 'KE' }]]]);
     await ui.click('.empty .link', 'Try again');
     await ui.settle(5);
-    expect([ui.text('app-settings small').length, read.mock.calls.length]).toEqual([26, 2]);
+    expect([ui.text('app-settings small').length, read.mock.calls.length]).toEqual([22, 2]);
   });
 
   it('lead to the templates and samples, where they are changed', async () => {
     const ui = await show(WorkPage, {}, live());
-    await ui.click('.sides [role=tab]', 'All fields');
+    await ui.click('.sides [role=tab]', 'Details');
     await ui.click('#set-idealRequestOutput');
     expect([ui.root.querySelector('app-settings'), ui.text('app-pane [aria-selected=true]')]).toEqual([null, ['Partner’s request']]);
   });
@@ -538,7 +541,7 @@ describe('a flow template as JSON', () => {
     const side = now().sides.request!;
     expect([side.view.template, JSON.parse(side.view.source), side.view.headers, now().settings]).toEqual(['NEW', { a: '2' }, { h: '1' }, { status: 'DISABLED', timeout: 9 }]);
     const shown = JSON.parse(box(ui).value);
-    expect([{ ...shown, requestInput: JSON.parse(shown.requestInput) }, ui.text('.sides [role=tab]').at(-2), ui.text('app-raw header p')]).toEqual([{ ...value, requestInput: JSON.parse(value.requestInput) }, 'All fields 2 changed', ['The whole record with your changes, which are not saved yet.']]);
+    expect([{ ...shown, requestInput: JSON.parse(shown.requestInput) }, ui.text('.sides [role=tab]')[0], ui.text('app-raw header p')]).toEqual([{ ...value, requestInput: JSON.parse(value.requestInput) }, 'Details 2 changed', ['The whole record with your changes, which are not saved yet.']]);
   });
   it('goes along when someone saves, and cannot be saved with a mistake in it', async () => {
     const draftTemplate = vi.fn(async () => ({ action: 'update', kind: 'template', opco: 'KE', params: {}, body: {}, changes: [{ path: 'status', before: 'ENABLED', after: 'DISABLED' }], fingerprint: '', missing: [], warnings: [], lines: {} }));
@@ -1249,7 +1252,7 @@ describe('a document of a partner', () => {
     document: async () => parsed(operations, more), presets, choose: async () => ({ learned: true }), onboard: async () => ({ request: side, response: side, problems: {} }),
     open: async () => view({ rows: [row('ref', { source_field: 'txn', same: true })] }), ...more,
   });
-  const drop = async (ui: { settle: (ms?: number) => Promise<void> }, ...names: string[]) => (await TestBed.inject(Partners).readAll((names.length ? names : ['zuri.pdf']).map((name) => new File(['x'], name))), window.dispatchEvent(new HashChangeEvent('hashchange')), ui.settle());
+  const drop = async (ui: { settle: (ms?: number) => Promise<void> }, ...names: string[]) => (await TestBed.inject(Partners).readAll((names.length ? names : ['zuri.pdf']).map((name) => new File(['x'], name))), (location.hash = `#/partner/${TestBed.inject(Partners).all()[0]?.id ?? ''}`), window.dispatchEvent(new HashChangeEvent('hashchange')), ui.settle());
   const pick = async (ui: { find: (s: string, w?: string) => HTMLElement; settle: () => Promise<void> }, label: string, value: string) => {
     const box = ui.find('select', label) as HTMLSelectElement;
     box.value = value;

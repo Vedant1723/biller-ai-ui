@@ -32,7 +32,7 @@ const SAMPLES: Record<string, string> = { requestInput: 'our request', idealRequ
           } @else {
             <div class="row"><label for="save-partner">Partner</label><input #who id="save-partner" spellcheck="false" autocomplete="off" placeholder="Kilima Power" [attr.autofocus]="!work().who ? '' : null" [value]="partner()" (input)="partner.set(who.value); later()" /></div>
           }
-          <div class="row"><label for="save-country">Country</label><select #country id="save-country" (change)="opco.set(country.value); later()">@if (!opco()) { <option value="" selected>Choose a country</option> }@for (o of desk.opcos(); track o.code) { <option [value]="o.code" [selected]="o.code === opco()">{{ o.name }}</option> }</select></div>
+          <div class="row"><label for="save-country">Country</label><select #country id="save-country" (change)="to(country.value)">@if (!opco()) { <option value="" selected>Choose a country</option> }@for (o of desk.opcos(); track o.code) { <option [value]="o.code" [selected]="o.code === opco()">{{ o.name }}</option> }</select></div>
         }
         @if (!work().live || more()) {
           <div class="row"><label for="save-url">Partner address</label><div class="pair"><select #method aria-label="Method" (change)="http.set(method.value); later()">@for (m of methods; track m) { <option [selected]="m === http()">{{ m }}</option> }</select><input #url id="save-url" class="mono" spellcheck="false" placeholder="https://partner.example/pay" [value]="address()" (input)="address.set(url.value.trim()); later()" /></div></div>
@@ -163,8 +163,8 @@ export class Save implements OnInit {
   ngOnInit() {
     const work = this.work();
     const said = (key: string) => String(work.record?.[key] ?? '');
-    this.named.set(work.live ? work.name : (work.flow ?? ''));
-    this.naming.set(!!work.flow);
+    this.named.set(this.works.called(work));
+    this.naming.set(!work.live && !!this.works.called(work));
     this.partner.set(work.who ?? '');
     this.complete.set(!!work.complete);
     this.opco.set(work.opco || this.desk.opco());
@@ -187,6 +187,18 @@ export class Save implements OnInit {
   }
   protected choose(place: Place) {
     this.chosen.update((all) => (all.includes(place) ? all.filter((p) => p !== place) : [...all, place]));
+  }
+  /** Another country. A name that was made for the first one is made again. */
+  protected async to(opco: string) {
+    this.opco.set(opco);
+    const work = this.work();
+    if (opco && !work.flow && work.suggested) {
+      this.works.patch(work.id, { opco }, false);
+      await this.works.suggest({ ...work, opco });
+      // The page hands the work on a moment later, so this asks for it as it is now.
+      this.named.set(this.works.called(this.works.all().find((w) => w.id === work.id) ?? work));
+    }
+    this.later();
   }
   protected later() {
     clearTimeout(this.clock);

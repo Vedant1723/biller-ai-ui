@@ -9,12 +9,12 @@ const NAMES = /("(?:\\.|[^"\\])*"(?=\s*:))|("(?:\\.|[^"\\])*")/g;
 /** Text in the colours of its two voices: what is read from the input, and the names of what is written. Can be edited. */
 @Component({
   selector: 'app-code',
-  host: { '[class.answer]': "direction() === 'RESPONSE'", '[class.editable]': 'editable()', '[class.wraps]': 'wrap()' },
+  host: { '[class.answer]': "direction() === 'RESPONSE'", '[class.editable]': 'editable()', '[class.wraps]': 'wrap()', '[class.gutter]': 'wrap() && numbered()' },
   template: `
-    @if (numbered()) { <div class="numbers" aria-hidden="true" #numbers>@for (n of lines(); track $index) {<span [class.mark]="n === marked()">{{ n }}</span>}</div> }
+    @if (numbered() && !wrap()) { <div class="numbers" aria-hidden="true" #numbers>@for (n of lines(); track $index) {<span [class.mark]="n === marked()">{{ n }}</span>}</div> }
     <div class="field">
-      <pre #shown [attr.tabindex]="editable() ? null : 0" [attr.aria-hidden]="editable() || null"><code>@for (part of parts(); track $index) {<span [class]="part.kind">{{ part.text }}</span>}
-</code></pre>
+      <pre #shown [attr.tabindex]="editable() ? null : 0" [attr.aria-hidden]="editable() || null"><code>@if (wrap() && numbered()) {@for (row of rows(); track $index) {<span class="row" [class.mark]="$index + 1 === marked()" [attr.data-line]="$index + 1">@for (part of row; track $index) {<span [class]="part.kind">{{ part.text }}</span>}</span>}} @else {@for (part of parts(); track $index) {<span [class]="part.kind">{{ part.text }}</span>}
+}</code></pre>
       @if (editable()) {
         <textarea #box [attr.aria-label]="label()" spellcheck="false" autocomplete="off" autocapitalize="off" [attr.wrap]="wrap() ? 'soft' : 'off'" [value]="text()" (input)="typed.emit(box.value)" (scroll)="follow()" (keydown.tab)="indent($any($event))"></textarea>
       }
@@ -27,6 +27,8 @@ const NAMES = /("(?:\\.|[^"\\])*"(?=\s*:))|("(?:\\.|[^"\\])*")/g;
     :host(.wraps) :is(pre, textarea) { white-space: pre-wrap; overflow-wrap: anywhere; } textarea { width: 100%; height: 100%; resize: none; background: transparent; color: transparent; caret-color: var(--ink); } textarea::selection { background: color-mix(in srgb, var(--from) 26%, transparent); color: transparent; }
     .editable pre, :host(.editable) pre { overflow: hidden; pointer-events: none; }
     .numbers { flex: none; padding: .875rem 0; overflow: hidden; text-align: right; user-select: none; color: var(--muted); font: var(--code); font-size: .75rem; line-height: 1.788; border-right: 1px solid var(--line); background: var(--card); } .numbers span { display: block; padding: 0 .625rem 0 .875rem; opacity: .75; } .numbers .mark { background: var(--bad-soft); color: var(--bad); opacity: 1; }
+    /* Long lines go on below, and the number stands at their first row. */
+    :host(.gutter) :is(pre, textarea) { padding-left: 4rem; scrollbar-gutter: stable; } :host(.gutter) .field::before { content: ''; grid-area: 1 / 1; width: 3.125rem; border-right: 1px solid var(--line); } .row { display: block; position: relative; min-height: 1lh; } .row::before { content: attr(data-line); position: absolute; left: -4rem; width: 2.5rem; text-align: right; color: var(--muted); opacity: .75; font-size: .75rem; } .row.mark { background: var(--bad-soft); } .row.mark::before { color: var(--bad); opacity: 1; }
     .comment { color: var(--muted); font-style: italic; } .logic { color: var(--warn); } .from { color: var(--from); font-weight: 560; } .to { color: var(--to); }
   `,
 })
@@ -42,6 +44,15 @@ export class Code {
   /** A whole record, and no template. */
   readonly json = input(false);
   readonly typed = output<string>();
+  /** Put something around what is selected, or at the caret. hold: what stands there when nothing is selected. */
+  insert(before: string, after: string, hold: string) {
+    const box = this.box()?.nativeElement;
+    if (!box) return;
+    const [start, end] = [box.selectionStart, box.selectionEnd];
+    const inner = box.value.slice(start, end) || hold;
+    this.typed.emit(box.value.slice(0, start) + before + inner + after + box.value.slice(end));
+    setTimeout(() => (box.focus(), box.setSelectionRange(start + before.length, start + before.length + inner.length)));
+  }
   private readonly shown = viewChild<ElementRef<HTMLElement>>('shown');
   private readonly numbers = viewChild<ElementRef<HTMLElement>>('numbers');
   private readonly box = viewChild<ElementRef<HTMLTextAreaElement>>('box');
@@ -59,6 +70,17 @@ export class Code {
     }
     if (end < text.length) parts.push({ kind: '', text: text.slice(end) });
     return parts;
+  });
+
+  /** The same, line by line. */
+  protected readonly rows = computed(() => {
+    const rows: { kind: string; text: string }[][] = [[]];
+    for (const part of this.parts()) {
+      const [first, ...more] = part.text.split('\n');
+      if (first) rows.at(-1)!.push({ kind: part.kind, text: first });
+      for (const text of more) rows.push(text ? [{ kind: part.kind, text }] : []);
+    }
+    return rows;
   });
 
   protected follow() {

@@ -4,17 +4,19 @@ import { Desk } from '../core/desk';
 import { Json, Preset, Side, View } from '../core/models';
 import { Nav } from '../core/nav';
 import { Partners } from '../core/partners';
+import { Proofs } from '../core/proofs';
 import { bare, isPaste, object, verdict } from '../core/text';
 import { shownUrl, SIDES, Work, Works } from '../core/works';
 import { save as deliver, zip } from '../core/zip';
 import { Bench } from '../ui/bench';
+import { Details } from '../ui/details';
 import { History } from '../ui/history';
 import { Icon } from '../ui/icon';
 import { Pane, Shown } from '../ui/pane';
 import { Raw } from '../ui/raw';
 import { Sample } from '../ui/sample';
 import { Save, slug } from '../ui/save';
-import { Settings, TEXTS } from '../ui/settings';
+import { TEXTS } from '../ui/settings';
 import { FieldTable } from '../ui/table';
 import { Wires } from '../ui/wires';
 
@@ -22,7 +24,7 @@ const LEARNED = /^(?:Learned from|As in |You approved)/;
 
 @Component({
   selector: 'app-work-page',
-  imports: [Bench, FieldTable, History, Icon, Pane, Raw, Sample, Save, Settings, Wires],
+  imports: [Bench, Details, FieldTable, History, Icon, Pane, Raw, Sample, Save, Wires],
   template: `
     @if (work(); as w) {
       <div class="top">
@@ -58,38 +60,47 @@ const LEARNED = /^(?:Learned from|As in |You approved)/;
             }
           </div>
           @if (w.live && awake()) { <button class="btn copy" aria-label="Replicate" title="The same template in other countries" (click)="works.replicate([{ opco: w.opco, flow: w.live.id, tenant: w.live.tenantId || w.opco }])"><app-icon name="copy" /><span class="wide">Replicate</span></button> }
-          <button class="btn main" [disabled]="w.live && !unsaved(w)" (click)="save()">{{ w.live && !unsaved(w) ? 'Saved in Sculpt' : 'Save to Sculpt' }}</button>
+          @if (!w.live || unsaved(w)) {
+            @if (proofs.busy(w)) { <button class="btn" disabled><span class="spin"></span>Testing</button> }
+            @else if (untested().length) { <button class="btn run" [title]="'The ' + untested().join(' and the ') + (untested().length > 1 ? ' have' : ' has') + ' to pass the tests before it can be saved'" [disabled]="!awake()" (click)="prove()"><app-icon name="play" />Run tests</button> }
+            @else if (proofs.needed(w).length) { <span class="state good passed">Tests passed</span> }
+          }
+          <button class="btn main" [disabled]="(w.live && !unsaved(w)) || untested().length > 0" [title]="untested().length ? 'Run the tests first. It can be saved when they pass.' : ''" (click)="save()">{{ w.live && !unsaved(w) ? 'Saved in Sculpt' : 'Save to Sculpt' }}</button>
         </div>
       </div>
       <div class="sides">
         <div class="tabs" role="tablist" aria-label="Sides">
+          <button role="tab" title="What it is called, where it goes, and every other field of the flow template" [attr.aria-selected]="tab() === 'details'" (click)="settings()">Details@if (changes(w); as n) { <span class="state warn">{{ n }} changed</span> }</button>
           @for (s of sides; track s) {
             <button role="tab" [attr.aria-selected]="side() === s && tab() === 'side'" (click)="tab.set('side'); first.set(null); works.patch(w.id, { side: s }, false); view.set('fields')">{{ s === 'request' ? 'Request' : 'Response' }}@if (w.sides[s]; as d) { @if (state(w, s, d.view); as v) { <span class="state" [class]="v.tone">{{ v.text }}</span> } } @else if (awake()) { <app-icon name="plus" /> }</button>
           }
           <button role="tab" title="Try it with an input of your own, or with inputs that are worth trying" [attr.aria-selected]="tab() === 'test'" (click)="test()"><app-icon name="play" />Test</button>
-          <button role="tab" title="Every other field of the flow template: address, headers, status and more" [attr.aria-selected]="tab() === 'all'" (click)="settings()">All fields@if (changes(w); as n) { <span class="state warn">{{ n }} changed</span> }</button>
           <button role="tab" title="The whole flow template as Sculpt keeps it, to look at, to copy and to change" [attr.aria-selected]="tab() === 'json'" (click)="settings('json')">JSON@if (draft() !== null && tab() !== 'json') { <span class="state warn">Not used yet</span> }</button>
         </div>
         @if (hint() && tab() === 'side') { <p class="hint wide">{{ hint() }}</p> }
-        @if (tab() === 'side' && now()?.view?.rows?.length && !now()!.view.unreadable) { <div class="tabs how" role="group" aria-label="How the fields are shown"><button [attr.aria-pressed]="!drawn()" (click)="drawn.set(false)">List</button><button [attr.aria-pressed]="drawn()" title="What fills what, as lines between both sides" (click)="drawn.set(true)">Lines</button></div> }
+        @if (tab() === 'side' && now()?.view?.rows?.length && !now()!.view.unreadable) { <div class="tabs how" role="group" aria-label="How it is shown">@for (h of ways; track h[0]) { <button [attr.aria-pressed]="how() === h[0]" [title]="h[2]" (click)="how.set(h[0])">{{ h[1] }}</button> }</div> }
       </div>
       @if (tab() === 'test' && now()) {
         <section class="card" aria-label="Test"><app-bench [work]="w" [side]="side()" /></section>
-      } @else if (tab() === 'all' || tab() === 'json') {
-        @if (w.live ? w.record : works.beginning(); as record) {
-          @if (tab() === 'json') { <section class="card" aria-label="The flow template as JSON"><app-raw [value]="raw()" [about]="aboutRaw(w)" [(draft)]="draft" (used)="use($event)" /></section> }
-          @else { <section class="card all" aria-label="All fields of the flow template"><app-settings [record]="spoken(w, record)" [values]="filled(w)" [fresh]="!w.live" [texts]="texts(w)" (changed)="works.set(w, $event.key, $event.value)" (open)="show($event)" /></section> }
-        } @else if (works.unread().includes(w.id)) { <div class="card empty"><p class="muted">The fields could not be read. <button class="link" (click)="works.refill(w)">Try again</button></p></div> }
+      } @else if (tab() === 'details') {
+        <app-details [work]="w" [record]="recorded(w)" [values]="filled(w)" [texts]="texts(w)" (edit)="editor($event)" (test)="prove([$event])" (bench)="test($event)" (look)="fields($event)" (text)="show($event)">
+          @if (works.unread().includes(w.id)) { <div class="card empty"><p class="muted">The other fields could not be read. <button class="link" (click)="works.refill(w)">Try again</button></p></div> }
+          @else { <div class="card empty"><p class="muted">{{ desk.connected() ? 'Reading the other fields' : 'The systems of the organisation are not connected, so the other fields of a flow template are not known here.' }}</p></div> }
+        </app-details>
+      } @else if (tab() === 'json') {
+        @if (recorded(w)) { <section class="card" aria-label="The flow template as JSON"><app-raw [value]="raw()" [about]="aboutRaw(w)" [(draft)]="draft" (used)="use($event)" /></section> }
+        @else if (works.unread().includes(w.id)) { <div class="card empty"><p class="muted">The fields could not be read. <button class="link" (click)="works.refill(w)">Try again</button></p></div> }
         @else { <div class="card empty"><p class="muted">{{ desk.connected() ? 'Reading the fields' : 'The systems of the organisation are not connected, so the fields of a flow template are not known here.' }}</p></div> }
       } @else if (now(); as n) {
         @for (r of works.remarks(w, side()); track r.kind + r.field) {
           <div class="say warn remark"><app-icon name="alert" /><p>{{ r.text }}</p>@if (r.fix) { <button class="btn" (click)="works.fix(w, r)">{{ r.fix.label }}</button> }<button class="ico s" aria-label="Leave it as it is" title="Leave it as it is" (click)="works.leave(w, r)"><app-icon name="close" /></button></div>
         }
         <div class="tabs small" role="tablist" aria-label="View">@for (v of [['fields', 'Fields'], ['texts', 'Output and texts']]; track v[0]) { <button role="tab" [attr.aria-selected]="view() === v[0]" (click)="view.set($any(v[0]))">{{ v[1] }}</button> }</div>
-        <div class="cols" [class.code]="n.view.unreadable && !n.view.rows.length" [class.texts]="view() === 'texts'">
+        <div class="cols" [class.code]="n.view.unreadable && !n.view.rows.length && how() !== 'code'" [class.editor]="how() === 'code'" [class.texts]="view() === 'texts'">
           @if (n.view.unreadable) { <div class="say why"><app-icon name="info" /><p>{{ n.view.unreadable }}{{ n.view.rows.length ? ' This is what it writes.' : '' }}</p></div> }
-          @if (!n.view.unreadable || n.view.rows.length) { <section class="card fields" [attr.aria-label]="side() === 'request' ? 'What the partner gets' : 'What we get back'">@if (drawn() && !n.view.unreadable) { <app-wires [work]="w" [side]="side()" (more)="choose($event)" /> } @else { <app-table [work]="w" [side]="side()" /> }</section> }
-          <aside class="card"><app-pane [work]="w" [side]="side()" [first]="first() ?? (n.view.unreadable ? 'template' : 'output')" /></aside>
+          @if (how() === 'code') { <section class="card fields write" [attr.aria-label]="side() === 'request' ? 'FreeMarker editor of the request' : 'FreeMarker editor of the response'"><app-pane [work]="w" [side]="side()" first="template" [alone]="true" /></section> }
+          @else if (!n.view.unreadable || n.view.rows.length) { <section class="card fields" [attr.aria-label]="side() === 'request' ? 'What the partner gets' : 'What we get back'">@if (how() === 'lines' && !n.view.unreadable) { <app-wires [work]="w" [side]="side()" (more)="choose($event)" /> } @else { <app-table [work]="w" [side]="side()" /> }</section> }
+          <aside class="card"><app-pane [work]="w" [side]="side()" [beside]="how() === 'code'" [first]="how() === 'code' ? 'output' : (first() ?? (n.view.unreadable ? 'template' : 'output'))" /></aside>
         </div>
       } @else if (awake()) {
         <form class="card empty" (submit)="$event.preventDefault(); add(there(), here())">
@@ -119,7 +130,7 @@ const LEARNED = /^(?:Learned from|As in |You approved)/;
     .small { display: none; align-self: start; font-size: .875rem; }
     .cols { flex: 1; display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); gap: .75rem; align-items: start; } .cols.code { grid-template-columns: 1fr; } .why { grid-column: 1 / -1; }
     aside { position: sticky; top: calc(var(--bar) + .75rem); min-height: 24rem; max-height: calc(100dvh - var(--bar) - 1.5rem); overflow: hidden; display: flex; } aside app-pane { flex: 1; } .code aside { height: calc(100dvh - var(--bar) - 13rem); }
-    .fields { min-width: 0; } .all { padding: 1.25rem 1.375rem 1.5rem; }
+    .fields { min-width: 0; } .cols.editor { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); } .write { display: flex; height: calc(100dvh - var(--bar) - 11.5rem); min-height: 26rem; overflow: hidden; } .write app-pane { flex: 1; } .passed { padding: 0 .5rem; font-size: .875rem; } .run { margin-left: .5rem; }
     .empty { display: grid; gap: 1rem; padding: 1.5rem; max-width: 76rem; width: 100%; } .empty .btn { justify-self: end; } .pair { display: grid; grid-template-columns: minmax(0, 1fr) 1.25rem minmax(0, 1fr); gap: .875rem; } .pair > app-icon { align-self: center; width: 1.25rem; height: 1.25rem; color: var(--muted); } .turn .ours { order: -1; } .turn app-icon { order: 0; } .turn .theirs { order: 1; } .theirs { --voice: var(--theirs); } .ours { --voice: var(--ours); }
     @media (max-width: 1080px) { .small { display: inline-flex; } .cols { grid-template-columns: 1fr; } .cols aside { display: none; position: static; height: 70dvh; } .cols.texts aside, .cols.code aside { display: flex; } .cols.texts .fields { display: none; } }
     @media (max-width: 720px) { .pair { grid-template-columns: minmax(0, 1fr); gap: .5rem; } .pair > app-icon { rotate: 90deg; justify-self: center; } .top { flex-wrap: wrap; } .title { flex-basis: 100%; } .acts { width: 100%; } .acts .main { margin-left: auto; } .sides { flex-wrap: wrap; gap: .5rem; } .sides .hint { display: none; } .sides > .tabs:first-child { flex: 1 1 100%; } .sides > .tabs:first-child button { flex: 1 0 auto; flex-direction: column; gap: 0; padding: .3125rem .5rem; } .sides > .tabs:first-child button > app-icon { display: none; } }
@@ -141,8 +152,11 @@ export class WorkPage {
   protected readonly view = signal<'fields' | 'texts'>('fields');
   /** Which work is open. What someone looks at stays while its values change. */
   private readonly id = computed(() => this.works.current()?.id);
-  /** One side, a test of it, all fields of the flow template, or its record as JSON. */
-  protected readonly tab = linkedSignal<string | undefined, 'side' | 'test' | 'all' | 'json'>({ source: this.id, computation: () => 'side' });
+  /** What it is called and where it goes comes first, for every template. Then one side, a test of it, or its record as JSON. */
+  protected readonly tab = linkedSignal<string | undefined, 'details' | 'side' | 'test' | 'json'>({ source: this.id, computation: () => 'details' });
+  protected readonly proofs = inject(Proofs);
+  /** The sides that have to pass their tests before it can be saved. */
+  protected readonly untested = computed(() => (this.work() ? this.proofs.open(this.work()!) : []));
   /** The JSON of the whole record as someone typed it, until it is used. */
   protected readonly draft = linkedSignal<string | undefined, string | null>({ source: this.id, computation: () => null });
   protected readonly raw = computed<Json>(() => this.works.raw(this.work()!));
@@ -171,35 +185,75 @@ export class WorkPage {
       if (id) untracked(() => void this.works.wake(id));
     });
     effect(() => {
+      // How a new record begins is shown with its details.
+      if (this.work() && !this.work()!.live && this.desk.connected() && !this.works.beginning()) untracked(() => void this.works.begins());
+    });
+    effect(() => {
       // After a reload it can take a moment until the systems of the organisation are there.
       const work = this.work();
       if (work?.live && !work.record && this.desk.connected() && !this.works.asleep(work.id) && !this.works.unread().includes(work.id)) untracked(() => void this.works.refill(work));
     });
   }
 
-  /** The fields as a picture, with lines between both sides. */
-  protected readonly drawn = signal(false);
+  /** The fields as a list, as a picture with lines between both sides, or the code itself. */
+  protected readonly how = signal<'list' | 'lines' | 'code'>('list');
+  protected readonly ways: ['list' | 'lines' | 'code', string, string][] = [['list', 'List', 'Every field, and what fills it'], ['lines', 'Lines', 'What fills what, as lines between both sides'], ['code', 'FreeMarker', 'The template itself, with what it writes beside it']];
   private readonly table = viewChild(FieldTable);
   /** Back to the list, with everything that can be chosen for this field. */
   protected choose(target: string) {
-    this.drawn.set(false);
+    this.how.set('list');
     setTimeout(() => this.table()?.show(target));
   }
+  /** The transformation in the FreeMarker editor. A side that is not there yet is begun with a sample. */
+  protected editor(side: Side) {
+    this.how.set('code');
+    this.first.set(null);
+    this.view.set('fields');
+    this.works.patch(this.work()!.id, { side }, false);
+    this.tab.set('side');
+  }
+  /** The fields of a side as a list. */
+  protected fields(side: Side) {
+    this.editor(side);
+    this.how.set('list');
+  }
+  /** Run the tests that have to pass. Each side is tested on its own. */
+  protected async prove(sides: Side[] = this.untested()) {
+    const work = this.work()!;
+    const wrong: Side[] = [];
+    for (const side of sides) {
+      const done = await this.proofs.run(this.works.all().find((w) => w.id === work.id) ?? work, side).catch((error: Error) => (this.desk.say(error.message, 'bad'), null));
+      if (!done) return;
+      if (!done.proof.ok) wrong.push(side);
+    }
+    if (this.id() !== work.id) return;
+    const names = sides.join(' and the ');
+    if (!wrong.length) this.desk.say(`The ${names} ${sides.length > 1 ? 'pass their' : 'passes its'} tests.${this.untested().length ? ` The ${this.untested().join(' and the ')} still has to.` : ' You can save it now.'}`, 'good');
+    else {
+      const first = this.work()!.tested?.[wrong[0]]?.checks.find((c) => c.ok === false);
+      this.desk.say(`The ${wrong.join(' and the ')} ${wrong.length > 1 ? 'do' : 'does'} not pass. ${first ? `${first.name}: ${first.said || 'it goes wrong'}` : ''}`.trim(), 'bad', this.tab() === 'test' ? undefined : { name: 'Show', run: () => this.test(wrong[0]) });
+    }
+  }
+  /** Its record as it is live, or as a new one begins. */
+  protected recorded(work: Work): Json | null {
+    const record = work.live ? work.record : this.works.beginning();
+    return record ? this.spoken(work, record) : null;
+  }
   /** The side that is there is tested, when the other one is still to be built. */
-  protected test() {
+  protected test(side?: Side) {
+    if (side) this.works.patch(this.work()!.id, { side }, false);
     const work = this.work()!;
     const there = SIDES.find((s) => work.sides[s]);
     if (!work.sides[this.side()] && there) this.works.patch(work.id, { side: there }, false);
     this.tab.set('test');
   }
-  protected settings(tab: 'all' | 'json' = 'all') {
+  protected settings(tab: 'details' | 'json' = 'details') {
     this.tab.set(tab);
-    if (!this.work()!.live) void this.works.begins();
   }
   /** What a new template has for the fields that a work keeps in places of their own, and everything that was changed. */
   protected filled(work: Work): Json {
     const url = work.sides.request?.view.url ? { url: shownUrl(work) } : work.live ? {} : { url: work.url };
-    return { ...(work.live ? {} : { httpMethod: work.method, headers: work.headers ?? {}, flowName: work.flow ?? '' }), ...url, ...work.settings };
+    return { ...(work.live ? {} : { httpMethod: work.method, headers: work.headers ?? {}, flowName: this.works.called(work) }), ...url, ...work.settings };
   }
   /** The record with its address as people read it, when the request fills it. */
   protected spoken(work: Work, record: Json): Json {
@@ -244,12 +298,16 @@ export class WorkPage {
       }
       if (!(await this.use(value))) return;
     }
+    // Without a passed test nothing is saved. Ctrl S runs them first.
+    if (this.untested().length) await this.prove();
     const work = this.work();
-    if (work && (!work.live || this.works.dirty(work))) this.saving.set(true);
+    if (work && !this.untested().length && (!work.live || this.works.dirty(work))) this.saving.set(true);
   }
   /** A template or a sample, where it is changed. */
   protected show(key: string) {
     const [side, shown] = TEXTS[key];
+    if (shown === 'template') return this.editor(side);
+    this.how.set('list');
     this.tab.set('side');
     this.first.set(shown);
     this.view.set('texts');

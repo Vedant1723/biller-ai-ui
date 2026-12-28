@@ -3,6 +3,7 @@ import { Api, partOf } from '../core/api';
 import { Desk } from '../core/desk';
 import { Case, Cases, Expected, MOST_CASES } from '../core/cases';
 import { Fix, Json, Side, TestInput, TestRun } from '../core/models';
+import { AT_ONCE, Proofs, refusal, Whole } from '../core/proofs';
 import { object, pretty, spoken, unwrap, wrap } from '../core/text';
 import { SIDES, Work, Works } from '../core/works';
 import { Code } from './code';
@@ -10,8 +11,6 @@ import { Expect } from './expect';
 import { Icon } from './icon';
 
 const OWN = 'own';
-/** As many as the backend takes at once. */
-const AT_ONCE = 30;
 const HTTP = ['200', '201', '202', '400', '401', '403', '404', '408', '409', '422', '429', '500', '502', '503', '504'];
 type Written = Pick<TestInput, 'source' | 'headers' | 'properties'>;
 /** An input as it stands in the editor. Headers and extra properties are texts until it is run. */
@@ -49,15 +48,21 @@ function mended(template: string, fixes: Fix[]) {
     </header>
     <div class="bench">
       <nav aria-label="Inputs">
+        @if (needed().length) {
+          <h3>Has to pass before you save</h3>
+          @for (one of needed(); track one.id) {
+            <button class="input" [attr.aria-current]="at() === one.id" [title]="runs()[one.id]?.said ?? ''" (click)="choose(one.id)"><i [class]="tone(one.id)"><app-icon [name]="mark(one.id)" /></i><span>{{ one.name }}@if (runs()[one.id]; as r) { @if (r.ok !== true) { <small [class]="tone(one.id)">{{ r.said }}</small> } }</span></button>
+          }
+        }
         <h3>Your test cases</h3>
         @for (one of mine(); track one.id) {
           <button class="input" [attr.aria-current]="at() === one.id" [title]="runs()[one.id]?.said ?? ''" (click)="choose(one.id)"><i [class]="tone(one.id)"><app-icon [name]="mark(one.id)" /></i><span>{{ one.name || 'No name yet' }}@if (runs()[one.id]; as r) { @if (r.ok !== true) { <small [class]="tone(one.id)">{{ r.said }}</small> } }</span></button>
         }
         <button class="input own" [attr.aria-current]="at() === own" (click)="choose(own)"><i [class]="tone(own)"><app-icon [name]="tone(own) ? mark(own) : 'plus'" /></i><span>New test case</span></button>
         <h3>Worth trying</h3>
-        @for (one of inputs(); track one.id) {
+        @for (one of worth(); track one.id) {
           <button class="input" [attr.aria-current]="at() === one.id" [title]="runs()[one.id]?.said ?? ''" (click)="choose(one.id)"><i [class]="tone(one.id)"><app-icon [name]="mark(one.id)" /></i><span>{{ one.name }}@if (runs()[one.id]; as r) { @if (r.ok !== true) { <small [class]="tone(one.id)">{{ r.said }}</small> } }</span></button>
-        } @empty { <p class="muted">{{ failed() || 'Looking for inputs worth trying' }}</p> }
+        } @empty { <p class="muted">{{ failed() || (inputs().length ? 'Nothing else' : 'Looking for inputs worth trying') }}</p> }
       </nav>
       <section class="in" [attr.aria-label]="'Input: ' + name()">
         @if (case(); as c) { <div class="head called"><input #called class="name" aria-label="Name of this test case" placeholder="What does it try?" maxlength="120" [value]="c.name" (change)="put({ name: called.value.trim() })" (keydown.enter)="called.blur()" /><button class="ico s" aria-label="Make a copy of this test case" title="Make a copy" (click)="copy(c)"><app-icon name="copy" /></button><button class="ico s" aria-label="Remove this test case" title="Remove it" (click)="remove(c)"><app-icon name="trash" /></button></div> }
@@ -107,6 +112,7 @@ export class Bench {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly works = inject(Works);
   private readonly cases = inject(Cases);
+  private readonly proofs = inject(Proofs);
   protected readonly codes = HTTP;
   protected readonly most = MOST_CASES;
   readonly work = input.required<Work>();
@@ -123,7 +129,12 @@ export class Bench {
   protected readonly inputs = linkedSignal<string, TestInput[]>({ source: this.bench, computation: () => [] });
   protected readonly failed = signal('');
   /** What came of each input, with the template as it is now. */
-  protected readonly runs = linkedSignal<string, Record<string, TestRun | undefined>>({ source: this.template, computation: () => ({}) });
+  protected readonly runs = linkedSignal<{ template: string; whole?: Whole }, Record<string, TestRun | undefined>>({
+    source: () => ({ template: this.template(), whole: this.proofs.whole()[this.bench()] }),
+    // The tests can be run from the top of the page too, and what came of them is shown here.
+    computation: ({ template, whole }, before) =>
+      whole && whole !== before?.source.whole && whole.key === untracked(() => this.proofs.key(this.work(), this.side())) ? Object.fromEntries(whole.runs.map((r) => [r.id, r])) : before?.source.template === template ? before.value : {},
+  });
   protected readonly at = linkedSignal<string, string>({ source: this.bench, computation: () => '' });
   /** What someone changed in an input, or wrote themselves. */
   private readonly changed = linkedSignal<string, Record<string, Typed | undefined>>({ source: this.bench, computation: () => ({}) });
@@ -135,6 +146,9 @@ export class Bench {
   /** The test cases that someone wrote for this side, and those together with the ones that are worth trying. */
   protected readonly mine = computed(() => this.cases.of(this.work(), this.side()));
   protected readonly every = computed<TestInput[]>(() => [...this.mine().map((c) => ({ ...c, expect: { ...c.expect } })), ...this.inputs()]);
+  /** Those that have to pass before the template is saved, and the others, which only show what to look at. */
+  protected readonly needed = computed(() => this.inputs().filter((i) => i.required));
+  protected readonly worth = computed(() => this.inputs().filter((i) => !i.required));
   protected readonly case = computed(() => this.mine().find((c) => c.id === this.at()));
   private readonly chosen = computed(() => this.every().find((one) => one.id === this.at()));
   protected readonly name = computed(() => this.chosen()?.name ?? 'New test case');
@@ -192,7 +206,8 @@ export class Bench {
     this.failed.set('');
     const found = await this.api.test(partOf(this.view()), [], this.work().opco).catch((error: Error) => (this.failed.set(error.message), null));
     if (!found || gone()) return;
-    this.inputs.set(found.inputs);
+    const no = refusal(this.view());
+    this.inputs.set([...found.inputs, ...(no ? [no] : [])]);
     if (!this.at() || (this.at() !== OWN && !this.chosen())) this.at.set(this.mine()[0]?.id ?? found.inputs[0]?.id ?? OWN);
     if (this.repeat()) await this.all();
     else if (this.typed().source.trim()) await this.run();
@@ -277,10 +292,14 @@ export class Bench {
     const one = this.ready(id);
     if (one) await this.send([one], id);
   }
-  protected all() {
+  protected async all() {
     // Those that someone changed are run as they are now.
     const list = this.every().map((one) => this.ready(one.id)).filter((one) => !!one);
-    return this.send(list, 'all');
+    const own = this.mine();
+    await this.send(list, 'all');
+    // When all of them ran as they are, this is the test that has to pass before the template is saved.
+    const runs = this.every().map((one) => this.runs()[one.id]).filter((r) => !!r);
+    if (runs.length === this.every().length && own === this.mine() && !this.inputs().some((one) => this.changed()[one.id])) this.proofs.take(this.work(), this.side(), this.inputs(), runs);
   }
   private async send(list: TestInput[], what: string) {
     const template = this.template();

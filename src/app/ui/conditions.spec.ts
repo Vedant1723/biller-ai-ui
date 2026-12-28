@@ -11,6 +11,7 @@ import { Session } from '../core/session';
 import { Works } from '../core/works';
 import { PartnerPage } from '../pages/partner';
 import { WorkPage } from '../pages/work';
+import { ANSWERS, toItsFields } from './testing';
 import { passes } from './guard';
 import { RuleForm } from './rule';
 import { Save } from './save';
@@ -26,7 +27,7 @@ let api: Record<string, ReturnType<typeof vi.fn>>;
 
 async function show<T>(type: Type<T>, answers: Record<string, unknown> = {}, before: () => void = () => undefined, inputs: () => Record<string, unknown> = () => ({})) {
   TestBed.resetTestingModule();
-  api = Object.fromEntries(Object.entries({ presets: async () => [], find: async () => ({ items: [] }), ...answers }).map(([name, answer]) => [name, vi.fn(answer as () => unknown)]));
+  api = Object.fromEntries(Object.entries({ ...ANSWERS, presets: async () => [], find: async () => ({ items: [] }), ...answers }).map(([name, answer]) => [name, vi.fn(answer as () => unknown)]));
   TestBed.configureTestingModule({ providers: [{ provide: Api, useValue: api }] });
   TestBed.inject(Session).signIn('B0000001');
   const desk = TestBed.inject(Desk);
@@ -65,6 +66,7 @@ async function show<T>(type: Type<T>, answers: Record<string, unknown> = {}, bef
     await click('app-value .opt:has(.from)', name);
   };
   await settle();
+  if ((type as unknown) === WorkPage) await toItsFields(root, settle);
   return { root, desk, fixture, settle, text, find, click, put, field };
 }
 const work = (shown: View, extra = {}) => () => {

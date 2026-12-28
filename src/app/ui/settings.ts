@@ -71,6 +71,8 @@ export class Settings {
   /** What someone changed or filled in. */
   readonly values = input.required<Json>();
   readonly fresh = input(false);
+  /** Fields that the page shows somewhere else. */
+  readonly skip = input<string[]>([]);
   /** The templates and samples as they are on the page now. null: they have no place there yet. */
   readonly texts = input<Json | null>(null);
   readonly changed = output<{ key: string; value: unknown }>();
@@ -81,9 +83,9 @@ export class Settings {
   protected readonly query = signal('');
 
   private readonly every = computed(() => {
-    const [record, values, texts, fresh] = [this.record(), this.values(), this.texts(), this.fresh()];
+    const [record, values, texts, fresh, skip] = [this.record(), this.values(), this.texts(), this.fresh(), this.skip()];
     const known = PARTS.flatMap(([, keys]) => keys);
-    const rest = [...new Set([...Object.keys(record), ...Object.keys(values)])].filter((key) => !known.includes(key));
+    const rest = [...new Set([...Object.keys(record), ...Object.keys(values)])].filter((key) => !known.includes(key) && !skip.includes(key));
     const field = (key: string): Setting => {
       const before = record[key];
       const value = key in values ? values[key] : before;
@@ -96,7 +98,7 @@ export class Settings {
       return { key, value: kind === 'link' ? text : value, before, kind, edited: !fresh && kind !== 'link' && kind !== 'fixed' && key in values && other(value, before), about: kind === 'link' ? (lines ? `${lines} ${lines === 1 ? 'line' : 'lines'}` : 'not set') : TYPES.includes(key) ? words(texts?.[key] ?? value) : '' };
     };
     return [
-      ...PARTS.filter(([, keys]) => texts || !keys.includes('requestTemplate')).map(([name, keys]) => ({ name, fields: keys.map(field) })),
+      ...PARTS.filter(([, keys]) => texts || !keys.includes('requestTemplate')).map(([name, keys]) => ({ name, fields: keys.filter((key) => !skip.includes(key)).map(field) })),
       { name: 'More', fields: rest.filter((key) => !MANAGED.test(key)).map(field) },
       { name: 'Set by Sculpt', fields: fresh ? [] : rest.filter((key) => MANAGED.test(key)).map(field) },
     ].filter((g) => g.fields.length);

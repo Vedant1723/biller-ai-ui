@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { Api } from '../core/api';
 import { Desk } from '../core/desk';
 import { Json, Side } from '../core/models';
@@ -10,14 +10,39 @@ import { Icon } from './icon';
 export type Shown = 'output' | 'template' | 'input' | 'sample';
 type Texts = 'template' | 'source' | 'target' | 'headers' | 'properties' | 'url';
 
+/** What is typed most in a template: its name on the button, what it is for, and what it puts around the selection. */
+const SNIPPETS: [string, string, string, string, string][] = [
+  ['if / else', 'One value when a condition is met, another one when it is not', '<#if ', '>\n\n<#else>\n\n</#if>', 'body.code?? && body.code?string == "00"'],
+  ['??', 'Is it there, and not null?', '(', ')??', 'body.field'],
+  ['?has_content', 'Is it there, and not empty?', '(', ')?has_content', 'body.field'],
+  ['fallback', 'Another value when it is missing or null', '${(', "?json_string)!'fallback'}", 'body.field'],
+];
+
+/** The line of the template that an error is about, 0 when nobody can say. The lines of what it writes are others: they are found by the names in them. */
+export function lineOf(template: string, output: string, error: string): number {
+  const said = Number(/\bline (\d+)/.exec(error)?.[1] ?? 0);
+  if (!said || !/^The output is not valid/.test(error)) return said;
+  const name = (line = '') => /"((?:\\.|[^"\\])+)"\s*:|<([A-Za-z_][\w:.-]*)/.exec(line)?.slice(1).find(Boolean);
+  const lines = output.split('\n');
+  // A comma that is missing is noticed in the line below it.
+  let at = said - 1;
+  if (/',' delimiter/.test(error) && name(lines[at]) && lines[at].search(/\S/) === Number(/column (\d+)/.exec(error)?.[1] ?? 0) - 1) at--;
+  const wanted = name(lines[at]);
+  if (!wanted) return 0;
+  // The same name can stand in several groups.
+  let left = lines.slice(0, at + 1).filter((line) => name(line) === wanted).length;
+  const found = template.split('\n').findIndex((line) => name(line.replace(/<\/?[#@][^>]*>/g, '')) === wanted && --left === 0);
+  return found + 1;
+}
+
 /** What goes out, and the texts behind it. Every text can be edited; everything else follows by itself. */
 @Component({
   selector: 'app-pane',
   imports: [Code, Icon],
   template: `
     <div class="head">
-      <div class="tabs" role="tablist" aria-label="Texts">@for (t of tabs(); track t[0]) { <button role="tab" [attr.aria-selected]="shown() === t[0]" (click)="shown.set(t[0])">{{ t[1] }}</button> }</div>
-      <span class="grow"></span>
+      @if (alone()) { <h2>FreeMarker template</h2><span class="grow"></span><div class="put" role="group" aria-label="Insert">@for (s of snippets; track s[0]) { <button type="button" class="chip mono" [title]="s[1]" (click)="put(s[2], s[3], s[4])">{{ s[0] }}</button> }</div> }
+      @else { <div class="tabs" role="tablist" aria-label="Texts">@for (t of tabs(); track t[0]) { @if (!beside() || t[0] !== 'template') { <button role="tab" [attr.aria-selected]="shown() === t[0]" (click)="shown.set(t[0])">{{ t[1] }}</button> } }</div><span class="grow"></span> }
       <button class="ico s" [attr.aria-label]="'Copy ' + (shown() === 'output' ? 'the output' : 'this text')" title="Copy" (click)="copy()"><app-icon [name]="copied() ? 'check' : 'copy'" /></button>
     </div>
     @switch (shown()) {
@@ -44,7 +69,7 @@ type Texts = 'template' | 'source' | 'target' | 'headers' | 'properties' | 'url'
       @case ('template') {
         @if (coded()) { <section class="first"><h3>URL</h3><app-code class="short" [text]="text('url')" [direction]="view().direction" [editable]="true" [wrap]="true" label="URL as a template" (typed)="edit('url', $event)" /></section> }
         @if (coded() && !text('template').trim()) { <p class="note plain">There is no request template, because no message is sent with this call.</p> }
-        @else { <app-code [text]="text('template')" [direction]="view().direction" [editable]="true" [numbered]="true" [marked]="line()" label="Template" (typed)="edit('template', $event)" /> }
+        @else { <app-code #editor [text]="text('template')" [direction]="view().direction" [editable]="true" [numbered]="true" [wrap]="alone()" [marked]="line()" label="Template" (typed)="edit('template', $event)" /> }
         @if (view().test.status === 'failed') { <p class="note bad">{{ view().wrong?.text || firstLine(view().test.error) }}</p> }
 
       }
@@ -68,6 +93,7 @@ type Texts = 'template' | 'source' | 'target' | 'headers' | 'properties' | 'url'
   styles: `
     :host { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
     .head { display: flex; align-items: center; gap: .5rem; padding: .5rem .625rem; border-bottom: 1px solid var(--line); min-height: 3.125rem; overflow-x: auto; }
+    h2 { white-space: nowrap; padding-left: .375rem; } .put { display: flex; gap: .25rem; } .put .chip { min-height: 1.75rem; padding: .125rem .5rem; border: 1px solid var(--line); border-radius: .375rem; color: var(--soft); white-space: nowrap; } .put .chip:hover { border-color: var(--line-strong); color: var(--ink); }
     app-code { flex: 1 1 auto; min-height: 12rem; } app-code.short { flex: none; min-height: 0; max-height: 14rem; }
     .which { display: flex; gap: 1rem; padding: .5rem 1rem 0; } .which button { color: var(--muted); font-weight: 560; padding: .125rem 0; border-bottom: 2px solid transparent; } .which [aria-pressed='true'] { color: var(--ink); border-color: var(--ink); }
     .say { margin: .75rem; } .what { margin-bottom: .25rem; } .say .btn { min-height: 1.875rem; margin-right: .75rem; } .note { padding: .625rem 1rem; color: var(--muted); font-size: .875rem; border-top: 1px solid var(--line); } .note.bad { color: var(--bad); } .note.plain { border: 0; } .first { border-bottom: 1px solid var(--line); } .first h3 { padding: .625rem 1rem 0; font-size: .875rem; color: var(--soft); } .call { display: flex; align-items: baseline; gap: .625rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); } .call b { font-size: .8125rem; color: var(--soft); } .call span { min-width: 0; overflow-wrap: anywhere; color: var(--theirs); } .why { border: 0; margin-top: .375rem; } .why pre { max-height: 14rem; overflow: auto; font: var(--code); font-size: .75rem; white-space: pre-wrap; margin: .375rem 0 0; }
@@ -82,6 +108,15 @@ export class Pane {
   readonly work = input.required<Work>();
   readonly side = input.required<Side>();
   readonly first = input<Shown>('output');
+  /** Only the code, as in an editor. What comes out stands beside it. */
+  readonly alone = input(false);
+  /** The editor of the template stands beside it. */
+  readonly beside = input(false);
+  protected readonly snippets = SNIPPETS;
+  private readonly editor = viewChild<Code>('editor');
+  protected put(before: string, after: string, hold: string) {
+    this.editor()?.insert(before, after, hold);
+  }
   protected readonly pretty = pretty;
   protected readonly firstLine = firstLine;
   protected readonly extras = [['headers', 'Headers'], ['properties', 'Extra properties']] as const;
@@ -99,7 +134,7 @@ export class Pane {
   /** The partner's sample was changed after the template was built from it. */
   private readonly identity = computed(() => this.work().id + this.side());
   protected readonly stale = linkedSignal<string, boolean>({ source: this.identity, computation: () => false });
-  protected readonly line = computed(() => Number(this.view().test.status === 'failed' ? (this.view().wrong?.line ?? this.view().test.error.match(/\bline (\d+)/)?.[1] ?? 0) : 0));
+  protected readonly line = computed(() => (this.view().test.status === 'failed' ? Number(this.view().wrong?.line ?? lineOf(this.view().template, this.view().test.output, this.view().test.error)) : 0));
   protected readonly failure = signal<{ output: string; error: string } | null>(null);
   /** The address that is called, when the input decides what it is or nothing else is sent. */
   protected readonly called = computed(() => (this.side() === 'request' && this.view().url && (this.coded() || this.view().rows.some((r) => r.where) || !this.view().test.output) ? (this.view().test.url ?? '') : ''));

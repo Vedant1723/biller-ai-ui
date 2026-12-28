@@ -50,10 +50,14 @@ export class Partners {
       this.desk.say(`No API was found in ${file.name}. Paste one of its samples instead.`, 'info');
       return;
     }
+    // Of a document with one API, that one is what people want to see.
+    const single = document.operations.length === 1;
     const partner: Partner = { ...document, id: Date.now().toString(36), opco: this.desk.opco(), updated: Date.now(), operations: document.operations.map((o) => ({ ...o, planPreset: o.preset })) };
     this.keep([partner, ...this.all()]);
     this.nav.go('partner', partner.id);
     await this.buildMany(partner.id, open(partner).slice(0, BY_ITSELF));
+    const work = single && this.find(partner.id)?.operations[0].work;
+    if (work && this.nav.page() === 'partner' && this.nav.parts()[0] === partner.id) this.nav.go('t', work);
   }
   /** Several documents, one after the other. */
   async readAll(files: Iterable<File>) {
@@ -96,7 +100,9 @@ export class Partners {
       const built = await this.api.onboard(operation, chosen, this.find(partnerId)?.opco || this.desk.opco());
       const work = await this.toWork(built, operation, this.find(partnerId)!, chosen);
       const problem = Object.entries(built.problems).map(([side, said]) => `The ${side}: ${said}`).join(' ');
-      this.change(partnerId, operationId, { preset: chosen, open: built.open, work: work ?? undefined, problem: work ? problem : problem || 'The document has no sample or field table for this API. Paste a sample to build it.' });
+      this.change(partnerId, operationId, { preset: chosen, open: built.open, work: work ?? undefined, missing: built.problems, problem: work ? problem : problem || 'The document has no sample or field table for this API. Paste a sample to build it.' });
+      // Someone who builds it again from the page of its template goes on with the new one.
+      if (work && operation.work && location.hash === `#/t/${operation.work}`) location.hash = `#/t/${work}`;
     } catch (error) {
       this.change(partnerId, operationId, { preset: chosen, problem: (error as Error).message });
     } finally {
@@ -118,7 +124,7 @@ export class Partners {
     }
     if (!Object.keys(sides).length) return null;
     if (operation.work) this.works.all.update((all) => all.filter((w) => w.id !== operation.work));
-    return this.works.add(this.works.from({ kind: 'built', sides, url: addressOf(operation), method: operation.method }, { partner: partner.id, api, ...(operation.dummyUrl ? { dummy: addressOf(operation) } : {}), name: `${operation.name}, ${partner.partner}`, who: partner.partner }));
+    return this.works.add(this.works.from({ kind: 'built', sides, url: addressOf(operation), method: operation.method }, { partner: partner.id, api, opco: partner.opco || this.desk.opco() || (this.desk.opcos().some((o) => o.code === operation.plan?.about?.country) ? operation.plan!.about!.country! : ''), title: operation.name, says: (operation.plan?.evidence ?? '').slice(0, 400), ...(operation.dummyUrl ? { dummy: addressOf(operation) } : {}), name: `${operation.name}, ${partner.partner}`, who: partner.partner }));
   }
 
   change(partnerId: string, operationId: string, values: Partial<Operation>) {
@@ -145,6 +151,9 @@ export class Partners {
     }
   }
   rename(id: string, partner: string) {
+    // What was built from it and is not live yet is named after the partner too.
+    const before = this.find(id)?.partner;
+    for (const w of this.works.all()) if (w.partner === id && !w.live && w.who === before) this.works.patch(w.id, { who: partner, name: w.name.endsWith(', ' + before) ? w.name.slice(0, -before!.length) + partner : w.name }, false);
     this.keep(this.all().map((p) => (p.id === id ? { ...p, partner } : p)));
   }
   remove(id: string) {

@@ -1,13 +1,13 @@
 import { inject, Injectable } from '@angular/core';
 import { ApiError } from './api-error';
-import { Answer, Asked, Built, Change, Choices, Copies, Draft, Guess, Json, Kind, Knowledge, LearningStatus, LivePartner, Onboarded, Operation, Params, Part, Past, Place, Preset, Room, Search, Side, Sought, Status, TestInput, TestRun, View, Worth } from './models';
+import { Answer, Asked, Built, Change, Choices, Copies, Draft, Guess, Json, Kind, Knowledge, LearningStatus, LivePartner, Naming, Onboarded, Operation, Params, Part, Past, Place, Preset, Room, Search, Side, Sought, Status, TestInput, TestRun, View, Worth } from './models';
 import { Session } from './session';
 import { Progress, Uploader } from './upload';
 
 export { ApiError };
 
 /** The backend this page needs: API_LEVEL in the backend's app/version.py. Raise both together. */
-export const NEEDS_API_LEVEL = 10;
+export const NEEDS_API_LEVEL = 11;
 
 interface Envelope<T> {
   st: boolean;
@@ -82,6 +82,10 @@ export class Api {
   }
   build(request: { text?: string; request?: string; response?: string; failure?: string; preset?: string; ours?: Partial<Record<Side, string>>; country?: string; url?: string; method?: string }) {
     return this.call<Built>('workbench/build', request);
+  }
+  /** A flow name that says what an API is: like the live ones of its kind, or from what the document says it does. */
+  name(about: { partner: string; opco: string; api: string; title: string; about: string; url: string; taken: string[] }) {
+    return this.call<Naming>('workbench/name', about);
   }
   live(opco: string, flow: string, tenant = '') {
     return this.call<Built>('workbench/live', { opco, flow, tenant });

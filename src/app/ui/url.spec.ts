@@ -10,6 +10,7 @@ import { pieces } from '../core/text';
 import { Work, Works } from '../core/works';
 import { ReplicatePage } from '../pages/replicate';
 import { WorkPage } from '../pages/work';
+import { ANSWERS, toItsFields } from './testing';
 import { Save } from './save';
 
 const CODE = '<#assign body=JsonUtils.getJsonAsMap(input)>https://api.zuku.example/c/${body.request.ref}?type=WATER';
@@ -28,7 +29,7 @@ let api: Record<string, ReturnType<typeof vi.fn>>;
 
 async function show<T>(type: Type<T>, more: Record<string, unknown> = {}, before: () => void = () => undefined, inputs: () => Record<string, unknown> = () => ({})) {
   TestBed.resetTestingModule();
-  api = Object.fromEntries(Object.entries({ presets: async () => [], find: async () => ({ items: [] }), change: changed, ...more }).map(([name, answer]) => [name, vi.fn(answer as () => unknown)]));
+  api = Object.fromEntries(Object.entries({ ...ANSWERS, presets: async () => [], find: async () => ({ items: [] }), change: changed, ...more }).map(([name, answer]) => [name, vi.fn(answer as () => unknown)]));
   TestBed.configureTestingModule({ providers: [{ provide: Api, useValue: api }] });
   TestBed.inject(Session).signIn('B0000001');
   const desk = TestBed.inject(Desk);
@@ -62,6 +63,7 @@ async function show<T>(type: Type<T>, more: Record<string, unknown> = {}, before
     await settle(ms);
   };
   await settle();
+  if ((type as unknown) === WorkPage) await toItsFields(root, settle);
   return { root, desk, fixture, settle, text, find, click, type: type_ };
 }
 const first = () => TestBed.inject(Works).all()[0];

@@ -181,6 +181,15 @@ export interface TestInput {
   headers: Json;
   properties: Json;
   expect: Json;
+  /** The template is not ready to be saved while this one goes wrong. */
+  required?: boolean;
+}
+/** A flow name for a new template. others: ones that fit as well. */
+export interface Naming {
+  name: string;
+  others: string[];
+  like: string;
+  why: string;
 }
 /** A change of the template that could put something right. */
 export interface Fix {
@@ -552,7 +561,7 @@ export interface Operation {
   parameters?: Parameter[];
   warnings: string[];
   /** basis: what tells what it is for. "description" when the document says so, "learned" when people did, else its name, its fields or its address. */
-  plan?: { category: string; evidence: string; basis?: string[]; authentication: string | null; encryption: string | null; request_plan: unknown; response_plan: unknown } | null;
+  plan?: { category: string; evidence: string; basis?: string[]; authentication: string | null; encryption: string | null; request_plan: unknown; response_plan: unknown; about?: { name?: string; country?: string } } | null;
   /** The standard API the plan chose. The plan is followed only while this is still the one chosen. */
   planPreset?: string | null;
   /** Not one of our standard APIs. suggestion: the one that it could be, which the document does not say. */
@@ -563,6 +572,8 @@ export interface Operation {
   /** The transformation made from it, and what stood in the way. */
   work?: string;
   problem?: string;
+  /** Why a side of its template could not be built. */
+  missing?: Partial<Record<Side, string>>;
 }
 export interface ParsedDocument {
   partner: string;

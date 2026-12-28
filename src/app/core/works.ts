@@ -3,9 +3,10 @@ import { Api, partOf } from './api';
 import { Cases } from './cases';
 import { HIDDEN } from './fields';
 import { Desk } from './desk';
-import { Answer, Asked, Built, Change, Draft, Json, Params, Part, Remark, Side, Source, Twin, View } from './models';
+import { Answer, Asked, Built, Change, Draft, Json, Naming, Params, Part, Remark, Side, Source, Twin, View } from './models';
 import { nice } from './labels';
 import { Nav } from './nav';
+import type { Proof } from './proofs';
 import { Session } from './session';
 import { asks, leaf, pretty, unwrap, wrap } from './text';
 
@@ -32,8 +33,15 @@ export interface Work {
   name: string;
   /** The partner, when it is known. A new template gets its name from it. */
   who?: string;
-  /** The name it had in Sculpt, when a whole record was pasted. */
+  /** The name that someone gave it for Sculpt, or that it had there when a whole record was pasted. */
   flow?: string;
+  /** The name that was made for it, as long as nobody gave it one. for: what it was made from. */
+  suggested?: Naming & { for: string };
+  /** What the document calls this API, and what it says about it. */
+  title?: string;
+  says?: string;
+  /** What came of its tests, by side. */
+  tested?: Partial<Record<Side, Proof>>;
   /** Its first fields, to tell one without a name from another. */
   about?: string;
   opco: string;
@@ -167,7 +175,7 @@ export class Works {
 
   /** What someone calls it. Without a document or a record of its own, that is the partner. */
   rename(work: Work, name: string) {
-    this.patch(work.id, { name, ...(work.flow ? { flow: name || work.flow } : work.partner ? {} : { who: name }) });
+    this.patch(work.id, { name, ...(work.flow && work.flow === work.name ? { flow: name || work.flow } : work.partner ? {} : { who: name }) });
   }
 
   start() {
@@ -251,7 +259,7 @@ export class Works {
     const sides: Work['sides'] = {};
     for (const side of SIDES) if (built.sides?.[side]) sides[side] = begun(built.sides[side]!);
     return {
-      id: crypto.getRandomValues(new Uint32Array(2)).join('').slice(0, 14), name: built.kind === 'built' ? partnerOf(built) : (built.name ?? ''), who: partnerOf(built), headers: built.headers, ...(built.kind === 'opened' && built.name ? { flow: built.name } : {}), about: about(built), opco: this.desk.opco(), url: built.sides?.request?.url || built.url || '', exact: true, method: built.method || 'POST',
+      id: crypto.getRandomValues(new Uint32Array(2)).join('').slice(0, 14), name: built.kind === 'built' ? partnerOf(built) : (built.name ?? ''), who: partnerOf(built), headers: built.headers, ...(built.kind === 'opened' && built.name ? { flow: built.name } : {}), ...(built.kind === 'built' && built.name ? { title: built.name } : {}), about: about(built), opco: this.desk.opco(), url: built.sides?.request?.url || built.url || '', exact: true, method: built.method || 'POST',
       preset: built.preset, sides, side: SIDES.find((s) => sides[s]?.view.rows.length || sides[s]?.view.unreadable) ?? (sides.request ? 'request' : 'response'), updated: Date.now(), ...extra,
     };
   }
@@ -263,6 +271,24 @@ export class Works {
     this.put(work);
     return work.id;
   }
+
+  /** The name it gets in Sculpt: the one that someone gave it, or the one that was made for it. */
+  called(work: Work): string {
+    return work.live ? work.live.id : (work.flow ?? work.suggested?.name ?? '');
+  }
+  /** Make a name for a new template from the partner, the country and what the API does. One that someone wrote stays. */
+  async suggest(work: Work) {
+    if (work.live || work.flow || !work.opco || !work.who) return;
+    const about = { partner: work.who, opco: work.opco, api: work.preset?.id ?? work.api ?? '', title: work.title ?? '', about: work.says ?? '', url: shownUrl(work) };
+    const known = JSON.stringify(about);
+    if (work.suggested?.for === known || this.naming.has(work.id + known)) return;
+    this.naming.add(work.id + known);
+    const taken = this.all().filter((w) => w.id !== work.id && !w.live && w.opco === work.opco).map((w) => this.called(w)).filter(Boolean);
+    const found = await this.api.name({ ...about, taken }).catch(() => null);
+    this.naming.delete(work.id + known);
+    if (found) this.patch(work.id, { suggested: { ...found, for: known } }, false);
+  }
+  private readonly naming = new Set<string>();
 
   /** A live template by name. Unsaved changes that someone made to it before are still there. */
   async openLive(opco: string, flow: string, tenant = '', fresh = false) {
@@ -430,7 +456,7 @@ export class Works {
   /** The whole record as it would be saved now, the way Sculpt keeps it. What nobody changed is exactly as it is live. */
   raw(work: Work): Json {
     const live = work.record ?? {};
-    const body: Json = { ...(work.live ? live : this.beginning() ?? {}), ...(work.live ? {} : { url: work.url, httpMethod: work.method, headers: work.headers ?? {}, flowName: work.flow ?? '' }), ...work.settings };
+    const body: Json = { ...(work.live ? live : this.beginning() ?? {}), ...(work.live ? {} : { url: work.url, httpMethod: work.method, headers: work.headers ?? {}, flowName: this.called(work), tenantId: work.opco }), ...work.settings };
     if (work.live && work.sides.request && moved(work.sides.request)) body['url'] = work.sides.request.view.url;
     for (const side of SIDES) {
       const [now, [template, input, ideal, type]] = [work.sides[side], RECORD[side]];
@@ -555,6 +581,11 @@ export class Works {
 
   // ---------------------------------------------------------------- saving
 
+  /** Is this side of a live template another one than Sculpt has: its code, its address or its sample? */
+  altered(work: Work, side: Side): boolean {
+    const now = work.sides[side];
+    return !!now && (now.view.template !== now.first || (moved(now) && /<#|\$\{/.test((now.view.url ?? '') + (now.address ?? ''))) || (!!work.sampled && !!work.record && this.resampled(work, side)) || !!work.complete);
+  }
   /** Is there anything that Sculpt does not have? */
   dirty(work: Work): boolean {
     return !!work.complete || !!Object.keys(work.settings ?? {}).length || SIDES.some((s) => work.sides[s] && (work.sides[s]!.view.template !== work.sides[s]!.first || moved(work.sides[s]!))) || this.sampled(work);
@@ -598,7 +629,7 @@ export class Works {
     const now = this.all().find((w) => w.id === work.id) ?? work;
     const sides = Object.fromEntries(SIDES.filter((s) => now.sides[s]).map((s) => [s, { ...now.sides[s]!, first: now.sides[s]!.view.template, address: now.sides[s]!.view.url, shown: now.sides[s]!.view.pattern }]));
     this.all.update((all) => all.filter((w) => w.id !== work.id && w.id !== id));
-    this.put({ ...now, id, sides, complete: false, settings: undefined, sampled: undefined, found: now.found?.filter((r) => r.kind !== 'bare' || !now.complete), live: params, name: params.id, opco: draft.opco, record: answer.record ?? draft.body, url: String(draft.body['url'] ?? now.url), savedAt: Date.now(), updated: Date.now() });
+    this.put({ ...now, id, sides, complete: false, settings: undefined, sampled: undefined, found: now.found?.filter((r) => r.kind !== 'bare' || !now.complete), live: params, name: params.id, suggested: undefined, opco: draft.opco, record: answer.record ?? draft.body, url: String(draft.body['url'] ?? now.url), savedAt: Date.now(), updated: Date.now() });
     this.cases.move(work, { ...now, id, live: params, opco: draft.opco });
     if (this.nav.page() === 't') this.nav.replace('t', id);
     return answer;
