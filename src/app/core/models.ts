@@ -569,6 +569,8 @@ export interface Operation {
   /** Not one of our standard APIs. suggestion: the one that it could be, which the document does not say. */
   skipped?: { category: 'OTHER' | 'UNCERTAIN'; reason: string; evidence?: string | null; suggestion?: string | null } | null;
   review?: ReviewItem[];
+  /** What the document says about units, formats, time-outs and the like. Only what is stated is kept here. */
+  facts?: Fact[];
   /** Fields whose question is still open after building: only these are worth asking the partner. */
   open?: string[];
   /** The transformation made from it, and what stood in the way. */
@@ -587,7 +589,23 @@ export interface Outcome {
   evidence: string;
   check: boolean;
 }
+export interface Fact {
+  topic: string;
+  status: 'STATED' | 'NOT_FOUND';
+  page: number | null;
+  quote: string | null;
+  confidence: number;
+  /** Statements that contradict each other. None of them was chosen. */
+  conflicts?: { page: number | null; quote: string }[];
+}
+/** What the document leaves open for these APIs, as a question to the partner. */
+export interface Question {
+  topic: string;
+  question: string;
+  operations: string[];
+}
 export interface ParsedDocument {
+  questions?: Question[];
   partner: string;
   filename: string;
   operations: Operation[];

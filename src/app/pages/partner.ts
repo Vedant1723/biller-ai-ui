@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Api, OWN } from '../core/api';
 import { Desk } from '../core/desk';
-import { Operation, Partner, Preset, ReviewItem } from '../core/models';
+import { Operation, Partner, Preset, ReviewItem, Question } from '../core/models';
 import { Nav } from '../core/nav';
 import { addressOf, baseOf, fits, kinds, outcomeOf, own as withoutTemplate, Partners, questionsOf, said, tidy } from '../core/partners';
 import { verdict } from '../core/text';
@@ -16,6 +16,16 @@ const QUESTIONS = 6;
 type Kind = 'all' | 'ours' | 'own';
 
 /** A document of a partner: every API in it. Those that fit our standard APIs are built, the others show the partner's own request and response. */
+const TOPICS: Record<string, string> = {
+  amount_unit: 'Unit of the amount', currency: 'Currency', date_format: 'Dates', timezone: 'Time zone', msisdn_format: 'Phone number', authentication: 'Authentication',
+  duplicate_handling: 'The same reference twice', timeout_retry: 'Time-out and trying again', pending_status: 'Pending payments', reversal: 'Reversal',
+};
+/** “for all 12 APIs”, “for Bill Payment and Buy Token”. */
+export function aboutWhich({ operations }: Question, all: number): string {
+  if (operations.length === all && all > 1) return `for all ${all} APIs`;
+  return operations.length > 3 ? `for ${operations.length} APIs, such as ${operations[0]}` : `for ${[operations.slice(0, -1).join(', '), operations.at(-1)].filter(Boolean).join(' and ')}`;
+}
+
 @Component({
   selector: 'app-partner-page',
   imports: [Icon, Theirs],
@@ -36,6 +46,11 @@ type Kind = 'all' | 'ours' | 'own';
             <p>{{ dummies() ? 'The document does not say it, so this is a dummy one. Enter the real one and every API gets it.' : (p.base ? '' : 'From the document. ') + (others() ? others() + ' of the APIs below ' + (others() === 1 ? 'is' : 'are') + ' at another address.' : 'Every API below has it.') }}</p></div>
         }
         @for (w of p.warnings; track $index) { <div class="say warn"><app-icon name="alert" /><p>{{ w }}</p></div> }
+        @if (p.questions?.length) {
+          <details class="left"><summary>{{ p.questions!.length === 1 ? 'One question' : p.questions!.length + ' questions' }} for the partner that the document leaves open</summary>
+            <ul>@for (q of p.questions; track q.topic) { <li>{{ q.question }} <span class="muted">{{ about(q, p.operations.length) }}</span></li> }</ul>
+            <button class="btn" (click)="copy(p)">{{ copied() ? 'Copied' : 'Copy them' }}</button></details>
+        }
         @if (p.operations.length > many || (ours() && own() && p.operations.length > 4)) {
           <div class="find">
             @if (p.operations.length > many) { <input #find type="search" aria-label="Find an API in this document" placeholder="Find an API" [value]="wanted()" (input)="wanted.set(find.value); most.set(atOnce)" /> }
@@ -70,7 +85,7 @@ type Kind = 'all' | 'ours' | 'own';
               }
               @if (o.problem) { <div class="say warn"><app-icon name="alert" /><p>{{ o.problem }}</p></div> }
               @if (questionsOf(o); as open) { @if (open.length) { <div class="asks"><h3>Ask the partner</h3><ul>@for (r of asked(o, open); track $index) { <li [class.must]="r.blocking">{{ r.question }}</li> }</ul>@if (open.length > questions && !all().has(o.id)) { <button class="link" (click)="showAll(o.id)">{{ open.length - questions }} more</button> }</div> } }
-              @if (o.warnings.length || o.headers.length || o.plan?.authentication) { <details><summary>More from the document</summary>@for (w of o.warnings; track $index) { <p>{{ w }}</p> }@if (o.headers.length) { <p>Headers it expects: <span class="mono">{{ headers(o) }}</span>. They are set on the route or the template record, not in the template.</p> }@if (o.plan?.authentication; as login) { <p>Login: {{ login }}</p> }</details> }
+              @if (o.warnings.length || o.headers.length || o.plan?.authentication || o.facts?.length) { <details><summary>More from the document</summary>@for (f of o.facts; track f.topic) { @if (f.conflicts) { <p>{{ topic(f.topic) }}: it says different things. @for (c of f.conflicts; track $index) { “{{ c.quote }}”{{ c.page ? ' (page ' + c.page + ')' : '' }}{{ $last ? '.' : ' and ' }} }</p> } @else { <p>{{ topic(f.topic) }}: “{{ f.quote }}”{{ f.page ? ' (page ' + f.page + ')' : '' }}</p> } }@for (w of o.warnings; track $index) { <p>{{ w }}</p> }@if (o.headers.length) { <p>Headers it expects: <span class="mono">{{ headers(o) }}</span>. They are set on the route or the template record, not in the template.</p> }@if (!stated(o, 'authentication') && o.plan?.authentication; as login) { <p>Login: {{ login }}</p> }</details> }
             </li>
           } @empty { <li class="muted">No API in this document is called “{{ wanted() }}”.</li> }
         </ul>
@@ -80,6 +95,7 @@ type Kind = 'all' | 'ours' | 'own';
     } @else { <div class="page"><h1>This document is not in your list any more</h1><p class="muted">Drop the file again to read it. <a class="link" href="#/">Go to the start page</a></p></div> }
   `,
   styles: `
+    .left { padding: .75rem 1rem; border: 1px solid var(--line); border-radius: .75rem; } .left summary { cursor: pointer; font-weight: 560; } .left ul { display: grid; gap: .5rem; margin: .75rem 0; } .left li { overflow-wrap: anywhere; }
     .page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; max-width: 66rem; align-content: start; } header { display: flex; align-items: start; flex-wrap: wrap; gap: .5rem 1rem; } header p { color: var(--soft); margin-top: .125rem; } header .grow { flex-basis: 16rem; } .h1 { display: block; width: min(100%, 40rem); font-size: 1.5rem; font-weight: 640; font-stretch: 112%; letter-spacing: -.018em; margin-left: -.5rem; padding: .0625rem .4375rem !important; border-color: transparent !important; background: none; } .h1:hover { border-color: var(--line-strong) !important; } .h1:focus { border-color: var(--ours) !important; }
     .find { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem 1rem; } .find input { flex: 0 1 20rem; } .page > ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; } li.card { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; padding: 1.125rem 1.25rem; } .top { display: flex; align-items: start; gap: .25rem 1rem; flex-wrap: wrap; } .top .grow { flex-basis: 18rem; } .top .mono { color: var(--muted); overflow-wrap: anywhere; } .page-no { margin-left: .75rem; } .type { margin-right: .75rem; font-weight: 560; color: var(--theirs); } .top label { color: var(--soft); } .top select { padding: .125rem .375rem !important; border-color: transparent; background: none; color: var(--ours); font-weight: 560; } .top select:hover { border-color: var(--line-strong); } .wait { display: flex; align-items: center; gap: .5rem; min-height: 2.25rem; color: var(--soft); } .top .wait { min-height: 0; }
     .where { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; } .where label { font-weight: 560; } .where input { flex: 0 1 24rem; min-width: 12rem; } .where p { color: var(--soft); flex: 1 1 14rem; } .where.dummy { padding: .75rem 1rem; border-radius: .75rem; background: var(--warn-soft); } .top .state { margin-left: .75rem; }
@@ -172,6 +188,26 @@ export class PartnerPage {
   }
   protected showAll(id: string) {
     this.all.update((all) => new Set(all).add(id));
+  }
+  /** Whether the document says something about it, which is shown with its page. */
+  protected stated(o: Operation, topic: string) {
+    return !!o.facts?.some((f) => f.topic === topic);
+  }
+  /** For which of the APIs something is asked. */
+  protected about(q: Question, all: number) {
+    return aboutWhich(q, all);
+  }
+  protected topic(name: string) {
+    return TOPICS[name] ?? name;
+  }
+  protected readonly copied = signal(false);
+  /** The questions as a text for an e-mail to the partner. */
+  protected async copy(p: Partner) {
+    const text = (p.questions ?? []).map((q, i) => `${i + 1}. ${q.question} (${aboutWhich(q, p.operations.length)})`).join('\n');
+    await navigator.clipboard?.writeText(text).then(() => {
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 2000);
+    }).catch(() => undefined);
   }
   protected readonly tidy = tidy;
   /** Nothing when the APIs are not at one place. */

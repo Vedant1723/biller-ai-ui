@@ -55,7 +55,7 @@ export class Partners {
     }
     // Of a document with one API, that one is what people want to see.
     const single = document.operations.length === 1;
-    const partner: Partner = { ...document, id: Date.now().toString(36), opco: this.desk.opco(), updated: Date.now(), operations: document.operations.map((o) => ({ ...o, planPreset: o.preset })) };
+    const partner: Partner = { ...document, id: Date.now().toString(36), opco: this.desk.opco(), updated: Date.now(), operations: document.operations.map((o) => ({ ...o, planPreset: o.preset, ...(o.facts ? { facts: o.facts.filter((f) => f.status === 'STATED') } : {}) })) };
     this.keep([partner, ...this.all()]);
     this.nav.go('partner', partner.id);
     await this.buildMany(partner.id, open(partner).slice(0, BY_ITSELF));

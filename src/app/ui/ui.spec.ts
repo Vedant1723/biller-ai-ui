@@ -1265,6 +1265,22 @@ describe('a document of a partner', () => {
     await ui.settle();
   };
 
+  it('shows the questions that a document leaves open, and what it says with the page', async () => {
+    const facts = [
+      { topic: 'amount_unit', status: 'STATED' as const, page: 22, quote: 'Amount in cents', confidence: 0.9 },
+      { topic: 'timeout_retry', status: 'STATED' as const, page: null, quote: null, confidence: 0.5, conflicts: [{ page: 4, quote: '60 seconds' }, { page: 9, quote: '30 seconds' }] },
+      { topic: 'reversal', status: 'NOT_FOUND' as const, page: null, quote: null, confidence: 0 },
+    ];
+    const questions = [{ topic: 'reversal', question: 'Can a payment be reversed?', operations: ['Pay Bill'] }, { topic: 'currency', question: 'Which currency?', operations: ['Pay Bill', 'getInfo'] }];
+    const ui = await show(PartnerPage, answers([{ ...pay, facts }, look], { questions }));
+    await drop(ui);
+    expect(ui.text('.left summary')).toEqual(['2 questions for the partner that the document leaves open']);
+    expect(ui.text('.left li')).toEqual(['Can a payment be reversed? for Pay Bill', 'Which currency? for all 2 APIs']);
+    expect(ui.text('li.card details p').slice(0, 2)).toEqual(['Unit of the amount: “Amount in cents” (page 22)', 'Time-out and trying again: it says different things. “60 seconds” (page 4) and “30 seconds” (page 9).']);
+    // What it does not say is not kept: a long manual has hundreds of APIs.
+    expect(TestBed.inject(Partners).all()[0].operations[0].facts).toHaveLength(2);
+  });
+
   it('is built where it fits one of ours, and shows the partner’s own request and response where it does not', async () => {
     const ui = await show(PartnerPage, answers([pay, look, undo, odd]));
     await drop(ui);
