@@ -1,10 +1,11 @@
-import { inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { Api, OWN } from './api';
 import { Desk } from './desk';
 import { Built, MappingRow, Note, Onboarded, Operation, Partner, Sample, Side } from './models';
 import { Nav } from './nav';
 import { Session } from './session';
 import { leaf, pretty, prettyXml } from './text';
+import { Step } from './upload';
 import { SIDES, Works } from './works';
 
 const KEY = 'biller-ai.partners.2';
@@ -23,8 +24,10 @@ export class Partners {
   private readonly session = inject(Session);
   private readonly works = inject(Works);
   readonly all = signal<Partner[]>([]);
-  /** Percent sent, null while the backend reads, undefined when nothing is going on. */
-  readonly sending = signal<number | null | undefined>(undefined);
+  /** What is going on with a file: percent sent, null while the backend reads, or how far it is with a long one. Undefined: nothing. */
+  readonly sending = signal<Step | undefined>(undefined);
+  /** The same in words. */
+  readonly step = computed(() => inWords(this.sending()));
   readonly building = signal('');
   /** How many are waiting to be built. */
   readonly waiting = signal(0);
@@ -43,7 +46,7 @@ export class Partners {
   /** Read a file and build everything in it that can be built. */
   async read(file: File) {
     this.sending.set(0);
-    const document = await this.desk.run(`Reading ${file.name}`, () => this.api.document(file, (percent) => this.sending.set(percent)));
+    const document = await this.desk.run(`Reading ${file.name}`, () => this.api.document(file, (step) => this.sending.set(step)));
     this.sending.set(undefined);
     if (!document) return;
     if (!document.operations.length) {
@@ -231,6 +234,15 @@ export function tidy(given: string): string {
   const text = given.trim().replace(/\/+$/, '');
   const url = /^https?:\/\//i.test(text) ? text : text && 'https://' + text;
   return /^https?:\/\/[\w.-]+(?::\d+)?(?:\/[^\s?#]*)?$/i.test(url) ? url : '';
+}
+/** How far a file is, in words. */
+export function inWords(step: Step | undefined): string {
+  if (step === undefined) return '';
+  if (step === null) return 'Reading the document';
+  if (typeof step === 'number') return `Sending, ${step}%`;
+  if (step.state === 'waiting') return 'Another large document is being read. This one is next.';
+  if (step.state === 'sorting') return `Read ${step.pages ? `all ${step.pages} pages` : 'the document'}. Working out what each API does.`;
+  return step.pages ? `Reading page ${Math.max(step.page, 1)} of ${step.pages}` : 'Reading the document';
 }
 const open = (partner: Partner) => partner.operations.filter((o) => fits(o) && !o.work && !o.problem);
 

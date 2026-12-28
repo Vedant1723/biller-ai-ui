@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api-error';
 import { ParsedDocument } from './models';
-import { gzip, PART, Uploader } from './upload';
+import { gzip, Job, PART, Step, Uploader } from './upload';
 
 const pdf = (length: number) => {
   // Random bytes do not compress, like a PDF.
@@ -21,6 +21,7 @@ interface Body {
   index?: number;
   parts?: number;
   size?: number;
+  background?: boolean;
 }
 
 /** A proxy with a request limit in front of a backend that joins parts, with room for things to go wrong on the way. */
@@ -28,10 +29,13 @@ class Server {
   limit = 1_048_576;
   parts = true;
   gzip = true;
+  background = true;
   requests: { path: string; body: Body; length: number; status: number }[] = [];
   received: Uint8Array | null = null;
   pauses: number[] = [];
-  progress: (number | null)[] = [];
+  progress: Step[] = [];
+  /** The answers to one look after another at a document that is read in the background. */
+  looks: (Job | number)[] = [];
   open = 0;
   most = 0;
   /** Return a status to make this request fail on the way. */
@@ -40,8 +44,8 @@ class Server {
 
   readonly uploader = new Uploader(
     async <T>(path: string, body: unknown): Promise<T> => {
-      const sent = body as Body;
-      const length = JSON.stringify(body).length;
+      const sent = (body ?? {}) as Body;
+      const length = JSON.stringify(body ?? {}).length;
       const request = { path, body: sent, length, status: 200 };
       this.requests.push(request);
       const number = this.requests.length;
@@ -55,6 +59,12 @@ class Server {
       if (length > this.limit) fail(413);
       const trouble = this.trouble(path, sent, number);
       if (trouble !== undefined) fail(trouble);
+      if (path.startsWith('documents/jobs/')) {
+        const look = this.looks.shift();
+        if (typeof look === 'number') fail(look);
+        return (look ?? { operations: [] }) as T;
+      }
+      if (sent.background !== undefined && !this.background) fail(422, 'background: Extra inputs are not permitted');
       if (path === 'documents/parts') {
         if (!this.parts) fail(404, 'The deployed backend does not have this feature yet.');
         this.saved.set(`${sent.upload}:${sent.index}`, sent.content!);
@@ -71,7 +81,7 @@ class Server {
       this.received = new Uint8Array(joined.reduce((n, p) => n + p.length, 0));
       joined.reduce((at, piece) => (this.received!.set(piece, at), at + piece.length), 0);
       if (sent.size !== undefined) expect(this.received.length).toBe(sent.size);
-      return { operations: [] } as T;
+      return (sent.background && this.looks.length ? this.looks.shift() : { operations: [] }) as T;
     },
     async (ms) => void this.pauses.push(ms),
   );
@@ -90,7 +100,7 @@ describe('uploading a document', () => {
   it('sends what fits as it is, in the form every backend version reads', async () => {
     const server = new Server();
     server.parts = server.gzip = false; // An old backend.
-    const contract = new TextEncoder().encode(JSON.stringify({ openapi: '3.0.1', info: { description: 'meter token payment '.repeat(5000) } }));
+    const contract = new TextEncoder().encode(JSON.stringify({ openapi: '3.0.1', info: { description: 'meter token payment '.repeat(4500) } }));
     await server.upload('contract.json', contract);
     expect(Object.keys(server.requests[0].body)).toEqual(['filename', 'content']);
     expect(same(server.received, contract)).toBe(true);
@@ -103,7 +113,7 @@ describe('uploading a document', () => {
     await server.upload('RURA.pdf', document);
     expect(server.paths()).toEqual(['documents/parts', 'documents/parts', 'documents']);
     expect(server.requests.every((r) => r.status === 200 && r.length < 1_000_000)).toBe(true);
-    expect(server.requests[2].body).toEqual({ filename: 'RURA.pdf', upload: server.requests[0].body.upload, parts: 2, size: 913_000 });
+    expect(server.requests[2].body).toEqual({ filename: 'RURA.pdf', upload: server.requests[0].body.upload, parts: 2, size: 913_000, background: true });
     expect(same(server.received, document)).toBe(true);
     expect(server.progress).toEqual([0, 66, 99, null]);
   });
@@ -117,6 +127,39 @@ describe('uploading a document', () => {
     expect(same(server.received, document)).toBe(true);
     const percents = server.progress.slice(0, -1) as number[];
     expect(percents).toEqual([...percents].sort((a, b) => a - b));
+  });
+
+  it('says page by page how far a long one is, and has the document in the end', async () => {
+    const server = new Server();
+    const at = (page: number, state: Job['state'] = 'reading'): Job => ({ job: 'j', state, page, pages: 212 });
+    server.looks = [at(0, 'waiting'), at(1), 502, 0, at(212, 'sorting')];
+    expect(await server.upload('a.pdf', pdf(300_000))).toEqual({ operations: [] });
+    expect(server.progress).toEqual([null, at(0, 'waiting'), at(1), at(212, 'sorting')]);
+    expect(server.requests.filter((r) => r.path === 'documents')).toHaveLength(1);
+    expect(server.pauses).toEqual([700, 700, 700, 700, 700]);
+  });
+
+  it('sends a document again when the backend was restarted while it read, and says what is wrong with one', async () => {
+    const server = new Server();
+    const job: Job = { job: 'j', state: 'reading', page: 1, pages: 90 };
+    server.looks = [job, 410];
+    expect(await server.upload('a.pdf', pdf(300_000))).toEqual({ operations: [] });
+    expect(server.requests.filter((r) => r.path === 'documents')).toHaveLength(2);
+    server.looks = [job, 422];
+    await expect(server.upload('a.pdf', pdf(300_000))).rejects.toMatchObject({ status: 422 });
+    server.looks = [job, ...Array(20).fill(502)];
+    await expect(server.upload('a.pdf', pdf(300_000))).rejects.toMatchObject({ status: 502 });
+  });
+
+  it('reads long documents the old way where the backend cannot do it in the background', async () => {
+    const server = new Server();
+    server.background = false;
+    for (const more of [2, 1]) {
+      server.requests = [];
+      await server.upload('a.pdf', pdf(300_000));
+      expect(server.requests).toHaveLength(more); // It remembers that.
+    }
+    expect(server.requests[0].body.background).toBeUndefined();
   });
 
   it('zips a large contract when that makes it fit in one request', async () => {

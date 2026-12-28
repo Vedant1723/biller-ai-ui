@@ -8,6 +8,9 @@ import { ParsedDocument } from './models';
  * So a document goes whole when it fits, gzipped when that makes it fit, and in parts otherwise. When even a part is refused,
  * the parts get smaller. A part that is lost on the way is sent again, and the backend reads the document only when all of it
  * has arrived.
+ *
+ * A long manual takes longer to read than a gateway waits. The backend then answers with a job, which says how far it is until
+ * it has the document.
  */
 
 /** Bytes of the document per request: base64 makes 600 KB about 800 KB, which is under nginx's default limit. */
@@ -23,8 +26,23 @@ const TURN_PAUSE = 3000;
 /** A proxy that cannot reach the backend says so at once. A document that stops the backend takes longer, and would stop the next instance too. */
 const AT_ONCE_MS = 3000;
 
-/** Percent sent, or null once everything has arrived and the backend is reading. */
-export type Progress = (percent: number | null) => void;
+/** Smaller files are read within a second or two, by every version of the backend. */
+const LONG = 100_000;
+/** Between two looks at a job. Later on they are further apart. */
+const LOOK_PAUSES = [700, 1000, 2000];
+/** A job is asked for again when the network or a proxy fails this many times in a row. */
+const LOST = 15;
+
+/** What the backend says about a document that it reads in the background. */
+export interface Job {
+  job: string;
+  state: 'waiting' | 'reading' | 'sorting';
+  page: number;
+  pages: number;
+}
+/** Percent sent, null once everything has arrived, and how far it is when the backend reads for longer. */
+export type Step = number | null | Job;
+export type Progress = (step: Step) => void;
 type Send = <T>(path: string, body: unknown) => Promise<T>;
 interface Source {
   name: string;
@@ -36,6 +54,8 @@ const statusOf = (error: unknown) => (error instanceof ApiError ? error.status :
 export class Uploader {
   /** What fits in one request here. Smaller once a proxy has refused more, until the page is reloaded. */
   private size = PART;
+  /** Whether this backend reads long documents in the background. */
+  private background = true;
 
   constructor(
     private readonly send: Send,
@@ -50,16 +70,18 @@ export class Uploader {
       const large = bytes.length > this.size;
       if (large && packed === undefined) packed = await smaller(bytes);
       const data = (large && packed) || bytes;
-      const extra = data === bytes ? {} : { encoding: 'gzip' };
+      const extra = { ...(data === bytes ? {} : { encoding: 'gzip' }), ...(bytes.length > LONG && this.background ? { background: true } : {}) };
       try {
         if (data.length > this.size) return await this.inParts(file.name, data, extra, progress);
         progress(null);
-        return await this.read({ filename: file.name, content: base64(data), ...extra });
+        return await this.read({ filename: file.name, content: base64(data), ...extra }, progress);
       } catch (error) {
         const refused = Math.min(data.length, this.size);
         if (statusOf(error) === 413 && refused > SMALLEST) this.size = Math.max(SMALLEST, Math.floor(refused / 2));
         // Something did not arrive, or the answer got lost after the backend had already deleted the parts.
-        else if (statusOf(error) === 409 && !restarted) restarted = true;
+        // 410: the backend was restarted while it read.
+        else if ((statusOf(error) === 409 || statusOf(error) === 410) && !restarted) restarted = true;
+        else if (this.background && statusOf(error) === 422 && /^background\b/.test((error as ApiError).message)) this.background = false;
         else throw explained(error, large);
       }
     }
@@ -95,18 +117,35 @@ export class Uploader {
       }),
     );
     progress(null);
-    return this.read({ filename, upload, parts, size: data.length, ...extra });
+    return this.read({ filename, upload, parts, size: data.length, ...extra }, progress);
   }
 
-  private async read(body: object): Promise<ParsedDocument> {
+  private async read(body: object, progress: Progress): Promise<ParsedDocument> {
     for (let turn = 1; ; turn++) {
       try {
-        return await this.retry(READ_PAUSES, (status, _attempt, took) => [0, 502, 503].includes(status) && took < AT_ONCE_MS, () => this.send<ParsedDocument>('documents', body));
+        const answer = await this.retry(READ_PAUSES, (status, _attempt, took) => [0, 502, 503].includes(status) && took < AT_ONCE_MS, () => this.send<ParsedDocument | Job>('documents', body));
+        return 'job' in answer ? await this.waitFor(answer, progress) : answer;
       } catch (error) {
         if (statusOf(error) === 504 || statusOf(error) === 408)
           throw new ApiError(504, 'Reading this document took too long. Upload only the pages that describe the APIs.');
         if (statusOf(error) !== 429 || turn === TURNS) throw error;
         await this.pause(TURN_PAUSE);
+      }
+    }
+  }
+
+  /** Asks how far a job is until the document is there. */
+  private async waitFor(job: Job, progress: Progress): Promise<ParsedDocument> {
+    progress(job);
+    for (let looks = 0, lost = 0; ; looks++) {
+      await this.pause(LOOK_PAUSES[Math.min(Math.floor(looks / 20), LOOK_PAUSES.length - 1)]);
+      try {
+        const answer = await this.send<ParsedDocument | Job>(`documents/jobs/${job.job}`, undefined);
+        if (!('job' in answer)) return answer;
+        progress(answer);
+        lost = 0;
+      } catch (error) {
+        if (![0, 404, 408, 500, 502, 503].includes(statusOf(error)) || ++lost === LOST) throw error;
       }
     }
   }
