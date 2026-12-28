@@ -7,7 +7,9 @@ import { Progress, Uploader } from './upload';
 export { ApiError };
 
 /** The backend this page needs: API_LEVEL in the backend's app/version.py. Raise both together. */
-export const NEEDS_API_LEVEL = 11;
+export const NEEDS_API_LEVEL = 12;
+/** The backend's name for a format that it proposes, when none of our standard APIs does what the partner's API does. */
+export const OWN = 'Own';
 
 interface Envelope<T> {
   st: boolean;
@@ -167,7 +169,7 @@ export class Api {
     const { request, response, errorResponse } = operation;
     const side = (sample: Operation['request']) => sample && { format: sample.format, payload: sample.payload, fields: sample.fields ?? [], ...(sample.built ? { built: true } : {}), ...(sample.inAddress ? { inAddress: true } : {}) };
     // The plan was made for one standard API; with another one chosen, the service matches fields itself.
-    const plan = operation.plan && operation.planPreset === preset ? operation.plan : undefined;
+    const plan = operation.plan && operation.planPreset === preset ? operation.plan : preset === OWN ? { about: { name: operation.name } } : undefined;
     // With the parts of its address that change, the answer has the address as a template.
     const parameters = operation.parameters?.length ? { url: operation.templateUrl ?? operation.url, parameters: operation.parameters } : {};
     return this.call<Onboarded>('transformations/onboard', { preset, ...parameters, request: side(request), response: side(response), errorResponse: side(errorResponse), use_learned: true, run_tests: false, ...(plan ? { plan } : {}), ...(/^[A-Z]{2}$/.test(country) ? { country } : {}) });

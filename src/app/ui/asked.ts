@@ -6,7 +6,7 @@ import { ValueBox } from './value';
 
 export const OPERATORS: [string, string][] = [
   ['eq', 'is'], ['ne', 'is not'], ['in', 'is one of'], ['not_in', 'is none of'], ['exists', 'is there'], ['not_exists', 'is missing'],
-  ['gt', 'is more than'], ['gte', 'is at least'], ['lt', 'is less than'], ['lte', 'is at most'],
+  ['gt', 'is more than'], ['gte', 'is at least'], ['lt', 'is less than'], ['lte', 'is at most'], ['starts', 'starts with'],
 ];
 /** For an HTTP status people think in kinds. Each is an ordinary comparison. */
 const HTTP: [string, string][] = [['gte:400', 'is an error, 400 or more'], ['lt:400', 'is a success, below 400'], ['gte:500', 'is a server error, 500 or more'], ...OPERATORS.filter(([key]) => /^(?:eq|ne|in|not_in|exists|not_exists)$/.test(key))];

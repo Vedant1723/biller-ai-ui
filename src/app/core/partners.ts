@@ -1,5 +1,5 @@
 import { inject, Injectable, signal } from '@angular/core';
-import { Api } from './api';
+import { Api, OWN } from './api';
 import { Desk } from './desk';
 import { Built, MappingRow, Note, Onboarded, Operation, Partner, Sample, Side } from './models';
 import { Nav } from './nav';
@@ -67,6 +67,18 @@ export class Partners {
   buildRest(partnerId: string) {
     const partner = this.find(partnerId);
     return this.buildMany(partnerId, partner ? open(partner) : []);
+  }
+  /** Templates for the APIs that none of ours fits, with a format of ours that is proposed for each. */
+  async buildOwn(partnerId: string) {
+    const partner = this.find(partnerId);
+    const operations = partner ? own(partner) : [];
+    this.waiting.set(operations.length);
+    for (const { id } of operations) {
+      if (!this.waiting()) break;
+      await this.build(partnerId, id, OWN);
+      this.waiting.update((n) => Math.max(0, n - 1));
+    }
+    this.waiting.set(0);
   }
   private async buildMany(partnerId: string, operations: Operation[]) {
     this.waiting.set(operations.length);
@@ -202,6 +214,8 @@ export function outcomeOf(o: Pick<Operation, 'outcome'>) {
 }
 
 export const questionsOf = (o: Operation) => (o.review ?? []).filter((r) => !r.field || !o.open || o.open.includes(r.field));
+/** Those that none of ours fits, and that have no template yet. */
+export const own = (partner: Partner) => partner.operations.filter((o) => !fits(o) && !o.problem && (!!o.request || !!o.response));
 /** Does it go through one of our standard APIs? The others keep the request and the response of the partner. */
 export const fits = (o: Operation) => !!o.work || (!!o.preset && !o.skipped);
 /** The address of an API as its flow template keeps it. */

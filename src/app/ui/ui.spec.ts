@@ -1098,9 +1098,14 @@ describe('what it knows', () => {
   it('is said in numbers, and listed by our fields, the most used first', async () => {
     const ui = await show(KnowledgePage, { knowledge: async () => known });
     expect(ui.text('.sum')[0]).toContain('It knows 5 names that partners use for 3 of our fields, from 365 live templates and 3 saved or approved mappings .');
+    expect(ui.text('.sum')[0]).not.toContain('result code');
     expect(ui.text('.words b')).toEqual(['ref', 'msisdn']);
     await ui.type('.find input', 'mobile');
     expect(ui.text('.words li')).toEqual(['msisdn payer mobileNo 8']);
+  });
+  it('says how many result codes it knows', async () => {
+    const ui = await show(KnowledgePage, { knowledge: async () => ({ ...known, learned: { ...known.learned!, results: 8 } }) });
+    expect(ui.text('.sum')[0]).toContain('From the response templates it also knows what 8 result codes mean.');
   });
   it('can be tried with a name', async () => {
     const ui = await show(KnowledgePage, { knowledge: async () => known, tryName: async () => ({ field: 'payer.msisdn', confidence: 0.93, reason: 'Learned from live templates', others: ['payer.name'] }) });
@@ -1272,7 +1277,7 @@ describe('a document of a partner', () => {
     expect([words(second, 'blockquote'), words(second, '.why')]).toEqual([[], ['The document does not say what it does. This is from its name and its fields, so check that it is right.']]);
     expect([words(third, 'blockquote'), words(third, '.why'), words(third, 'app-theirs h3'), third.querySelector('.top select')]).toEqual([['Takes back a payment.'], ['None of our standard APIs does this.'], ['Partner’s request', 'Partner’s response'], null]);
     expect(third.querySelector('app-theirs')!.textContent).toContain('R-1');
-    expect([words(fourth, 'app-theirs section > p'), words(fourth, '.why'), words(fourth, '.ways button')]).toEqual([['The document has none.'], ['The document does not say what it does. It could be our Transaction status.'], ['It is our Transaction status', 'Make a template with these']]);
+    expect([words(fourth, 'app-theirs section > p'), words(fourth, '.why'), words(fourth, '.ways button')]).toEqual([['The document has none.'], ['The document does not say what it does. It could be our Transaction status.'], ['Generate its templates', 'It is our Transaction status', 'Start from an empty one']]);
   });
 
   it('is corrected with one choice, which the backend is told', async () => {
@@ -1318,7 +1323,19 @@ describe('a document of a partner', () => {
     expect(ui.text('.page > ul > li')).toEqual(['No API in this document is called “nothing like it”.']);
     await ui.click('header .btn', 'Build the other 7');
     await ui.settle(20);
-    expect([api['onboard'].mock.calls.length, ui.text('header .btn')]).toEqual([17, []]);
+    expect([api['onboard'].mock.calls.length, ui.text('header .btn')]).toEqual([17, ['Generate the other 17']]);
+    await ui.click('header .btn', 'Generate the other 17');
+    await ui.settle(20);
+    expect([api['onboard'].mock.calls.length, api['onboard'].mock.calls[17][1], ui.text('header .btn'), ui.text('header p')]).toEqual([34, 'Own', [], ['34 APIs in zuri.pdf.']]);
+  });
+
+  it('gets templates for an API that none of ours fits, with a format that is proposed for it', async () => {
+    const ui = await show(PartnerPage, answers([undo]));
+    await drop(ui);
+    expect([api['onboard'].mock.calls.length, ui.text('header .btn')]).toEqual([0, []]);
+    await ui.click('.ways .btn', 'Generate its templates');
+    await ui.settle(20);
+    expect([api['onboard'].mock.calls.map((call) => call[1]), ui.root.querySelectorAll('.card .open').length, (ui.find('select', '') as HTMLSelectElement).selectedOptions[0].textContent]).toEqual([['Own'], 1, 'proposal for this API']);
   });
 
   it('stops building when someone wants that', async () => {
@@ -1354,7 +1371,7 @@ describe('a document of a partner', () => {
   it('takes its own request and response to a new template', async () => {
     const ui = await show(PartnerPage, answers([{ ...undo, errorResponse: sample({ code: '99' }) }]));
     await drop(ui);
-    await ui.click('.ways .btn', 'Make a template with these');
+    await ui.click('.ways .btn', 'Start from an empty one');
     expect([location.hash, TestBed.inject(Works).seed()]).toEqual(['#/new/template', { partner: 'Zuri', opco: ui.desk.opco(), request: '{\n  "ref": "R-1"\n}', response: '{\n  "code": "00"\n}', failure: '{\n  "code": "99"\n}', url: 'https://api.zuri.example/undo', method: 'POST' }]);
   });
 

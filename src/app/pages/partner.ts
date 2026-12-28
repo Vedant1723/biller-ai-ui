@@ -1,9 +1,9 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { Api } from '../core/api';
+import { Api, OWN } from '../core/api';
 import { Desk } from '../core/desk';
 import { Operation, Partner, Preset, ReviewItem } from '../core/models';
 import { Nav } from '../core/nav';
-import { addressOf, baseOf, fits, kinds, outcomeOf, Partners, questionsOf, said, tidy } from '../core/partners';
+import { addressOf, baseOf, fits, kinds, outcomeOf, own as withoutTemplate, Partners, questionsOf, said, tidy } from '../core/partners';
 import { verdict } from '../core/text';
 import { SIDES, Works } from '../core/works';
 import { Icon } from '../ui/icon';
@@ -25,6 +25,7 @@ type Kind = 'all' | 'ours' | 'own';
         <header>
           <div class="grow"><input #name class="h1" aria-label="Name of the partner" maxlength="60" [value]="p.partner" (change)="partners.rename(p.id, name.value.trim() || p.partner)" (keydown.enter)="name.blur()" /><p>{{ summary() }}</p></div>
           @if (partners.waiting(); as left) { <span class="wait"><span class="spin"></span>{{ left === 1 ? 'Building' : 'Building, ' + left + ' to go' }}</span>@if (left > 1) { <button class="btn" (click)="partners.waiting.set(0)">Stop</button> } }
+          @else if (!open() && left() > 1) { <button class="btn" (click)="partners.buildOwn(p.id)">Generate the other {{ left() }}</button> }
           @else if (open()) { <button class="btn" (click)="partners.buildRest(p.id)">{{ open() === 1 ? 'Build the one that is left' : 'Build the other ' + open() }}</button> }
           <button class="ico" aria-label="Remove this document from my list" title="Remove from my list" (click)="partners.remove(p.id)"><app-icon name="trash" /></button>
         </header>
@@ -61,8 +62,9 @@ type Kind = 'all' | 'ours' | 'own';
                 <p class="why">{{ why(o) }}</p>
                 <app-theirs [operation]="o" />
                 <div class="ways">
+                  @if (o.request || o.response) { <button class="btn main" [disabled]="!!partners.building()" (click)="partners.build(p.id, o.id, OWN)">Generate its templates</button> }
                   @if (o.skipped?.suggestion; as id) { <button class="btn" (click)="partners.choose(p.id, o.id, id)">It is our {{ named(id) }}</button> }
-                  <button class="btn" (click)="enter(p, o)">Make a template with these</button>
+                  <button class="btn" (click)="enter(p, o)">Start from an empty one</button>
                   <label class="btn plain">Fill it from one of ours<app-icon name="chevron" /><select [attr.aria-label]="'One of our standard APIs for ' + o.name" (change)="partners.choose(p.id, o.id, $any($event.target).value)"><option value="" disabled selected></option>@for (s of presets(); track s.id) { <option [value]="s.id">{{ s.name }}</option> }</select></label>
                 </div>
               }
@@ -101,6 +103,9 @@ export class PartnerPage {
   protected readonly outcomeOf = outcomeOf;
   protected readonly many = MANY;
   protected readonly atOnce = AT_ONCE;
+  protected readonly OWN = OWN;
+  /** Those that none of our standard APIs fits, and that have no template yet. */
+  protected readonly left = computed(() => (this.partner() ? withoutTemplate(this.partner()!).length : 0));
   protected readonly questions = QUESTIONS;
   protected readonly kinds: [Kind, string][] = [['all', 'All'], ['ours', 'From our standard APIs'], ['own', 'Their own']];
   protected readonly presets = signal<Preset[]>([]);
@@ -142,7 +147,8 @@ export class PartnerPage {
     return this.presets().find((s) => s.id === id)?.name ?? id.replace(/([a-z])([A-Z])/g, '$1 $2');
   }
   protected choices(o: Operation) {
-    return this.presets().length ? this.presets() : [{ id: o.preset!, name: this.named(o.preset!) }];
+    const all = this.presets().length ? this.presets() : [{ id: o.preset!, name: this.named(o.preset!) }];
+    return o.preset === OWN ? [{ id: OWN, name: 'proposal for this API' }, ...all.filter((s) => s.id !== OWN)] : all;
   }
   /** What the document says the API does. The name alone, which stands above already, is no such thing. */
   protected quote(o: Operation) {

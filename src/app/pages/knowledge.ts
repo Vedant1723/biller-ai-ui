@@ -28,6 +28,7 @@ import { WorthALook } from '../ui/worth';
                 It knows <b>{{ k.names }} names</b> that partners use for {{ k.glossary.length }} of our fields, from <b>{{ l.templates }} live templates</b>@if (k.approved) { and {{ k.approved }} saved or approved {{ k.approved === 1 ? 'mapping' : 'mappings' }}}.
                 @if (l.held_back) { On partner names it had never seen, that did worse than the names alone. So it goes by the names until that changes. }
                 @else if (l.check; as c) { Tested on {{ c.tested }} partner names it had never seen, it chose the right field {{ c.correct }} times. By name alone it would have been {{ c.correct_by_name_only }}. }
+                @if (l.results; as n) { From the response templates it also knows what {{ n }} result {{ n === 1 ? 'code means' : 'codes mean' }}. }
               } @else { It has not read the live templates yet. <button class="link" (click)="nav.replace('knowledge', 'templates')">Let it learn from them</button> and it knows what every partner calls our fields. }
               @if (k.lessons; as n) { People have taught it what {{ n }} {{ n === 1 ? 'description' : 'descriptions' }} in documents {{ n === 1 ? 'means' : 'mean' }}. }
             </p>

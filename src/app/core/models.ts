@@ -666,6 +666,8 @@ export interface Learned {
   templates: number;
   patterns: number;
   fields: number;
+  /** Result codes of partners whose meaning the response templates show. */
+  results?: number;
   check: ModelCheck | null;
   /** What it learned did worse than the names alone, so it is not used for now. */
   held_back?: boolean;
