@@ -82,7 +82,7 @@ export class Uploader {
         // 410: the backend was restarted while it read.
         else if ((statusOf(error) === 409 || statusOf(error) === 410) && !restarted) restarted = true;
         else if (this.background && statusOf(error) === 422 && /^background\b/.test((error as ApiError).message)) this.background = false;
-        else throw explained(error, large);
+        else throw explained(error, large, bytes.length);
       }
     }
   }
@@ -163,12 +163,15 @@ export class Uploader {
   }
 }
 
-function explained(error: unknown, large: boolean): unknown {
+function explained(error: unknown, large: boolean, bytes: number): unknown {
   const status = statusOf(error);
   const say = (text: string) => new ApiError(status, text);
   if (status === 413) return say('A proxy in front of the backend refuses even small requests. Its request size limit has to be raised.');
   if (!large) return error;
-  if (status === 404 || (status === 422 && /^(encoding|upload|parts|size|content)\b/.test((error as ApiError).message)))
+  // All parts arrived, so this backend takes parts. What it refuses is how large they are together.
+  if (status === 422 && /^size\b/.test((error as ApiError).message))
+    return say(`This file has ${(bytes / 1_000_000).toFixed(1)} MB, which is more than can be read. The limit is 10 MB, unless it was changed on the backend. Upload only the pages that describe the APIs.`);
+  if (status === 404 || (status === 422 && /^(encoding|upload|parts|content)\b/.test((error as ApiError).message)))
     return say('This document is too large for one request, and the deployed backend cannot take it in parts yet. Deploy the latest backend, then upload it again.');
   if (status === 0 || status === 408) return say('The connection was lost while the document was being sent. Check your network or VPN, then upload it again.');
   return error;

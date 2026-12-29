@@ -291,6 +291,14 @@ describe('uploading a document', () => {
     }
   });
 
+  it('says that a file is too large, and not that the backend is old', async () => {
+    const uploader = new Uploader(async (path) => {
+      if (path === 'documents/parts') return {} as never;
+      throw new ApiError(422, 'size: Invalid value.');
+    });
+    await expect(uploader.document(file('all.pdf', pdf(21_465_261)))).rejects.toThrow('This file has 21.5 MB, which is more than can be read.');
+  });
+
   it("passes the backend's own message on", async () => {
     const uploader = new Uploader(async () => {
       throw new ApiError(422, 'This PDF has no readable text, so it is probably scanned.');
