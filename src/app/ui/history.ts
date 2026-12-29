@@ -15,7 +15,7 @@ import { Lines } from './lines';
   selector: 'app-history',
   imports: [Dialog, Icon, Lines],
   template: `
-    <app-dialog #box width="50rem" [heading]="'History of ' + name()" (closed)="done.emit()">
+    <app-dialog #box width="50rem" [heading]="'Versions of ' + name()" (closed)="done.emit()">
       @if (items(); as all) {
         @for (p of all; track p.id) {
           <section>
@@ -33,8 +33,8 @@ import { Lines } from './lines';
     </app-dialog>
   `,
   styles: `
-    section { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; padding: .75rem .75rem .875rem 1rem; border: 1px solid var(--line); border-radius: .875rem; } .head { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .875rem; min-height: 2rem; } .head .btn { min-height: 2rem; } .who { color: var(--soft); } h3 { font-size: .875rem; font-weight: 560; color: var(--soft); margin-bottom: .25rem; }
-    dl { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: .25rem .75rem; } dt { color: var(--soft); } dd { overflow-wrap: anywhere; } s { color: var(--muted); margin-right: .375rem; } dd b { font-weight: 560; } .wait { display: flex; gap: .5rem; align-items: center; }
+    section { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; padding: .75rem .75rem .875rem 1rem; border: 1px solid var(--line); border-radius: var(--round); } .head { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .875rem; min-height: 2rem; } .head .btn { min-height: 2rem; } .who { color: var(--soft); } h3 { font-size: .875rem; font-weight: 500; color: var(--soft); margin-bottom: .25rem; }
+    dl { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: .25rem .75rem; } dt { color: var(--soft); } dd { overflow-wrap: anywhere; } s { color: var(--muted); margin-right: .375rem; } dd b { font-weight: 500; } .wait { display: flex; gap: .5rem; align-items: center; }
     @media (max-width: 720px) { dl { grid-template-columns: 1fr; } }
   `,
 })

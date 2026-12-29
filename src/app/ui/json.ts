@@ -12,7 +12,7 @@ import { Code } from './code';
     @if (fault() !== 0) { <p role="alert">{{ fault() > 0 ? 'Line ' + fault() + ' has a mistake in it.' : 'This has to be a JSON object.' }} It is used as soon as it is right.</p> }
   `,
   styles: `
-    :host { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: .625rem; overflow: hidden; } :host:focus-within { border-color: var(--ours); } app-code { flex: 1 1 auto; } p { flex: none; padding: .4375rem .875rem; color: var(--bad); font-size: .875rem; border-top: 1px solid var(--line); }
+    :host { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: var(--round); overflow: hidden; } :host:focus-within { border-color: var(--ours); } app-code { flex: 1 1 auto; } p { flex: none; padding: .4375rem .875rem; color: var(--bad); font-size: .875rem; border-top: 1px solid var(--line); }
   `,
 })
 export class JsonView {

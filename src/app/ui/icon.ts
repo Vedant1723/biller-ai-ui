@@ -38,6 +38,10 @@ const PATHS = {
   code: 'm8.5 8-4 4 4 4M15.5 8l4 4-4 4M13 5l-2 14',
   play: 'M8 5.5v13l10.5-6.5z',
   menu: 'M4 7h16M4 12h16M4 17h16',
+  home: 'M4 11 12 4l8 7M6 9.5V20h4.5v-5.5h3V20H18V9.5',
+  flow: 'M5 4h14v16H5zM8.5 8.5h7M8.5 12h7M8.5 15.5h4',
+  person: 'M12 4a3.75 3.75 0 1 0 0 7.5A3.75 3.75 0 0 0 12 4zM4.5 20c.5-4 3.5-6 7.5-6s7 2 7.5 6z',
+  globe: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM3.5 12h17M12 3.5c-5 5-5 12 0 17M12 3.5c5 5 5 12 0 17',
 };
 export type IconName = keyof typeof PATHS;
 

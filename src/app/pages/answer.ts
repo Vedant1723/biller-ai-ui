@@ -41,10 +41,10 @@ const EXAMPLES = ['compare demo-power-tz with Kenya', 'list templates', 'change 
     } @else { <div class="page"><h1>Nothing has been asked yet</h1><p class="muted">Say what you need in the box at the top.</p></div> }
   `,
   styles: `
-    .page { display: grid; gap: 1rem; max-width: 60rem; align-content: start; } .you { justify-self: start; padding: .4375rem .875rem; border-radius: 1rem 1rem 1rem .25rem; background: var(--ours-soft); overflow-wrap: anywhere; } h1 { font-size: 1.25rem; white-space: pre-line; overflow-wrap: anywhere; }
+    .page { display: grid; gap: 1rem; max-width: 60rem; align-content: start; } .you { justify-self: start; padding: .4375rem .875rem; border-radius: var(--round) 1rem 1rem .25rem; background: var(--ours-soft); overflow-wrap: anywhere; } h1 { font-size: 1.25rem; white-space: pre-line; overflow-wrap: anywhere; }
     .options { display: flex; flex-wrap: wrap; gap: .5rem; } form { display: flex; gap: .5rem; } form input { width: min(24rem, 100%); }
     .card { overflow: hidden; } li + li { border-top: 1px solid var(--line); } .examples li { border: 0; padding: .1875rem 0; } li > button:not(.link) { display: flex; align-items: center; gap: 1rem; width: 100%; padding: .75rem 1rem; } li > button:not(.link):hover { background: var(--hover); } li .mono { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } li app-icon { color: var(--muted); }
-    .table { overflow-x: auto; } table { width: 100%; border-collapse: collapse; } th, td { text-align: left; vertical-align: top; padding: .5rem 1rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; } thead th { border: 0; color: var(--muted); font-weight: 560; } tbody th { font-weight: 560; min-width: 9rem; }
+    .table { overflow-x: auto; } table { width: 100%; border-collapse: collapse; } th, td { text-align: left; vertical-align: top; padding: .5rem 1rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; } thead th { border: 0; color: var(--muted); font-weight: 500; } tbody th { font-weight: 500; min-width: 9rem; }
   `,
 })
 export class AnswerPage {

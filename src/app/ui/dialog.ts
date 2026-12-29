@@ -17,7 +17,7 @@ let count = 0;
     </dialog>
   `,
   styles: `
-    dialog { width: min(var(--width), calc(100vw - 1.5rem)); max-height: calc(100dvh - 3rem); padding: 0; border: 1px solid var(--line); border-radius: 1.125rem; background: var(--card); color: var(--ink); box-shadow: var(--float); overflow: hidden; } dialog[open] { animation: appear var(--quick); } dialog::backdrop { background: var(--shade); }
+    dialog { width: min(var(--width), calc(100vw - 1.5rem)); max-height: calc(100dvh - 3rem); padding: 0; border: 1px solid var(--line); border-radius: var(--round); background: var(--card); color: var(--ink); box-shadow: var(--float); overflow: hidden; } dialog[open] { animation: appear var(--quick); } dialog::backdrop { background: var(--shade); }
     form { display: flex; flex-direction: column; max-height: calc(100dvh - 3rem - 2px); } header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .875rem .875rem .875rem 1.375rem; } h2 { font-size: 1.1875rem; min-width: 0; overflow-wrap: anywhere; }
     .body { flex: 1; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: .875rem; padding: .25rem 1.375rem 1.25rem; align-content: start; }
     footer { display: flex; align-items: center; justify-content: flex-end; gap: .5rem; padding: .75rem .875rem .75rem .75rem; border-top: 1px solid var(--line); background: var(--paper); }

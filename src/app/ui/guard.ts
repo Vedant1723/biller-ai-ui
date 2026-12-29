@@ -61,7 +61,7 @@ export function passes(check: string, limit: string, value: string | null | unde
     </form>
   `,
   styles: `
-    form { display: grid; gap: .5rem; margin: .375rem 0; padding: .75rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--paper); } .tabs { width: max-content; } .tabs app-icon { width: 1rem; height: 1rem; } .line { display: flex; align-items: center; gap: .4375rem; } .line > select { flex: 0 1 auto; max-width: 14rem; padding: .375rem .5rem !important; background: var(--card); } .line > input { flex: 1 1 6rem; width: 6rem; min-width: 0; padding: .375rem .625rem !important; }
+    form { display: grid; gap: .5rem; margin: .375rem 0; padding: .75rem; border: 1px solid var(--line); border-radius: var(--round); background: var(--paper); } .tabs { width: max-content; } .tabs app-icon { width: 1rem; height: 1rem; } .line { display: flex; align-items: center; gap: .4375rem; } .line > select { flex: 0 1 auto; max-width: 14rem; padding: .375rem .5rem !important; background: var(--card); } .line > input { flex: 1 1 6rem; width: 6rem; min-width: 0; padding: .375rem .625rem !important; }
     .more .btn { min-height: 2rem; margin-left: -.5rem; } .told { width: 100%; } .end { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem; } .end p { flex: 1; }
     @media (max-width: 720px) { .line { flex-wrap: wrap; } .line > :is(select, input) { flex: 1 1 8rem; max-width: none; min-height: 2.75rem; } .end p { flex-basis: 100%; } }
   `,

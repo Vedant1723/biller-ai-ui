@@ -38,7 +38,6 @@ interface Option {
       @if (reading()) { <span class="spin"></span> }
       @if (text()) { <button class="ico s" aria-label="Clear" (mousedown)="$event.preventDefault()" (click)="clear()"><app-icon name="close" /></button> }
       @else if (!big()) { <kbd class="wide">Ctrl K</kbd> }
-      <button class="ico s up" aria-label="Read a document of a partner" title="Read a document: PDF, Word, Excel, Postman, OpenAPI, WSDL, a ZIP of several" (mousedown)="$event.preventDefault()" (click)="file.click()"><app-icon name="upload" /></button>
       <input #file type="file" class="sr" tabindex="-1" aria-hidden="true" multiple [accept]="accepts" (change)="files(file.files); file.value = ''" />
     </div>
     @if (open()) {
@@ -57,14 +56,14 @@ interface Option {
   `,
   styles: `
     :host { display: block; position: relative; width: 100%; }
-    .field { display: flex; align-items: center; gap: .5rem; min-height: 2.5rem; padding: 0 .375rem; background: var(--well); border: 1px solid transparent; border-radius: .75rem; transition: background var(--quick), border-color var(--quick), box-shadow var(--quick); }
-    .kind { position: relative; display: flex; align-items: center; gap: .4375rem; height: 1.875rem; padding: 0 .375rem 0 .5rem; border-radius: .5rem; font-weight: 560; color: var(--soft); white-space: nowrap; } .kind:hover { background: var(--hover); color: var(--ink); } .kind:has(select:focus-visible) { outline: 2px solid var(--ours); } .kind app-icon { width: 1.0625rem; height: 1.0625rem; color: var(--muted); } .kind app-icon:last-of-type { width: .9375rem; height: .9375rem; } .kind select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 1rem; } .kind::after { content: ''; position: absolute; right: -.25rem; top: .375rem; bottom: .375rem; width: 1px; background: var(--line-strong); } .kind + textarea { margin-left: .25rem; }
+    .field { display: flex; align-items: center; gap: .5rem; min-height: 2.5rem; padding: 0 .375rem; background: var(--well); border: 1px solid transparent; border-radius: var(--round); transition: background var(--quick), border-color var(--quick), box-shadow var(--quick); }
+    .kind { position: relative; display: flex; align-items: center; gap: .4375rem; height: 1.875rem; padding: 0 .375rem 0 .5rem; border-radius: var(--round); font-weight: 500; color: var(--soft); white-space: nowrap; } .kind:hover { background: var(--hover); color: var(--ink); } .kind:has(select:focus-visible) { outline: 2px solid var(--ours); } .kind app-icon { width: 1.0625rem; height: 1.0625rem; color: var(--muted); } .kind app-icon:last-of-type { width: .9375rem; height: .9375rem; } .kind select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 1rem; } .kind::after { content: ''; position: absolute; right: -.25rem; top: .375rem; bottom: .375rem; width: 1px; background: var(--line-strong); } .kind + textarea { margin-left: .25rem; }
     .field:hover { border-color: var(--line-strong); } .field.open { background: var(--card); border-color: var(--line-strong); box-shadow: var(--lift); }
     textarea { flex: 1; min-width: 0; height: 1.5rem; padding: 0 !important; border: 0 !important; box-shadow: none !important; background: none; resize: none; overflow: hidden; white-space: nowrap; line-height: 1.5rem; }
-    kbd { font: 500 .75rem/1 'Archivo Variable', sans-serif; color: var(--muted); border: 1px solid var(--line-strong); border-radius: .375rem; padding: .25rem .4375rem; white-space: nowrap; }
-    :host(.big) .field { min-height: 4rem; padding: 0 .75rem; gap: .625rem; border-radius: 1.125rem; background: var(--card); border-color: var(--line-strong); box-shadow: var(--lift); } :host(.big) .field.open { border-color: var(--ours); box-shadow: 0 0 0 4px var(--ours-soft), var(--lift); } :host(.big) textarea { font-size: 1.125rem; } :host(.big) .kind { height: 2.625rem; padding: 0 .625rem 0 .75rem; font-size: 1rem; } :host(.big) .kind app-icon:first-child { width: 1.25rem; height: 1.25rem; } :host(.big) .ico { width: 2.5rem; height: 2.5rem; } :host(.big) .ico app-icon { width: 1.25rem; height: 1.25rem; }
-    .pop { top: calc(100% + .375rem); left: 0; right: 0; max-height: min(27rem, 70dvh); overflow-y: auto; padding: .375rem; } :host(.big) .pop { top: calc(100% + .625rem); border-radius: 1rem; padding: .5rem; }
-    .opt { min-height: 2.5rem; text-align: left; } .opt app-icon { color: var(--muted); } .opt b { font-weight: 560; } .opt .grow > span { margin-left: .625rem; color: var(--muted); font-size: .875rem; } .side { color: var(--soft); font-size: .875rem; white-space: nowrap; }
+    kbd { font: 500 .75rem/1 var(--body); color: var(--muted); border: 1px solid var(--line-strong); border-radius: var(--round); padding: .25rem .4375rem; white-space: nowrap; }
+    :host(.big) .field { min-height: 3rem; background: var(--card); border-color: var(--line-strong); } :host(.big) .field.open { border-color: var(--ours); box-shadow: 0 0 0 1px var(--ours); } :host(.big) .kind { height: 2.25rem; }
+    .pop { top: calc(100% + .375rem); left: 0; right: 0; max-height: min(27rem, 70dvh); overflow-y: auto; padding: .375rem; } :host(.big) .pop { top: calc(100% + .625rem); border-radius: var(--round); padding: .5rem; }
+    .opt { min-height: 2.5rem; text-align: left; } .opt app-icon { color: var(--muted); } .opt b { font-weight: 500; } .opt .grow > span { margin-left: .625rem; color: var(--muted); font-size: .875rem; } .side { color: var(--soft); font-size: .875rem; white-space: nowrap; }
     .hint { display: flex; align-items: center; gap: .5rem; padding: .5rem .75rem; color: var(--muted); font-size: .875rem; } .hint app-icon { width: 1rem; height: 1rem; }
     .places { display: flex; flex-wrap: wrap; gap: .375rem; padding: .125rem .75rem .625rem; } .places .btn { min-height: 2rem; }
     @media (max-width: 720px) { :host(.big) .field { min-height: 3.5rem; padding: 0 .5rem; } :host(.big) textarea { font-size: 1rem; } .kind span { display: none; } .kind { padding: 0 .25rem; gap: .125rem; } :host(.big) .kind { padding: 0 .375rem; } }
@@ -79,6 +78,11 @@ export class Box {
   protected readonly works = inject(Works);
   readonly big = input(false);
   protected readonly box = viewChild.required<ElementRef<HTMLTextAreaElement>>('box');
+  private readonly picker = viewChild.required<ElementRef<HTMLInputElement>>('file');
+  /** Ask for a document. */
+  browse() {
+    this.picker().nativeElement.click();
+  }
   protected readonly text = signal('');
   protected readonly open = signal(false);
   protected readonly at = signal(0);

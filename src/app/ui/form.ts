@@ -66,7 +66,7 @@ export function doesOf(path: string): string {
     }
   `,
   styles: `
-    form { display: grid; gap: 1.125rem; } .row { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: .375rem 1rem; } label, .label { font-weight: 560; padding-top: .4375rem; } .row > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: .4375rem; } .row input:not([type='number']), .row select { width: 100%; } p { color: var(--muted); font-size: .875rem; } p.bad { color: var(--bad); } [aria-invalid='true'] { border-color: var(--bad) !important; }
+    form { display: grid; gap: 1.125rem; } .row { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: .375rem 1rem; } label, .label { font-weight: 500; padding-top: .4375rem; } .row > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: .4375rem; } .row input:not([type='number']), .row select { width: 100%; } p { color: var(--muted); font-size: .875rem; } p.bad { color: var(--bad); } [aria-invalid='true'] { border-color: var(--bad) !important; }
     .row .pair { display: flex; align-items: center; gap: .625rem; } .row .pair select { width: auto; flex: none; } .row .pair input[type='number'] { width: 5.5rem; } .pair span { color: var(--soft); } .tabs { justify-self: start; }
     .end { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; margin-top: .375rem; padding-top: 1.25rem; border-top: 1px solid var(--line); } .end .plain { margin-left: -.875rem; } .end app-icon { transition: rotate var(--quick); }
     @media (max-width: 720px) { .row { grid-template-columns: minmax(0, 1fr); } label, .label { padding: 0; } }

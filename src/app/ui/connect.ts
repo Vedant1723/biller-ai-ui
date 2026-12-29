@@ -23,7 +23,7 @@ import { Records } from '../core/records';
     </form>
   `,
   styles: `
-    form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem 1rem; padding: .875rem 1rem 1rem; border-radius: .75rem; background: var(--paper); } form > div { min-width: 12rem; } label { display: block; font-weight: 560; margin-bottom: .25rem; } select, input { width: 100%; } .ends { display: flex; gap: .25rem; min-width: 0; }
+    form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem 1rem; padding: .875rem 1rem 1rem; border-radius: var(--round); background: var(--paper); } form > div { min-width: 12rem; } label { display: block; font-weight: 500; margin-bottom: .25rem; } select, input { width: 100%; } .ends { display: flex; gap: .25rem; min-width: 0; }
     @media (max-width: 720px) { form > div { width: 100%; } }
   `,
 })

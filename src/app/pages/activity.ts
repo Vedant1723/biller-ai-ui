@@ -38,9 +38,9 @@ import { Icon } from '../ui/icon';
     </div>
   `,
   styles: `
-    .page { display: grid; gap: 1rem; max-width: 60rem; align-content: start; } .find { width: min(100%, 22rem); } h2 { margin: .5rem 0 .5rem .25rem; } .card { overflow: hidden; } li + li { border-top: 1px solid var(--line); }
-    summary { display: flex; align-items: center; gap: .75rem; padding: .75rem 1rem; cursor: pointer; list-style: none; } summary::-webkit-details-marker { display: none; } summary:hover { background: var(--hover); } summary app-icon { color: var(--muted); } summary b { font-weight: 560; margin-right: .75rem; overflow-wrap: anywhere; } time { color: var(--muted); font-size: .875rem; white-space: nowrap; }
-    .do { display: flex; flex-wrap: wrap; gap: .5rem; } .more { padding: 0 1rem 1rem 3rem; display: grid; gap: .75rem; justify-items: start; } dl { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: .375rem 1rem; } dt { color: var(--soft); } dd { overflow-wrap: anywhere; white-space: pre-wrap; } s { color: var(--muted); margin-right: .5rem; } dd b { font-weight: 560; } .wait { display: flex; align-items: center; gap: .625rem; color: var(--muted); }
+    .page { display: grid; gap: 1rem; align-content: start; } .find { width: min(100%, 22rem); } h2 { margin: .5rem 0 .5rem .25rem; } .card { overflow: hidden; } li + li { border-top: 1px solid var(--line); }
+    summary { display: flex; align-items: center; gap: .75rem; padding: .75rem 1rem; cursor: pointer; list-style: none; } summary::-webkit-details-marker { display: none; } summary:hover { background: var(--hover); } summary app-icon { color: var(--muted); } summary b { font-weight: 500; margin-right: .75rem; overflow-wrap: anywhere; } time { color: var(--muted); font-size: .875rem; white-space: nowrap; }
+    .do { display: flex; flex-wrap: wrap; gap: .5rem; } .more { padding: 0 1rem 1rem 3rem; display: grid; gap: .75rem; justify-items: start; } dl { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: .375rem 1rem; } dt { color: var(--soft); } dd { overflow-wrap: anywhere; white-space: pre-wrap; } s { color: var(--muted); margin-right: .5rem; } dd b { font-weight: 500; } .wait { display: flex; align-items: center; gap: .625rem; color: var(--muted); }
     @media (max-width: 720px) { .more { padding-left: 1rem; } dl { grid-template-columns: 1fr; } }
   `,
 })

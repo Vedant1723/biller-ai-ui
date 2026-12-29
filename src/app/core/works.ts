@@ -645,6 +645,10 @@ export class Works {
   patch(id: string, values: Partial<Work>, touch = true) {
     this.update(id, (work) => ({ ...work, ...values }), touch);
   }
+  /** A work as it was before, with its steps. */
+  restore(before: Work) {
+    this.update(before.id, () => before, false);
+  }
   remove(id: string) {
     const gone = this.all().find((w) => w.id === id);
     const kept = this.kept.get(id);

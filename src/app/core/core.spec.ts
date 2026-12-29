@@ -127,17 +127,18 @@ describe('AUUID', () => {
 
 describe('theme', () => {
   afterEach(() => vi.unstubAllGlobals());
-  it('follows the computer until someone chooses, then keeps the choice', () => {
+  it('is light like Control Room until someone chooses, then keeps the choice', () => {
     localStorage.removeItem('biller-ai.theme');
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     TestBed.resetTestingModule();
     const theme = TestBed.inject(Theme);
-    expect([theme.name(), document.documentElement.dataset['theme']]).toEqual(['dark', 'dark']);
-    theme.toggle();
-    expect([theme.name(), document.documentElement.dataset['theme'], localStorage.getItem('biller-ai.theme')]).toEqual(['light', 'light', 'light']);
+    expect([theme.name(), document.documentElement.dataset['theme']]).toEqual(['light', 'light']);
     expect(document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content).toBe('#ffffff');
+    theme.toggle();
+    expect([theme.name(), document.documentElement.dataset['theme'], localStorage.getItem('biller-ai.theme')]).toEqual(['dark', 'dark', 'dark']);
     TestBed.resetTestingModule();
-    expect(TestBed.inject(Theme).name()).toBe('light');
+    expect(TestBed.inject(Theme).name()).toBe('dark');
+    localStorage.removeItem('biller-ai.theme');
   });
 });
 

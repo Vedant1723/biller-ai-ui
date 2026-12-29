@@ -4,9 +4,9 @@ Angular interface for Biller AI. It only talks to the backend over HTTP, and can
 
 There is one box for everything. Choose what to look for (templates, partners, billers, routes or pass-throughs) and type a part of the name. Paste what
 a partner sent, and the templates are built and tested at once. Drop a document, and every API in it is built. Or say what you need: `disable demo
-power in Kenya`. **New**, at the top, creates a template, biller, route or pass-through.
+power in Kenya`. The menu on the left creates a flow template, biller, route or pass-through, and opens everything else.
 
-Two colours run through every page: **blue is ours, plum is the partner's**. In a table, a picker, a template or an output, the colour says whose
+It follows the look of the Control Room: the same header, menu on the left, underlined fields, raised buttons and cards. Two more colours run through every page: **blue is ours, plum is the partner's**. In a table, a picker, a template or an output, the colour says whose
 field it is. Green, amber and red only say that something works, needs a look or is broken.
 
 ## Run it locally
@@ -61,12 +61,12 @@ Templates and partners are found in every country at once. Billers, routes and p
 it at the top, or press its button. A whole name can be opened directly. A **partner** opens as a table of its APIs and countries, and shows where one is
 missing.
 
-**The control room** shows every partner in every country at a glance. Each lamp is one API, always in the same place: green is live, amber is worth a look,
+**All partners** shows every partner in every country at a glance. Each lamp is one API, always in the same place: green is live, amber is worth a look,
 hollow is switched off. A click on a partner opens it. A click on an empty place opens it with that country, and one button puts everything it has there.
 Below stands what was changed last, and by whom.
 
 **A new partner.** Paste a sample into the box: JSON, XML, ISO lines or cURL, the request, the reply or both. Nothing has to be chosen first.
-**New**, **Template** is the same as a form, for someone who wants to name the partner and the country first, or to enter our side by hand.
+**Flow Template**, in the menu on the left, is the same as a form, for someone who wants to name the partner and the country first, or to enter our side by hand.
 
 - It picks the standard API on our side, matches the fields, works out formats (dates, country codes, decimals, cents), and runs the templates.
   A reply gets rules, so that SUCCESS is only said when the partner said so.
@@ -77,39 +77,46 @@ Below stands what was changed last, and by whom.
   changed. When it is none of them, enter our request and our response in the same place. The whole sample of a flow template, with headers, works too.
   **Add headers** has a place for the headers and the additional properties that come with our request.
 - Every sample can be pasted, dropped into its box, or opened from a file.
-- **Details** is the first page of every template. It has the flow name, the tenant, the domain and the endpoint, filled from the document and the country, and all of them can be changed.
-  Below stand **Request Transformation** and **Response Transformation**, which open the FreeMarker editors, the tests of each side, and every other field of the flow template.
-- **From nothing** starts an empty template, for someone who adds its fields by hand.
-- **Run tests** tries both sides, and each can be tested on its own. **Save to Sculpt** is off until they pass, and after every change until they pass again.
-- **Save to Sculpt** asks who the partner is, and names the template the way your live ones are named. Address, method and headers come from the
-  cURL. For a live template it shows the lines that change.
+- **Start empty** begins a template without samples, for someone who adds its fields by hand.
 
-**A live template.** Type a part of its name and press Enter. It opens as a table with its real mapping and its live output, whoever wrote it.
-A change touches one expression and nothing else, and a template that cannot be shown as a table can be edited as code. **Details** shows
-the whole record as Sculpt keeps it. Everything in it can be changed, except what Sculpt sets itself. Keys stay hidden, and can be replaced. **JSON** is the same record as one raw JSON, to
-look at, to copy, and to change in one go. What is typed there waits until **Use these changes** or **Save to Sculpt**.
+**The flow template page** is the one place for a template, new or live. It is laid out like the form of the Control Room: the fields of the flow template,
+the connection details, the contract it came from, and one button for each of the four transformations: request, response, URL and header. A button is
+green when there is something in it. **Other fields** has the rest of the record. Everything else opens as a window over this page:
 
-- **Test** tries it with an input of your own, or with inputs that are worth trying: without a field, with quotes in a name, with an amount of seven digits,
+- **Edit … Transformation** has the FreeMarker Editor, the Payload, the Response, the Ideal Response and the Response Diff side by side. **Test** (Ctrl Enter)
+  runs the template with the payload, marks the line of a mistake and says what is wrong. **Submit** keeps everything in the flow template, **Cancel** closes it
+  without what was done there, and **Reset** goes back to how it was when it was opened. The diff compares the fields: another value is shown, and is no mistake.
+- **Field mapping**, in the same window, is the template as a list of fields, and **Test cases** has your own cases and inputs that are worth trying.
+- The payload of a request has our request, its headers and its additional properties in one text, the way Sculpt keeps them. For a response, **Failed reply**
+  is a second payload: what the partner answers when it refuses. Sculpt has no ideal response for the URL and the headers, so there it is only compared.
+- **raw conf** is the whole record as Sculpt keeps it, in one text, to look at, to copy, and to change in one go. Keys stay hidden, and can be replaced.
+- **Create** and **Update** run the tests of both sides first, and go on to the save window only when they pass. It asks who the partner is, names the template
+  the way your live ones are named, and shows the lines that change for a live one.
+
+**A live template.** Type a part of its name and press Enter. It opens on the same page with its real values, whoever wrote it. In its mapping, a change touches one
+expression and nothing else, and a template that cannot be shown as a list can be edited as code.
+
+- **Test cases** try it with an input of your own, or with inputs that are worth trying: without a field, with quotes in a name, with an amount of seven digits,
   with an empty list, with another result code. Each says what comes out and whether that is right. **Fix all** puts everything right that it knows a change
   for, as one step that can be undone. Nothing is saved or sent to the partner by a test. It works for a new template as well. **As one JSON** shows the
   request with its headers and additional properties the way Sculpt keeps them, in one text.
-- **What is wrong in it is said above the table,** with one button that puts it right: a status that is always SUCCESS, a field name with a typing error,
+- **What is wrong in it is said on the page and above its fields,** with one button that puts it right: a status that is always SUCCESS, a field name with a typing error,
   `$body.x` without braces, a password in the template.
 - **The same change elsewhere.** When the partner is live in other countries, the save window offers the same change there, ready to look at.
   One click saves all of them. Where the template differs, it says how, and leaves it alone.
-- **Replicate**, at the top or on a template, puts templates into one country, several, or all of them. Search for the templates and choose one, several or
+- **Replicate**, in the menu on the left or under the three dots of a template, puts templates into one country, several, or all of them. Search for the templates and choose one, several or
   everything that was found, up to 20 at once. Each copy is a line that can be opened: its name, address, method, headers, tenant and texts, or the whole
   record as **JSON**. Currency, dialling code and country are changed already, and the address and keys come from another template of the partner in that
   country, when there is one. What needs a look says so. What is live there already stays as it is, unless you say *Replace it*. One button saves all of
   them, and one that fails says why and can be tried again. It also makes a copy with another name in the same country.
-- **History**, in the menu with the three dots, shows every change that was saved from here: when, by whom, and line by line. **Go back to before this**
+- **Versions** shows every change that was saved from here: when, by whom, and line by line. **Go back to before this**
   brings that version back as a change that you look at and save. Billers, routes and pass-throughs have the same, and so has **Activity**.
 
 | To do this | Do that |
 |---|---|
 | Change what fills a field | Click the line, then the field. Typing finds one, or becomes a fixed value |
 | Write it another way | Click the line, then for example *starting with +254* or *written as 22/12/2026* |
-| See what fills what as a picture | **Lines**, above the table on the right. A click on each side connects two fields |
+| See what fills what as a picture | **Lines**, at the top right of the window. A click on each side connects two fields |
 | Use a condition, the time of sending or a text with fields | Click the line, then *a condition*, *the time it is sent* or *a text with fields* |
 | Add a field | **Add a field** below the table, or the plus beside a group. `address.city` makes the group too |
 | Add a group or a list, also inside another one | **Add a group** or **Add a list** below the table, and choose what it stands *Inside* |
@@ -119,7 +126,7 @@ look at, to copy, and to change in one go. What is typed there waits until **Use
 | Stop a wrong input | **Add a check** below the table: required, a number of characters, a smallest or largest amount, one of a few values, a pattern |
 | Say it instead | Write it above the table: `send the date as 22/12/2026`, `status is SUCCESS when responseCode is 00, otherwise FAILED`, `remove remarks` |
 | Ask about it | Write a question in the same box: `why is status FAILED?`, `what happens when email is missing?`, `is anything wrong with it?`, `what does ?c do?`. What is wrong comes with a button that puts it right |
-| Edit the code or a sample | Use the tabs on the right. The table follows while you type |
+| Edit the code or a sample | **FreeMarker Editor**, in the same window. **Test** shows what comes out |
 | Go back | **Undo** in the message, or Ctrl+Z |
 
 **Billers, routes and pass-throughs.** A biller opens with everything it calls: APIs in the order of a payment, their pass-throughs and templates, and
@@ -203,7 +210,8 @@ npm run build
 - `src/app/core` has no look: `api.ts` (every call), `works.ts` (transformations, undo, keeping them in the browser), `records.ts` (billers, routes, changes
   before they are saved), `partners.ts` (documents), `nav.ts` (the address after `#`), `text.ts` (names and states in words).
 - `src/app/pages` has one file per page, and `src/app/ui` the parts they share: `box.ts` (the one box), `table.ts`, `field.ts` and `rule.ts` (fields and how
-  they are changed), `pane.ts` (output and texts), `pick.ts` (finding templates to replicate), `form.ts` (a new record), `settings.ts` (every field of a flow template),
+  they are changed), `details.ts` (the form of a flow template), `popup.ts` (a large window over the page), `transformation.ts` (the window of one
+  transformation: editor, payload, response, ideal and diff), `pick.ts` (finding templates to replicate), `form.ts` (a new record), `settings.ts` (every field of a flow template),
   `raw.ts` and `json.ts` (a record as JSON), `tree.ts` (an object or a list, at any depth), `connect.ts` (an API of a biller), `save.ts` and `review.ts`
   (the last look before saving), `dialog.ts` (the window that these share).
 - The backend reads and writes templates. The page never parses one: it sends the whole text and gets the table, the output and the checks back.
@@ -212,6 +220,6 @@ npm run build
 
 - **Colours** are CSS variables at the top of `src/styles.css`, one set for light and one for dark. Components use only these. Every text colour meets the
   4.5:1 WCAG contrast minimum on every surface it stands on.
-- The theme follows the computer until someone chooses one in the menu at the top right. The choice is kept on the device.
+- It is light like the Control Room until someone chooses the dark theme under **Profile**. The choice is kept on the device.
   `public/theme.js` applies it before the page draws. It is a separate file because the content security policy in `nginx.conf` does not allow inline scripts.
 - Motion only answers what someone did, and is off for people who asked their computer for less of it.

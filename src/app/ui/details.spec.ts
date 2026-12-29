@@ -10,8 +10,8 @@ import { Session } from '../core/session';
 import { Work, Works } from '../core/works';
 import { WorkPage } from '../pages/work';
 import { cut, whole } from './details';
-import { lineOf } from './pane';
-import { ANSWERS } from './testing';
+import { ANSWERS, toTransformation } from './testing';
+import { lineOf } from './transformation';
 
 const row = (target_field: string, more: Partial<Row> = {}): Row => ({ target_field, source_field: 'x', kind: 'field', value: '1', sample: '1', input: '1', reason: '', confidence: 1, line: 1, ...more });
 const view = (direction: 'REQUEST' | 'RESPONSE', more: Partial<View> = {}): View => ({
@@ -96,10 +96,12 @@ describe('the line of a mistake', () => {
 describe('the details of a template', () => {
   const names = { name: 'savings-bank-ug-ProcessTxn', others: ['savings-bank-ug-WalletToBank'], like: 'acacia-ke-ProcessTxn', why: 'Named like acacia-ke-ProcessTxn, which is live' };
 
-  it('come first, with a name, the country, the domain and a way into both transformations', async () => {
+  it('come first, with a name, the country, the domain and a way into all four transformations', async () => {
     const ui = await show({ name: async () => names }, work(both(), { title: 'Wallet to bank', says: 'Credits the account.' }));
-    expect([ui.find('.sides [aria-selected=true]').textContent!.trim(), value(ui, '#set-flowName'), value(ui, '#set-tenantId'), value(ui, '#set-domain'), value(ui, '#set-path'), value(ui, '#set-httpMethod')]).toEqual(['Details', 'savings-bank-ug-ProcessTxn', 'UG', 'https://uat.bank.example', '/pay', 'POST']);
-    expect(ui.text('.go')).toEqual(['Request Transformation', 'Response Transformation']);
+    expect([ui.text('h1')[0], value(ui, '#set-flowName'), value(ui, '#set-tenantId'), value(ui, '#set-domain'), value(ui, '#set-path'), value(ui, '#set-httpMethod')]).toEqual(['Flow Template', 'savings-bank-ug-ProcessTxn', 'UG', 'https://uat.bank.example', '/pay', 'POST']);
+    expect(ui.text('.go .btn')).toEqual(['Edit Request Transformation', 'Edit Response Transformation', 'Edit URL Transformation', 'Edit Header Transformation']);
+    // Green is what has something in it.
+    expect(ui.text('.go .main')).toHaveLength(3);
     expect(api['name'].mock.calls).toEqual([[{ partner: 'Savings Bank', opco: 'UG', api: '', title: 'Wallet to bank', about: 'Credits the account.', url: 'https://uat.bank.example/pay', taken: [] }]]);
     // One click takes the other name, and a name that someone wrote is not made again.
     await ui.click('.hint .link', 'WalletToBank');
@@ -119,77 +121,78 @@ describe('the details of a template', () => {
   it('show what is worth a look in a live template, and lead to it', async () => {
     const live = { live: { id: 'bank-ug-Pay', tenantId: 'UG' }, record: { status: 'ENABLED' }, name: 'bank-ug-Pay', found: [{ side: 'response', kind: 'reference', field: 'status', text: 'status is always SUCCESS, whatever the partner answers', fix: null }] };
     const ui = await show({}, work(both(), live as never));
-    expect(ui.text('.side .remark')).toEqual(['status is always SUCCESS, whatever the partner answers']);
-    await ui.click('.side .remark');
-    expect([ui.find('.sides [aria-selected=true]').textContent!.trim().slice(0, 8), ui.text('.how [aria-pressed=true]')]).toEqual(['Response', ['List']]);
+    expect(ui.text('.about .remark')).toEqual(['status is always SUCCESS, whatever the partner answers']);
+    await ui.click('.about .remark');
+    expect([ui.text('app-popup h2'), ui.text('app-popup [aria-selected=true]'), ui.text('.how [aria-pressed=true]')]).toEqual([['Response Transformation'], ['Field mapping'], ['List']]);
   });
 
-  it('open each transformation in its FreeMarker editor, with the output beside it', async () => {
+  it('say where a contract is uploaded, and lead back to the one it came from', async () => {
     const ui = await show({}, work(both()));
-    await ui.click('.go', 'Response');
-    expect([ui.find('.sides [aria-selected=true]').textContent!.trim().slice(0, 8), ui.text('.how [aria-pressed=true]'), ui.text('.write h2'), ui.root.querySelectorAll('app-pane').length]).toEqual(['Response', ['FreeMarker'], ['FreeMarker template'], 2]);
-    const box = ui.find<HTMLTextAreaElement>('.write textarea');
-    box.setSelectionRange(0, 1);
-    await ui.click('.put .chip', '?has_content');
-    expect(ui.find<HTMLTextAreaElement>('.write textarea').value).toBe('(T)?has_content');
-    await ui.settle(600);
-    expect(now().sides.response!.view.template).toBe('(T)?has_content');
+    expect([ui.text('.step h3'), ui.text('.contract')]).toEqual([['Upload API Contracts', 'Configure Transformation Templates'], ['Upload a contract']]);
   });
 });
 
 describe('saving to Sculpt', () => {
   const run = (wrong: string[] = []) => async (part: View, inputs: TestInput[] = []) =>
     inputs.length ? { inputs: [], runs: inputs.map(({ id }) => ({ id, status: wrong.includes(part.direction + id) ? 'failed' : 'passed', ok: !wrong.includes(part.direction + id), said: wrong.includes(part.direction + id) ? 'status is still SUCCESS' : 'Works', error: '', output: '{}', fixes: [] })) } : ANSWERS.test(part);
-  const save = (ui: Awaited<ReturnType<typeof show>>) => ui.find<HTMLButtonElement>('.acts .main').disabled;
+  const disabled = (ui: Awaited<ReturnType<typeof show>>) => ui.find<HTMLButtonElement>('.save').disabled;
+  const saving = (ui: Awaited<ReturnType<typeof show>>) => !!ui.root.querySelector('app-save');
+  const tested = (ui: Awaited<ReturnType<typeof show>>) => ui.text('.about > p').map((said) => said.replace(/.*(Tests passed|Tests failed|Not tested yet|Changed since it was tested).*/, '$1'));
+  const drafts = { draftTemplate: async () => ({ changes: [], missing: [], warnings: [], lines: {} }) };
 
-  it('waits until both sides pass, and again after every change', async () => {
-    const ui = await show({ test: run(), draftTemplate: async () => ({ changes: [], missing: [], warnings: [], lines: {} }) }, work(both()));
-    expect([save(ui), ui.text('.acts .run'), ui.text('.side .none')]).toEqual([true, ['Run tests'], ['Not tested yet.', 'Not tested yet.']]);
-    // Each side can be tested on its own.
-    await ui.click('.foot .btn', 'Test the request');
-    expect([save(ui), ui.text('.checks li'), ui.desk.toast()!.text]).toEqual([true, ['Works with the sample', 'Writes valid JSON'], 'The request passes its tests. The response still has to.']);
-    await ui.click('.acts .run');
-    expect([save(ui), ui.text('.acts .passed'), ui.text('.checks li').slice(2)]).toEqual([false, ['Tests passed'], ['Works with the sample', 'Writes valid JSON', 'A failed reply is no success']]);
-    // Any change of a template asks for a new test, and taking it back does not.
+  it('runs the tests of both sides first, and only again after a change', async () => {
+    const ui = await show({ test: run(), ...drafts }, work(both()));
+    expect([ui.text('.save'), tested(ui)]).toEqual([['Create'], ['Not tested yet', 'Not tested yet']]);
+    await ui.click('.save');
+    expect([saving(ui), tested(ui)]).toEqual([true, ['Tests passed', 'Tests passed']]);
+    const ran = api['test'].mock.calls.length;
+    await ui.click('app-save .btn', 'Cancel');
+    await ui.click('.save');
+    expect([saving(ui), api['test'].mock.calls.length]).toEqual([true, ran]);
+    await ui.click('app-save .btn', 'Cancel');
     await TestBed.inject(Works).edit(now(), 'request', { template: 'OTHER' });
     await ui.settle();
-    expect([save(ui), ui.text('.side .none')]).toEqual([true, ['It changed after the last test, so test it again.']]);
+    expect(tested(ui)).toEqual(['Changed since it was tested', 'Tests passed']);
     TestBed.inject(Works).undo(now().id, 'request');
     await ui.settle();
-    expect(save(ui)).toBe(false);
+    expect(tested(ui)).toEqual(['Tests passed', 'Tests passed']);
   });
 
-  it('says what is wrong when a test does not pass', async () => {
-    const ui = await show({ test: run(['RESPONSEfailure']) }, work(both()));
-    await ui.click('.acts .run');
-    expect([save(ui), ui.text('.checks .bad'), ui.desk.toast()!.text, ui.desk.toast()!.tone]).toEqual([true, ['A failed reply is no success status is still SUCCESS'], 'The response does not pass. A failed reply is no success: status is still SUCCESS', 'bad']);
+  it('is not possible when a test does not pass, and says what is wrong', async () => {
+    const ui = await show({ test: run(['RESPONSEfailure']), ...drafts }, work(both()));
+    await ui.click('.save');
+    expect([saving(ui), tested(ui), ui.text('.checks li'), ui.desk.toast()!.tone]).toEqual([false, ['Tests passed', 'Tests failed'], ['A failed reply is no success: status is still SUCCESS'], 'bad']);
+    expect(ui.desk.toast()!.text).toBe('The response does not pass its tests, so nothing is saved. A failed reply is no success: status is still SUCCESS');
     expect(api['test'].mock.calls.at(-1)![1].at(-1)).toMatchObject({ id: 'failure', source: '{"code":"91"}', expect: { kind: 'failure', field: 'status', good: 'SUCCESS' }, required: true });
+    // One click shows it among the test cases.
+    ui.desk.toast()!.action!.run();
+    await ui.settle();
+    expect([ui.text('app-popup h2'), ui.text('app-popup [aria-selected=true]')]).toEqual([['Response Transformation'], ['Test cases']]);
   });
 
   it('counts the test cases that someone wrote, and not the other inputs worth trying', async () => {
     const test = async (_: View, inputs: TestInput[] = []) => (inputs.length ? { inputs: [], runs: inputs.map(({ id }) => ({ id, status: 'passed', ok: id !== '1' && id !== 'c1', said: 'no', error: '', output: '', fixes: [] })) } : { inputs: [{ id: '0', name: 'The sample', required: true }, { id: '1', name: 'Without a' }], runs: [] });
-    localStorage.clear();
-    const ui = await show({ test }, work({ request: view('REQUEST') }));
-    await ui.click('.acts .run');
-    expect([save(ui), ui.text('.checks li').at(-1)]).toEqual([false, '1 other input, such as missing fields and quotes 1 to look at']);
+    const ui = await show({ test, ...drafts }, work({ request: view('REQUEST') }));
+    await ui.click('.save');
+    expect(saving(ui)).toBe(true);
+    await ui.click('app-save .btn', 'Cancel');
     const { Cases } = await import('../core/cases');
     TestBed.inject(Cases).set(now(), 'request', [{ id: 'c1', name: 'Mine', source: '{}', headers: {}, properties: {}, expect: { kind: 'own', checks: [] } }]);
     await ui.settle();
-    expect(save(ui)).toBe(true);
-    await ui.click('.acts .run');
-    expect([save(ui), ui.text('.checks .bad')]).toEqual([true, ['Mine no']]);
+    await ui.click('.save');
+    expect([saving(ui), ui.text('.checks li')]).toEqual([false, ['Mine: no']]);
   });
 
   it('asks only for tests of what changed in a live template', async () => {
     const live = { live: { id: 'bank-ug-Pay', tenantId: 'UG' }, record: { url: 'https://uat.bank.example/pay', httpMethod: 'POST', status: 'ENABLED' }, name: 'bank-ug-Pay' };
     const ui = await show({ test: run() }, work(both(), live));
-    expect([ui.text('.acts .main'), ui.text('.side .none'), ui.root.querySelector('.acts .run')]).toEqual([['Saved in Sculpt'], ['It is as it is live.', 'It is as it is live.'], null]);
+    expect([ui.text('.save'), disabled(ui), TestBed.inject(Proofs).open(now())]).toEqual([['Update'], true, []]);
     // Another status is no change of a template.
     await ui.put('#set-status', 'DISABLED');
-    expect([save(ui), ui.root.querySelector('.acts .run')]).toEqual([false, null]);
+    expect([disabled(ui), TestBed.inject(Proofs).open(now())]).toEqual([false, []]);
     await TestBed.inject(Works).edit(now(), 'response', { template: 'NEW' });
     await ui.settle();
-    expect([save(ui), TestBed.inject(Proofs).open(now())]).toEqual([true, ['response']]);
+    expect(TestBed.inject(Proofs).open(now())).toEqual(['response']);
   });
 });
 
@@ -210,12 +213,12 @@ describe('a document with one API', () => {
     await TestBed.inject(Partners).read(new File(['x'], 'a.pdf'));
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     await ui.settle();
-    expect(ui.text('.side .say')).toEqual(['It could not be built. It is a list.']);
+    expect(ui.text('.step .say p')).toEqual(['It could not be built. It is a list.']);
     whole = true;
-    await ui.click('.side .btn', 'Build it again');
+    await ui.click('.step .btn', 'Build it again');
     await ui.settle(5);
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     await ui.settle();
-    expect([ui.text('.side .say'), ui.text('.go'), Object.keys(now().sides)]).toEqual([[], ['Request Transformation', 'Response Transformation'], ['request', 'response']]);
+    expect([ui.text('.step .say p'), Object.keys(now().sides)]).toEqual([[], ['request', 'response']]);
   });
 });

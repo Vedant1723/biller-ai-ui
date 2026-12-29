@@ -136,8 +136,8 @@ export function prettyXml(text: string): string {
 
 /** JSON.parse rounds numbers with many digits, such as an account number. In between they are texts, so that every digit stays. */
 const LONG = /"(?:\\.|[^"\\])*"|-?\d[\d.eE+-]{15,}/g;
-const exactly = (text: string) => JSON.parse(text.replace(LONG, (token) => (token.startsWith('"') ? token : `"\\u0000${token}"`))) as unknown;
-const written = (value: unknown) => JSON.stringify(value, null, 2).replace(/"\\u0000([^"]*)"/g, '$1');
+export const exactly = (text: string) => JSON.parse(text.replace(LONG, (token) => (token.startsWith('"') ? token : `"\\u0000${token}"`))) as unknown;
+export const written = (value: unknown) => JSON.stringify(value, null, 2).replace(/"\\u0000([^"]*)"/g, '$1');
 
 /** A request with its headers and additional properties, the way Sculpt keeps a sample, taken apart. Anything else is the request itself. */
 export function unwrap(text: string): { source: string; headers: Json; properties: Json } {

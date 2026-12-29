@@ -40,7 +40,7 @@ const text = (payload: unknown) => (typeof payload === 'string' ? payload : JSON
     </form>
   `,
   styles: `
-    :host { display: grid; gap: 1rem; } .tabs { justify-self: start; flex-wrap: wrap; } .tabs app-icon { width: 1rem; height: 1rem; } form { display: grid; gap: 1rem; } .row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; } label { display: grid; gap: .25rem; font-weight: 560; } label :is(input, select) { font-weight: 400; } .result input { width: 9rem; }
+    :host { display: grid; gap: 1rem; } .tabs { justify-self: start; flex-wrap: wrap; } .tabs app-icon { width: 1rem; height: 1rem; } form { display: grid; gap: 1rem; } .row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; } label { display: grid; gap: .25rem; font-weight: 500; } label :is(input, select) { font-weight: 400; } .result input { width: 9rem; }
     .two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; } .two > div { min-width: 0; } h3 { margin-bottom: .375rem; } app-code { height: 24rem; } .bad { color: var(--bad); font-size: .875rem; margin-top: .375rem; }
     @media (max-width: 720px) { .two { grid-template-columns: 1fr; } app-code { height: 16rem; } }
   `,

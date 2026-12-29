@@ -22,7 +22,7 @@ import { Icon } from './icon';
   styles: `
     :host { display: block; padding: .625rem .5rem .75rem 1rem; border-bottom: 1px solid var(--line); background: var(--paper); overflow-wrap: anywhere; }
     header { display: flex; align-items: center; gap: .5rem; } header b { flex: 1; font-weight: 600; } li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; padding: .1875rem .5rem .1875rem 0; } li p { flex: 1 1 16rem; } li.bad p { color: var(--bad); } li .btn { min-height: 1.875rem; } small { margin-left: .5rem; font-size: .8125rem; color: var(--muted); }
-    code { display: block; margin: .375rem .5rem .5rem 0; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--card); white-space: pre-wrap; } .about { padding: .25rem .5rem .25rem 0; } .about b { font-weight: 600; } .gives { color: var(--muted); font-size: .8125rem; white-space: pre-wrap; } .gives span { color: var(--ink); }
+    code { display: block; margin: .375rem .5rem .5rem 0; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: var(--round); background: var(--card); white-space: pre-wrap; } .about { padding: .25rem .5rem .25rem 0; } .about b { font-weight: 600; } .gives { color: var(--muted); font-size: .8125rem; white-space: pre-wrap; } .gives span { color: var(--ink); }
   `,
 })
 export class AnswerCard {

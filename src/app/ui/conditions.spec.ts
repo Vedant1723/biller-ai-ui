@@ -260,7 +260,7 @@ describe('test cases of your own', () => {
   const test = (say: (one: Input) => object = () => ({})) => vi.fn(async (_: View, inputs?: Input[]) => (inputs?.length ? { inputs: [], runs: inputs.map((i) => ({ id: i.id, status: 'passed', ok: true, said: 'Works', error: '', output: '{"status":"SUCCESS"}', values: { status: 'SUCCESS', ref: null }, fixes: [], ...say(i) })) } : { inputs: [{ id: '0', name: 'The sample', source: '{"code":"00"}', headers: {}, properties: {}, expect: {} }], runs: [] }));
   const open = async (run = test(), before = work(view())) => {
     const ui = await show(WorkPage, { test: run }, before);
-    await ui.click('.sides [role=tab]', 'Test');
+    await ui.click('app-popup [role=tab]', 'Test cases');
     await ui.settle(5);
     return ui;
   };
@@ -269,7 +269,7 @@ describe('test cases of your own', () => {
     const run = test();
     const ui = await open(run);
     await ui.put('HTTP status of the answer', '502');
-    await ui.click('.in .main');
+    await ui.click('.in .btn');
     expect(run.mock.lastCall![1]![0].properties).toEqual({ httpStatusCode: 502 });
     await ui.click('.keep .btn', 'Keep it as a test case');
     await ui.put('Name of this test case', 'Gateway error', 'change');

@@ -10,7 +10,7 @@ import { pieces } from '../core/text';
 import { Work, Works } from '../core/works';
 import { ReplicatePage } from '../pages/replicate';
 import { WorkPage } from '../pages/work';
-import { ANSWERS, toItsFields } from './testing';
+import { ANSWERS, toItsFields, toTransformation } from './testing';
 import { Save } from './save';
 
 const CODE = '<#assign body=JsonUtils.getJsonAsMap(input)>https://api.zuku.example/c/${body.request.ref}?type=WATER';
@@ -86,9 +86,11 @@ describe('a URL that is filled when it is called', () => {
     const ui = await show(WorkPage, {}, work({ request: asks(), response: answers() }));
     expect([ui.text('.whole span')[0], ui.text('.whole i'), ui.text('.whole b')]).toEqual([PEOPLE, ['{ref}'], ['GET']]);
     expect(ui.text('app-table .line .name')).toEqual(['ref', 'type']);
-    expect([ui.text('.title p span.mono')[0], ui.text('app-table .nothing')]).toEqual([`GET ${PEOPLE}`, ['It sends no message. Everything that it asks is in the URL.']]);
+    expect(ui.text('app-table .nothing')).toEqual(['It sends no message. Everything that it asks is in the URL.']);
     // What is called with the sample, and that nothing else is sent.
-    expect([ui.text('app-pane .call'), ui.text('app-pane .note')]).toEqual([['GEThttps://api.zuku.example/c/12?type=WATER'], ['No message is sent with it.']]);
+    await ui.click('app-popup [role=tab]', 'FreeMarker Editor');
+    expect([ui.text('.response .call'), ui.text('.response .note'), ui.text('.code .note')]).toEqual([['GEThttps://api.zuku.example/c/12?type=WATER'], ['No message is sent with it.'], ['There is no request template, because no message is sent with this call.']]);
+    await ui.click('app-popup [role=tab]', 'Field mapping');
     await ui.click('app-table .line', 'ref');
     // A part of the path has no name that is sent, and the path cannot do without it.
     expect(ui.text('app-field footer')).toEqual([]);
@@ -127,13 +129,14 @@ describe('a URL that is filled when it is called', () => {
     expect(first().url).toBe(CODE);
   });
 
-  it('shows its code beside the template, and says when there is no message to write', async () => {
+  it('has an editor of its own, and what is submitted there counts', async () => {
     const open = vi.fn(async (given: Part) => asks({ url: given.url, pattern: 'x' }));
     const ui = await show(WorkPage, { open }, work({ request: asks() }));
-    await ui.click('app-pane [role=tab]', 'Template');
-    expect([ui.find<HTMLTextAreaElement>('[aria-label="URL as a template"]').value, ui.text('app-pane .note')]).toEqual([CODE, ['There is no request template, because no message is sent with this call.']]);
-    await ui.type('[aria-label="URL as a template"]', CODE + '&y=2', 'input', 600);
-    expect([open.mock.lastCall![0].url, first().url]).toEqual([CODE + '&y=2', CODE + '&y=2']);
+    await toTransformation(ui.root, ui.settle, 'URL');
+    expect([ui.text('app-popup h2'), ui.find<HTMLTextAreaElement>('.code textarea').value, ui.text('.response .call')]).toEqual([['URL Transformation'], CODE, ['GEThttps://api.zuku.example/c/12?type=WATER']]);
+    await ui.type('.code textarea', CODE + '&y=2');
+    await ui.click('.submit');
+    expect([open.mock.lastCall![0].url, first().url, ui.root.querySelector('app-popup')]).toEqual([CODE + '&y=2', CODE + '&y=2', null]);
   });
 
   it('is saved with the template, line by line, and another one can be entered there', async () => {

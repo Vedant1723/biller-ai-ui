@@ -14,7 +14,7 @@ import { Icon } from './icon';
     @if (says() !== null) { <p>{{ failed() || says() }}</p> }
   `,
   styles: `
-    :host { display: block; min-width: 0; } .head { display: flex; align-items: center; gap: .375rem; min-height: 1.75rem; margin-bottom: .1875rem; } label { flex: 1; font-weight: 560; color: var(--voice, inherit); } .ico { color: var(--muted); }
+    :host { display: block; min-width: 0; } .head { display: flex; align-items: center; gap: .375rem; min-height: 1.75rem; margin-bottom: .1875rem; } label { flex: 1; font-weight: 500; color: var(--voice, inherit); } .ico { color: var(--muted); }
     textarea { width: 100%; resize: vertical; } :host(.over) textarea { border-color: var(--ink) !important; background: var(--hover); } p { min-height: 1.3125rem; margin-top: .125rem; color: var(--muted); font-size: .875rem; }
   `,
 })

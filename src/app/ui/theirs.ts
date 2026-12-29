@@ -18,7 +18,7 @@ import { Icon } from './icon';
     }
   `,
   styles: `
-    :host { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .75rem; } section { display: flex; flex-direction: column; min-width: 0; max-height: 19rem; overflow: hidden; border: 1px solid var(--line); border-radius: .625rem; } header { flex: none; display: flex; align-items: center; min-height: 2.25rem; padding: 0 .375rem 0 1rem; border-bottom: 1px solid var(--line); } h3 { flex: 1; font-size: .875rem; color: var(--theirs); } .kind { margin-right: .5rem; font-size: .8125rem; color: var(--muted); } .ico { color: var(--muted); } app-code { flex: 1 1 auto; } p { padding: .625rem 1rem; color: var(--muted); }
+    :host { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .75rem; } section { display: flex; flex-direction: column; min-width: 0; max-height: 19rem; overflow: hidden; border: 1px solid var(--line); border-radius: var(--round); } header { flex: none; display: flex; align-items: center; min-height: 2.25rem; padding: 0 .375rem 0 1rem; border-bottom: 1px solid var(--line); } h3 { flex: 1; font-size: .875rem; color: var(--theirs); } .kind { margin-right: .5rem; font-size: .8125rem; color: var(--muted); } .ico { color: var(--muted); } app-code { flex: 1 1 auto; } p { padding: .625rem 1rem; color: var(--muted); }
   `,
 })
 export class Theirs {

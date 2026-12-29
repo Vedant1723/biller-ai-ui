@@ -24,7 +24,7 @@ import { Icon } from '../ui/icon';
     } @else if (problem()) { <div class="page"><h1>They could not be listed</h1><p class="muted">{{ problem() }}</p></div> }
   `,
   styles: `
-    .page { display: grid; gap: 1rem; max-width: 66rem; align-content: start; } header { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; } header p { color: var(--soft); margin-top: .1875rem; } h1 { overflow-wrap: anywhere; } .card { overflow: hidden; } li + li { border-top: 1px solid var(--line); } .none { padding: 1rem 1.25rem; color: var(--muted); }
+    .page { display: grid; gap: 1rem; align-content: start; } header { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; } header p { color: var(--soft); margin-top: .1875rem; } h1 { overflow-wrap: anywhere; } .card { overflow: hidden; } li + li { border-top: 1px solid var(--line); } .none { padding: 1rem 1.25rem; color: var(--muted); }
     li button { display: flex; align-items: center; gap: 1rem; width: 100%; padding: .75rem 1rem .75rem 1.25rem; } li button:hover { background: var(--hover); } li button:focus-visible { outline-offset: -2px; } li .mono { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } li app-icon { color: var(--muted); }
     @media (max-width: 720px) { header .grow { flex-basis: 100%; } li button { flex-wrap: wrap; gap: 0 1rem; } li .mono { order: 1; flex-basis: 80%; } li app-icon { margin-left: auto; } }
   `,

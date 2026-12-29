@@ -28,15 +28,15 @@ export class Theme {
     this.apply(name, true);
   }
 
-  /** What the person chose before, or else what the computer is set to. */
+  /** What the person chose before, or else light, as Control Room is. */
   private static first(): ThemeName {
     try {
       const saved = localStorage.getItem(THEME_KEY);
       if (saved === 'light' || saved === 'dark') return saved;
     } catch {
-      // Fall through to the computer's setting.
+      // Private browsing: light, too.
     }
-    return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    return 'light';
   }
 
   private apply(name: ThemeName, fade: boolean) {
@@ -53,6 +53,6 @@ export class Theme {
       meta.name = 'theme-color';
       document.head.append(meta);
     }
-    meta.content = name === 'light' ? '#ffffff' : '#181e25';
+    meta.content = name === 'light' ? '#ffffff' : '#212124';
   }
 }

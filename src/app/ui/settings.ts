@@ -23,20 +23,26 @@ const CHOICES: Record<string, string[]> = { status: ['ENABLED', 'DISABLED'], htt
 const other = (a: unknown, b: unknown) => JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
 const words = (type: unknown) => /^(JSON|XML|ISO)TO(JSON|XML|ISO)$/.exec(String(type ?? ''))?.slice(1).join(' to ') ?? '';
 
+/** Control Room asks for them. */
+export const MUST = ['namespace', 'connectionType', 'downstreamName', 'httpMethod', 'status', 'serviceNames'];
+
+const FORMAL: Record<string, string> = { application: 'Application Tags', namespace: 'Name Space', serviceNames: 'Service Name' };
+
 interface Setting { key: string; value: unknown; before: unknown; kind: 'text' | 'yes' | 'pick' | 'tree' | 'words' | 'fixed' | 'link'; edited: boolean; about: string }
 
 /** Every field of a flow template as Sculpt keeps it, whatever it is called. Nothing is left out: what the page does not know is shown as it is. */
 @Component({
   selector: 'app-settings',
   imports: [Tree],
+  host: { '[class.form]': '!!only().length' },
   template: `
-    <input #find class="find" type="text" placeholder="Find any of its {{ total() }} fields" aria-label="Find a field of the flow template" [value]="query()" (input)="query.set(find.value)" />
+    @if (!only().length) { <input #find class="find" type="text" placeholder="Find any of its {{ total() }} fields" aria-label="Find a field of the flow template" [value]="query()" (input)="query.set(find.value)" /> }
     @for (g of shown(); track g.name) {
       <section>
-        <h2>{{ g.name }}</h2>
+        @if (!only().length) { <h2>{{ g.name }}</h2> }
         @for (f of g.fields; track f.key) {
           <div class="field" [class.edited]="f.edited" [class.tall]="f.kind === 'tree'">
-            <label [attr.for]="f.kind === 'tree' ? null : 'set-' + f.key"><span>{{ nice(f.key) }}</span><small class="mono">{{ f.key }}</small></label>
+            <label [attr.for]="f.kind === 'tree' ? null : 'set-' + f.key"><span>{{ called(f.key) }}{{ must.includes(f.key) && only().length ? ' *' : '' }}</span><small class="mono">{{ f.key }}</small></label>
             <div>
               @switch (f.kind) {
                 @case ('yes') { <button type="button" class="yes" role="switch" [id]="'set-' + f.key" [attr.aria-checked]="!!f.value" (click)="changed.emit({ key: f.key, value: !f.value })"><i></i>{{ f.value ? 'Yes' : 'No' }}</button> }
@@ -58,10 +64,12 @@ interface Setting { key: string; value: unknown; before: unknown; kind: 'text' |
     } @empty { <p class="muted">No field matches “{{ query() }}”.</p> }
   `,
   styles: `
-    :host { display: grid; gap: 1.5rem; } .find { width: min(100%, 26rem); } h2 { margin-bottom: .25rem; } .field { display: grid; grid-template-columns: minmax(11rem, 15rem) minmax(0, 42rem); gap: .125rem 1.25rem; padding: .4375rem 0; border-top: 1px solid var(--line); } label { display: grid; align-content: start; padding-top: .25rem; font-weight: 560; } small { color: var(--muted); font-size: .75rem; font-weight: 400; overflow-wrap: anywhere; }
-    .field > div { min-width: 0; } .field > div > :is(input, select) { width: 100%; background: transparent; border-color: var(--line); } .field:hover > div > :is(input, select) { border-color: var(--line-strong); } .field > div > select { width: auto; min-width: 9rem; } .field > div > :is(input, select):focus { border-color: var(--ours); background: var(--card); }
-    .edited > div > :is(input, select) { background: var(--ours-soft) !important; } .was { font-size: .8125rem; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } output { display: block; padding: .4375rem 0; color: var(--muted); overflow-wrap: anywhere; } .link-line { display: flex; gap: .875rem; padding: .3125rem 0; }
-    .yes { display: inline-flex; align-items: center; gap: .625rem; min-height: 2.25rem; } .yes i { position: relative; width: 2.25rem; height: 1.3125rem; border-radius: 1rem; background: var(--line-strong); transition: background var(--quick); } .yes i::after { content: ''; position: absolute; top: .1875rem; left: .1875rem; width: .9375rem; height: .9375rem; border-radius: 50%; background: var(--card); transition: translate var(--quick); } .yes[aria-checked='true'] i { background: var(--ours); } .yes[aria-checked='true'] i::after { translate: .9375rem; }
+    :host { display: grid; gap: 1.5rem; } .find { width: min(100%, 26rem); } h2 { margin-bottom: .25rem; } .field { display: grid; grid-template-columns: minmax(11rem, 15rem) minmax(0, 42rem); gap: .125rem 1.25rem; padding: .4375rem 0; border-top: 1px solid var(--line); } label { display: grid; align-content: start; padding-top: .25rem; font-weight: 500; } small { color: var(--muted); font-size: .75rem; font-weight: 400; overflow-wrap: anywhere; }
+    .field > div { min-width: 0; } .field > div > :is(input, select) { width: 100%; background-color: transparent; border-color: var(--line); } .field:hover > div > :is(input, select) { border-color: var(--line-strong); } .field > div > select { width: auto; min-width: 9rem; } .field > div > :is(input, select):focus { border-color: var(--ours); background-color: var(--card); }
+    .edited > div > :is(input, select) { background-color: var(--ours-soft) !important; } .was { font-size: .8125rem; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } output { display: block; padding: .4375rem 0; color: var(--muted); overflow-wrap: anywhere; } .link-line { display: flex; gap: .875rem; padding: .3125rem 0; }
+    .yes { display: inline-flex; align-items: center; gap: .625rem; min-height: 2.25rem; } .yes i { position: relative; width: 2.25rem; height: 1.3125rem; border-radius: 1rem; background: var(--line-strong); transition: background var(--quick); } .yes i::after { content: ''; position: absolute; top: .1875rem; left: .1875rem; width: .9375rem; height: .9375rem; border-radius: 50%; background-color: var(--card); transition: translate var(--quick); } .yes[aria-checked='true'] i { background: var(--ours); } .yes[aria-checked='true'] i::after { translate: .9375rem; }
+    /* A few fields of a form: the name above the value, as in Control Room. */
+    :host(.form) { display: block; min-width: 0; } :host(.form) .field { display: block; padding: 0; border: 0; } :host(.form) label { display: block; padding: 0; color: var(--muted); font-size: .75rem; font-weight: 400; text-transform: capitalize; } :host(.form) small, :host(.form) .tall > label { display: none; } :host(.form) .mono { font: inherit; } :host(.form) .field > div > :is(input, select) { width: 100%; border-color: var(--line-strong); }
     @media (max-width: 720px) { .field { grid-template-columns: minmax(0, 1fr); } label { padding: 0; } }
   `,
 })
@@ -73,6 +81,9 @@ export class Settings {
   readonly fresh = input(false);
   /** Fields that the page shows somewhere else. */
   readonly skip = input<string[]>([]);
+  /** Only these, without their names in Sculpt and without a search. */
+  readonly only = input<string[]>([]);
+  protected readonly must = MUST;
   /** The templates and samples as they are on the page now. null: they have no place there yet. */
   readonly texts = input<Json | null>(null);
   readonly changed = output<{ key: string; value: unknown }>();
@@ -101,7 +112,7 @@ export class Settings {
       ...PARTS.filter(([, keys]) => texts || !keys.includes('requestTemplate')).map(([name, keys]) => ({ name, fields: keys.filter((key) => !skip.includes(key)).map(field) })),
       { name: 'More', fields: rest.filter((key) => !MANAGED.test(key)).map(field) },
       { name: 'Set by Sculpt', fields: fresh ? [] : rest.filter((key) => MANAGED.test(key)).map(field) },
-    ].filter((g) => g.fields.length);
+    ].map((g) => (this.only().length ? { ...g, fields: g.fields.filter((f) => this.only().includes(f.key)) } : g)).filter((g) => g.fields.length);
   });
   protected readonly total = computed(() => this.every().reduce((sum, g) => sum + g.fields.length, 0));
   protected readonly shown = computed(() => {
@@ -110,6 +121,10 @@ export class Settings {
     return this.every().map((g) => ({ ...g, fields: g.fields.filter((f) => said.every((w) => `${f.key} ${nice(f.key)} ${f.kind === 'link' ? '' : show(f.value)}`.toLowerCase().includes(w))) })).filter((g) => g.fields.length);
   });
 
+  /** In the form a field has the name that it has in Control Room. */
+  protected called(key: string) {
+    return (this.only().length && FORMAL[key]) || nice(key);
+  }
   protected text(value: unknown) {
     return show(value);
   }

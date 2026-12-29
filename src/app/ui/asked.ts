@@ -63,7 +63,7 @@ export const complete = (tests: Typed[]) => tests.every((t) => t.field && (alone
     }
   `,
   styles: `
-    :host { display: grid; gap: .4375rem; min-width: 0; } .line { display: flex; align-items: center; gap: .4375rem; min-width: 0; } .word { flex: none; width: 4.75rem; color: var(--soft); font-weight: 560; text-align: left; } .and { padding: .125rem 0; color: var(--ours); text-decoration: underline dotted; text-underline-offset: .2rem; } select { flex: 0 1 auto; max-width: 13rem; padding: .375rem .5rem !important; } .line > input { flex: 1 1 6rem; width: 6rem; min-width: 0; padding: .375rem .625rem !important; }
+    :host { display: grid; gap: .4375rem; min-width: 0; } .line { display: flex; align-items: center; gap: .4375rem; min-width: 0; } .word { flex: none; width: 4.75rem; color: var(--soft); font-weight: 500; text-align: left; } .and { padding: .125rem 0; color: var(--ours); text-decoration: underline dotted; text-underline-offset: .2rem; } select { flex: 0 1 auto; max-width: 13rem; padding: .375rem .5rem !important; } .line > input { flex: 1 1 6rem; width: 6rem; min-width: 0; padding: .375rem .625rem !important; }
     @media (max-width: 720px) { .line { flex-wrap: wrap; } .word { width: 100%; } .line > input, select { flex: 1 1 8rem; max-width: none; min-height: 2.75rem; } }
   `,
 })

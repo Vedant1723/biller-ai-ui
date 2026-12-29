@@ -13,11 +13,20 @@ export const ANSWERS = {
   create: async () => ({ body: {} }),
 };
 
-/** A template opens with its details. Most tests are about its fields, and take for granted that it passed its own tests: those have a spec of their own. */
+/** One of the four transformations, and a view in its window. */
+export async function toTransformation(root: HTMLElement, settle: () => Promise<void>, name = 'Request', view = '') {
+  const click = (selector: string, words: string) => [...root.querySelectorAll<HTMLElement>(selector)].find((e) => e.textContent!.includes(words))?.click();
+  click('app-transformation .cancel', '');
+  await settle();
+  click('.go .btn', `${name} Transformation`);
+  await settle();
+  if (view) click('app-popup [role=tab]', view);
+  await settle();
+}
+/** A template opens with its form. Most tests are about its fields, and take for granted that it passed its own tests: those have a spec of their own. */
 export async function toItsFields(root: HTMLElement, settle: () => Promise<void>) {
   vi.spyOn(TestBed.inject(Proofs), 'open').mockReturnValue([]);
   const side = TestBed.inject(Works).current()?.side;
   if (!side) return;
-  [...root.querySelectorAll<HTMLElement>('.sides [role=tab]')].find((tab) => tab.textContent!.trim().startsWith(side === 'request' ? 'Request' : 'Response'))?.click();
-  await settle();
+  await toTransformation(root, settle, side === 'request' ? 'Request' : 'Response', 'Field mapping');
 }

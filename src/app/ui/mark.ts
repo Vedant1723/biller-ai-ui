@@ -14,7 +14,7 @@ import { Brand } from '../core/brand';
     svg { width: var(--size); height: var(--size); fill: none; stroke: var(--ours); stroke-width: 3.25; stroke-linecap: round; stroke-linejoin: round; } .in { stroke: var(--theirs); }
     :host(.own) { --size: 2.25rem; } img { display: block; height: var(--size); max-width: calc(var(--size) * 5); object-fit: contain; }
     /* Most logos are made for a light ground. */
-    :host-context([data-theme='dark']) img { box-sizing: content-box; padding: .1875rem .4375rem; border-radius: .375rem; background: #fff; }
+    :host-context([data-theme='dark']) img { box-sizing: content-box; padding: .1875rem .4375rem; border-radius: var(--round); background: #fff; }
   `,
 })
 export class Mark {
