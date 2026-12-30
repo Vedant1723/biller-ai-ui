@@ -7,7 +7,7 @@ import { SIDES, Work, Works } from './works';
 /** As many inputs as the backend takes at once. */
 export const AT_ONCE = 30;
 /** One thing that was looked at. ok null: it does not stand in the way, and a person should have a look. */
-export interface Check { name: string; ok: boolean | null; said: string }
+export interface Check { name: string; ok: boolean | null; said: string; /** It could not be run, which says nothing about the template. */ untested?: boolean }
 /** What came of the tests of one side. key: what was tested, so that every change of it asks for a new test. */
 export interface Proof { key: string; ok: boolean; checks: Check[] }
 
@@ -116,7 +116,7 @@ function judged(view: View, inputs: TestInput[], own: { id: string; name: string
   else {
     const name = view.made ? 'Works with a made-up sample' : 'Works with the sample';
     const unread = run.ok === false && /not valid (?:JSON|XML)/.test(run.said + run.error) && !/^The input/.test(run.said);
-    if (run.status === 'untested') checks.push({ name, ok: false, said: run.said });
+    if (run.status === 'untested') checks.push({ name, ok: false, said: run.said, untested: true });
     else {
       checks.push({ name, ok: unread ? true : run.ok, said: unread || run.said === 'Works' ? '' : run.said.replace(/^Works\. /, '') });
       if (run.ok !== false || unread) checks.push({ name: `Writes valid ${type}`, ok: !unread, said: unread ? run.said : '' });
