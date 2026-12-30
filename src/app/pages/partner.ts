@@ -37,6 +37,7 @@ export function aboutWhich({ operations }: Question, all: number): string {
           @if (partners.waiting(); as left) { <span class="wait"><span class="spin"></span>{{ left === 1 ? 'Building' : 'Building, ' + left + ' to go' }}</span>@if (left > 1) { <button class="btn" (click)="partners.waiting.set(0)">Stop</button> } }
           @else if (!open() && left() > 1) { <button class="btn" (click)="partners.buildOwn(p.id)">Generate the other {{ left() }}</button> }
           @else if (open()) { <button class="btn" (click)="partners.buildRest(p.id)">{{ open() === 1 ? 'Build the one that is left' : 'Build the other ' + open() }}</button> }
+          <a class="btn" [href]="'#/onboard/' + p.id" title="Verify every API and every detail, and get the onboarding JSON"><app-icon name="contract" />Onboard this partner</a>
           <button class="ico" aria-label="Remove this document from my list" title="Remove from my list" (click)="partners.remove(p.id)"><app-icon name="trash" /></button>
         </header>
         @if (base(); as now) {

@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Api, OWN } from './api';
 import { Desk } from './desk';
-import { Built, MappingRow, Note, Onboarded, Operation, Partner, Sample, Side } from './models';
+import { Built, MappingRow, Note, Onboarded, Onboarding, Operation, Partner, Sample, Side } from './models';
 import { Nav } from './nav';
 import { Session } from './session';
 import { leaf, pretty, prettyXml } from './text';
@@ -44,7 +44,7 @@ export class Partners {
   }
 
   /** Read a file and build everything in it that can be built. */
-  async read(file: File) {
+  async read(file: File, onboard = false) {
     this.sending.set(0);
     const document = await this.desk.run(`Reading ${file.name}`, () => this.api.document(file, (step) => this.sending.set(step)));
     this.sending.set(undefined);
@@ -57,6 +57,7 @@ export class Partners {
     const single = document.operations.length === 1;
     const partner: Partner = { ...document, id: Date.now().toString(36), opco: this.desk.opco(), updated: Date.now(), operations: document.operations.map((o) => ({ ...o, planPreset: o.preset, ...(o.facts ? { facts: o.facts.filter((f) => f.status === 'STATED') } : {}) })) };
     this.keep([partner, ...this.all()]);
+    if (onboard) return void this.nav.go('onboard', partner.id);
     this.nav.go('partner', partner.id);
     await this.buildMany(partner.id, open(partner).slice(0, BY_ITSELF));
     const work = single && this.find(partner.id)?.operations[0].work;
@@ -113,7 +114,7 @@ export class Partners {
     if (operation.skipped) this.change(partnerId, operationId, { preset: chosen, skipped: null });
     try {
       const built = await this.api.onboard(operation, chosen, this.find(partnerId)?.opco || this.desk.opco());
-      const work = await this.toWork(built, operation, this.find(partnerId)!, chosen);
+      const work = await this.toWork(built, operation, this.find(partnerId)!, chosen, operation.work);
       const problem = Object.entries(built.problems).map(([side, said]) => `The ${side}: ${said}`).join(' ');
       this.change(partnerId, operationId, { preset: chosen, open: built.open, work: work ?? undefined, missing: built.problems, problem: work ? problem : problem || 'The document has no sample or field table for this API. Paste a sample to build it.' });
       // Someone who builds it again from the page of its template goes on with the new one.
@@ -124,7 +125,8 @@ export class Partners {
       this.building.set('');
     }
   }
-  private async toWork(built: Onboarded, operation: Operation, partner: Partner, api: string) {
+  /** Templates that were made, as something to work on. before: the one that it takes the place of. */
+  async toWork(built: Onboarded, operation: Operation, partner: Partner, api: string, before?: string) {
     const sides: Built['sides'] = {};
     for (const side of SIDES) {
       const made = built[side];
@@ -138,10 +140,17 @@ export class Partners {
       if (side === 'response' && operation.errorResponse) sides[side]!.failure = text(operation.errorResponse.payload);
     }
     if (!Object.keys(sides).length) return null;
-    if (operation.work) this.works.all.update((all) => all.filter((w) => w.id !== operation.work));
+    if (before) this.works.all.update((all) => all.filter((w) => w.id !== before));
     return this.works.add(this.works.from({ kind: 'built', sides, url: addressOf(operation), method: operation.method }, { partner: partner.id, api, opco: partner.opco || this.desk.opco() || (this.desk.opcos().some((o) => o.code === operation.plan?.about?.country) ? operation.plan!.about!.country! : ''), title: operation.name, says: (operation.plan?.evidence ?? '').slice(0, 400), ...(operation.dummyUrl ? { dummy: addressOf(operation) } : {}), name: `${operation.name}, ${partner.partner}`, who: partner.partner }));
   }
 
+  /** Where someone is with onboarding it. */
+  onboard(id: string, onboarding: Onboarding) {
+    this.keep(this.all().map((p) => (p.id === id ? { ...p, updated: Date.now(), onboarding } : p)));
+  }
+  settle(id: string, values: Partial<Partner>) {
+    this.keep(this.all().map((p) => (p.id === id ? { ...p, ...values } : p)));
+  }
   change(partnerId: string, operationId: string, values: Partial<Operation>) {
     this.keep(this.all().map((p) => (p.id === partnerId ? { ...p, updated: Date.now(), operations: p.operations.map((o) => (o.id === operationId ? { ...o, ...values } : o)) } : p)));
   }

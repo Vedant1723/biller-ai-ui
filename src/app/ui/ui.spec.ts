@@ -1328,7 +1328,7 @@ describe('a document of a partner', () => {
     const ui = await show(PartnerPage, answers(many));
     await drop(ui);
     // Those that fit come first, and only a part of the list is drawn.
-    expect([api['onboard'].mock.calls.length, ui.text('header .btn'), ui.text('.tabs button'), ui.root.querySelectorAll('li.card').length, ui.text('.card h2').slice(0, 3)]).toEqual([10, ['Build the other 7'], ['All 34', 'From our standard APIs 17', 'Their own 17'], 30, ['Pay 0', 'Pay 2', 'Pay 4']]);
+    expect([api['onboard'].mock.calls.length, ui.text('header button.btn'), ui.text('.tabs button'), ui.root.querySelectorAll('li.card').length, ui.text('.card h2').slice(0, 3)]).toEqual([10, ['Build the other 7'], ['All 34', 'From our standard APIs 17', 'Their own 17'], 30, ['Pay 0', 'Pay 2', 'Pay 4']]);
     await ui.click('.btn', 'Show more, 4 are left');
     expect(ui.root.querySelectorAll('li.card').length).toBe(34);
     await ui.click('.tabs button', 'Their own');
@@ -1337,18 +1337,18 @@ describe('a document of a partner', () => {
     expect(ui.text('.card h2')).toEqual(['Other 33']);
     await ui.type('input[type=search]', 'nothing like it');
     expect(ui.text('.page > ul > li')).toEqual(['No API in this document is called “nothing like it”.']);
-    await ui.click('header .btn', 'Build the other 7');
+    await ui.click('header button.btn', 'Build the other 7');
     await ui.settle(20);
-    expect([api['onboard'].mock.calls.length, ui.text('header .btn')]).toEqual([17, ['Generate the other 17']]);
-    await ui.click('header .btn', 'Generate the other 17');
+    expect([api['onboard'].mock.calls.length, ui.text('header button.btn')]).toEqual([17, ['Generate the other 17']]);
+    await ui.click('header button.btn', 'Generate the other 17');
     await ui.settle(20);
-    expect([api['onboard'].mock.calls.length, api['onboard'].mock.calls[17][1], ui.text('header .btn'), ui.text('header p')]).toEqual([34, 'Own', [], ['34 APIs in zuri.pdf.']]);
+    expect([api['onboard'].mock.calls.length, api['onboard'].mock.calls[17][1], ui.text('header button.btn'), ui.text('header p')]).toEqual([34, 'Own', [], ['34 APIs in zuri.pdf.']]);
   });
 
   it('gets templates for an API that none of ours fits, with a format that is proposed for it', async () => {
     const ui = await show(PartnerPage, answers([undo]));
     await drop(ui);
-    expect([api['onboard'].mock.calls.length, ui.text('header .btn')]).toEqual([0, []]);
+    expect([api['onboard'].mock.calls.length, ui.text('header button.btn')]).toEqual([0, []]);
     await ui.click('.ways .btn', 'Generate its templates');
     await ui.settle(20);
     expect([api['onboard'].mock.calls.map((call) => call[1]), ui.root.querySelectorAll('.card .open').length, (ui.find('select', '') as HTMLSelectElement).selectedOptions[0].textContent]).toEqual([['Own'], 1, 'proposal for this API']);
@@ -1361,11 +1361,11 @@ describe('a document of a partner', () => {
     await ui.settle(5);
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     await ui.settle();
-    expect([ui.text('header .wait'), ui.text('header .btn')]).toEqual([['Building, 4 to go'], ['Stop']]);
-    await ui.click('header .btn', 'Stop');
+    expect([ui.text('header .wait'), ui.text('header button.btn')]).toEqual([['Building, 4 to go'], ['Stop']]);
+    await ui.click('header button.btn', 'Stop');
     next({ request: side, problems: {} });
     await reading;
-    expect([api['onboard'].mock.calls.length, ui.text('header .btn')]).toEqual([1, ['Build the other 3']]);
+    expect([api['onboard'].mock.calls.length, ui.text('header button.btn')]).toEqual([1, ['Build the other 3']]);
   });
 
   it('asks the most important questions first, and the rest on demand', async () => {

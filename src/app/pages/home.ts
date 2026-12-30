@@ -99,7 +99,7 @@ export class Home {
 
   protected readonly items = computed(() => {
     const works = this.works.recent().map((w) => ({ id: w.id, at: w.updated, href: '#/t/' + encodeURIComponent(w.id), icon: 'template' as const, name: titled(w), what: [this.desk.country(w.opco), w.live ? 'live template' : w.name ? (w.preset?.name ?? '') : w.about].filter(Boolean).join(', '), ...this.state(w), when: ago(w.updated), remove: () => this.works.remove(w.id) }));
-    const documents = this.partners.all().map((p) => ({ id: p.id, at: p.updated, href: '#/partner/' + p.id, icon: 'file' as const, name: p.partner, what: p.filename, tone: 'off', state: p.operations.length === 1 ? '1 API' : `${p.operations.length} APIs`, when: ago(p.updated), remove: () => this.partners.remove(p.id) }));
+    const documents = this.partners.all().map((p) => ({ id: p.id, at: p.updated, href: (p.onboarding ? '#/onboard/' : '#/partner/') + p.id, icon: (p.onboarding ? 'contract' : 'file') as 'contract' | 'file', name: p.partner, what: p.onboarding ? `Onboarding, ${p.filename}` : p.filename, tone: 'off', state: p.operations.length === 1 ? '1 API' : `${p.operations.length} APIs`, when: ago(p.updated), remove: () => this.partners.remove(p.id) }));
     return [...works, ...documents].sort((a, b) => b.at - a.at).slice(0, 14);
   });
   private state(work: Work): { tone: string; state: string } {

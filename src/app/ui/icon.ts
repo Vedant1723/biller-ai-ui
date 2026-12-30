@@ -37,6 +37,7 @@ const PATHS = {
   rule: 'M6 5v14M6 9h6a4 4 0 0 1 4 4v6M13 16l3 3 3-3',
   code: 'm8.5 8-4 4 4 4M15.5 8l4 4-4 4M13 5l-2 14',
   play: 'M8 5.5v13l10.5-6.5z',
+  contract: 'M6 3.5h8l4 4v13H6zM14 3.5v4h4M9 14.5l2 2 4-4.5',
   menu: 'M4 7h16M4 12h16M4 17h16',
 };
 export type IconName = keyof typeof PATHS;

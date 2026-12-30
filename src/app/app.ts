@@ -13,6 +13,7 @@ import { CreatePage } from './pages/create';
 import { Home } from './pages/home';
 import { KnowledgePage } from './pages/knowledge';
 import { LivePage } from './pages/live';
+import { OnboardPage } from './pages/onboard';
 import { PartnerPage } from './pages/partner';
 import { PassesPage } from './pages/passes';
 import { RecordPage } from './pages/record';
@@ -27,7 +28,7 @@ import { SignIn } from './ui/sign-in';
 
 @Component({
   selector: 'app-root',
-  imports: [Activity, AnswerPage, Box, CreatePage, Home, Icon, KnowledgePage, LivePage, Mark, PartnerPage, PassesPage, RecordPage, ReplicatePage, RoomPage, SignIn, WorkPage],
+  imports: [Activity, AnswerPage, Box, CreatePage, Home, Icon, KnowledgePage, LivePage, Mark, OnboardPage, PartnerPage, PassesPage, RecordPage, ReplicatePage, RoomPage, SignIn, WorkPage],
   template: `
     @if (session.auuid()) {
       <header>
@@ -44,6 +45,7 @@ import { SignIn } from './ui/sign-in';
           }
         </div>
         <nav aria-label="Pages" class="wide">
+          <a href="#/onboard" [attr.aria-current]="nav.page() === 'onboard' ? 'page' : null"><app-icon name="contract" /><span>Partner Agent</span></a>
           <a href="#/room" [attr.aria-current]="nav.page() === 'room' ? 'page' : null"><app-icon name="room" /><span>Control room</span></a>
           @if (desk.connected()) { <a href="#/replicate" [attr.aria-current]="nav.page() === 'replicate' ? 'page' : null"><app-icon name="copy" /><span>Replicate</span></a> }
           <a href="#/knowledge" [attr.aria-current]="nav.page() === 'knowledge' ? 'page' : null"><app-icon name="book" /><span>Knowledge</span></a>
@@ -58,6 +60,7 @@ import { SignIn } from './ui/sign-in';
           @if (menu()) {
             <div class="pop">
               <p>{{ session.auuid() }}</p>
+              <a class="opt narrow" href="#/onboard"><app-icon name="contract" />Partner Agent</a>
               <a class="opt narrow" href="#/room"><app-icon name="room" />Control room</a>
               @if (desk.connected()) { <a class="opt narrow" href="#/replicate"><app-icon name="copy" />Replicate</a> }
               <a class="opt narrow" href="#/knowledge"><app-icon name="book" />Knowledge</a>
@@ -78,6 +81,7 @@ import { SignIn } from './ui/sign-in';
           @case ('knowledge') { <app-knowledge-page /> }
           @case ('activity') { <app-activity /> }
           @case ('partner') { <app-partner-page /> }
+          @case ('onboard') { <app-onboard-page /> }
           @case ('answer') { <app-answer-page /> }
           @case ('home') { <app-home /> }
           @case ('live') { <app-live-page /> }
@@ -174,6 +178,9 @@ export class App {
     if (!this.dropping()) return;
     event.preventDefault();
     this.dropping.set(false);
+    // On its own page a contract is dropped to onboard the partner.
+    const contract = this.nav.page() === 'onboard' && event.dataTransfer?.files[0];
+    if (contract) return void this.partners.read(contract, true);
     (this.home()?.box() ?? this.box())?.files(event.dataTransfer?.files);
   }
 }

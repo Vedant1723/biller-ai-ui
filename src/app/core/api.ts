@@ -1,13 +1,13 @@
 import { inject, Injectable } from '@angular/core';
 import { ApiError } from './api-error';
-import { Answer, Asked, Built, Change, Choices, Copies, Draft, Guess, Json, Kind, Knowledge, LearningStatus, LivePartner, Naming, Onboarded, Operation, Params, Part, Past, Place, Preset, Room, Search, Side, Sought, Status, TestInput, TestRun, View, Worth } from './models';
+import { Answer, Asked, Built, Change, Choices, Copies, Draft, Guess, Json, Kind, Knowledge, LearningStatus, LivePartner, Naming, Onboarded, OnboardingRecord, OnboardingRules, Operation, Params, Part, Past, Place, Preset, Room, Search, Side, Sought, Status, TestInput, TestRun, View, Worth } from './models';
 import { Session } from './session';
 import { Progress, Uploader } from './upload';
 
 export { ApiError };
 
 /** The backend this page needs: API_LEVEL in the backend's app/version.py. Raise both together. */
-export const NEEDS_API_LEVEL = 12;
+export const NEEDS_API_LEVEL = 13;
 /** The backend's name for a format that it proposes, when none of our standard APIs does what the partner's API does. */
 export const OWN = 'Own';
 
@@ -178,6 +178,13 @@ export class Api {
   choose({ name, url, path, request, response }: Operation, preset: string | null) {
     const side = (sample: Operation['request']) => sample && { format: sample.format, payload: sample.payload };
     return this.call<{ learned: boolean }>('transformations/documents/choice', { name: name.slice(0, 200), url: (path ?? url).slice(0, 4000), request: side(request), response: side(response), preset });
+  }
+  /** The whole onboarding record of a biller. What someone verified, answered or changed goes in as it is. Nothing is saved. */
+  onboarding(request: { opco: string; document: unknown; answers: Json; templates: Record<string, Partial<Record<Side, Part>> & { settings?: Json }>; changes: { path: string[]; value: unknown }[] }) {
+    return this.call<OnboardingRecord>('biller-ai/onboarding', request);
+  }
+  onboardingRules() {
+    return this.call<OnboardingRules>('biller-ai/onboarding/rules');
   }
   async presets() {
     return (await this.call<{ presets: Preset[] }>('transformations/presets')).presets;

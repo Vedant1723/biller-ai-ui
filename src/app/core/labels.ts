@@ -10,7 +10,7 @@ const NAMES: Record<string, string> = {
   idealRequestOutput: 'Expected request output', responseIdealResponse: 'Expected response output', requestTransformationType: 'Request type', responseTransformationType: 'Response type',
   'app-version': 'App version', 'connect-timeout': 'Connect timeout in ms', 'response-timeout': 'Response timeout in ms', skipReqBodyTransformation: 'Skip the request template', skipResBodyTransformation: 'Skip the response template', valid: 'Enabled', active: 'Enabled', use_rewrite_path_as_api_url: 'Use the rewritten path', useRewritePathAsApiUrl: 'Use the rewritten path', createdBy: 'Created by', createdAt: 'Created',
   updatedBy: 'Changed by', updatedAt: 'Changed', status: 'Status', name: 'Name', code: 'Code', channels: 'Channels', flows: 'Flows', flowSeq: 'Flow order',
-  predicates: 'Matching rules', filters: 'Filters', metadata: 'Settings', order: 'Priority', domain: 'Partner domain', retries: 'Retries',
+  msisdn: 'MSISDN', nickName: 'Nickname', predicates: 'Matching rules', filters: 'Filters', metadata: 'Settings', order: 'Priority', domain: 'Partner domain', retries: 'Retries',
 };
 
 /** What our APIs do, in the order of a payment. */

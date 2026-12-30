@@ -615,7 +615,35 @@ export interface ParsedDocument {
   /** The domains that the document has, the one for tests first. */
   domains?: { label: string; url: string }[];
 }
+/** Where someone is with onboarding a partner. It is kept with the document, and everything else is worked out from it again. */
+export interface Onboarding {
+  /** What a person says: a field of the biller, or api:<id> with the name of the platform for that API. null leaves it out. */
+  answers: Record<string, unknown>;
+  /** The transformations that are open for it, by the id of the API. */
+  works: Record<string, string>;
+  /** The templates of an API as someone verified them. Only these go into the record as they are. */
+  verified: Record<string, { at: number; parts: Partial<Record<Side, Part>>; /** The other fields of its flow template that someone changed. */ settings?: Json; /** Its address, when no message is sent with it. */ url?: string }>;
+  /** What someone looked at and found right, or takes care of outside of here. */
+  seen: string[];
+  /** Changes in the record that no answer stands for. */
+  changes: Placed[];
+}
+export interface Placed { path: string[]; value: unknown }
+export interface Point { field: string; why: string; value?: unknown; suggestion?: string[] }
+export interface OnboardedApi { name: string; id: string; api: string; request?: OnboardedSide; response?: OnboardedSide; problems: Partial<Record<Side, string>>; open?: string[] }
+/** The record of a biller as it would be onboarded, and where everything in it comes from. */
+export interface OnboardingRecord {
+  record: Json;
+  report: { complete: boolean; missing: Point[]; confirm: Point[]; later: Point[]; fromContract: { field: string; value: unknown; said: string }[]; derived: { field: string; value: unknown; how: string }[]; defaults: { field: string; value: unknown; note?: string }[]; notUsed: string[] };
+  apis: OnboardedApi[];
+  leftOut: { id: string; api: string; why: string }[];
+  /** With BACKBONE there is no pass-through that could hold them. */
+  templates?: Json[];
+}
+export interface OnboardingRule { kind: 'default' | 'contract' | 'derived' | 'system'; value?: unknown; allowed?: string[]; how?: string; note?: string }
+export interface OnboardingRules { biller: Record<string, OnboardingRule>; apiNames: Record<string, unknown> }
 export interface Partner extends ParsedDocument {
+  onboarding?: Onboarding;
   /** Where the partner is, when someone chose or entered it. */
   base?: string;
   id: string;

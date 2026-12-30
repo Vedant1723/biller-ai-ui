@@ -3,6 +3,7 @@ import { Api } from '../core/api';
 import { Desk } from '../core/desk';
 import { Json, Preset, Side, View } from '../core/models';
 import { Nav } from '../core/nav';
+import { Onboardings } from '../core/onboardings';
 import { Partners } from '../core/partners';
 import { Proofs } from '../core/proofs';
 import { bare, isPaste, object, verdict } from '../core/text';
@@ -29,7 +30,8 @@ const LEARNED = /^(?:Learned from|As in |You approved)/;
     @if (work(); as w) {
       <div class="top">
         <div class="title">
-          @if (w.partner && partners.find(w.partner); as p) { <a class="from" [href]="'#/partner/' + p.id"><app-icon name="back" />{{ p.partner }}</a> }
+          @if (onboarding(); as p) { <a class="from" [href]="'#/onboard/' + p.id + '/apis'"><app-icon name="back" />Partner Agent, {{ p.partner }}</a> }
+          @else if (w.partner && partners.find(w.partner); as p) { <a class="from" [href]="'#/partner/' + p.id"><app-icon name="back" />{{ p.partner }}</a> }
           @if (w.live) { <h1>{{ w.name }}</h1> } @else { <input #name class="h1" aria-label="Name of the partner" placeholder="Name the partner" spellcheck="false" [value]="w.name" (change)="works.rename(w, name.value.trim())" (keydown.enter)="name.blur()" /> }
           <p>
             @if (w.live) {
@@ -65,7 +67,8 @@ const LEARNED = /^(?:Learned from|As in |You approved)/;
             @else if (untested().length) { <button class="btn run" [title]="'The ' + untested().join(' and the ') + (untested().length > 1 ? ' have' : ' has') + ' to pass the tests before it can be saved'" [disabled]="!awake()" (click)="prove()"><app-icon name="play" />Run tests</button> }
             @else if (proofs.needed(w).length) { <span class="state good passed">Tests passed</span> }
           }
-          <button class="btn main" [disabled]="(w.live && !unsaved(w)) || untested().length > 0" [title]="untested().length ? 'Run the tests first. It can be saved when they pass.' : ''" (click)="save()">{{ w.live && !unsaved(w) ? 'Saved in Sculpt' : 'Save to Sculpt' }}</button>
+          @if (onboarding(); as p) { <a class="btn main agent" title="Verify the API there, and it goes into the onboarding JSON" [href]="'#/onboard/' + p.id + '/apis'">Back to verify it</a> }
+          @else { <button class="btn main" [disabled]="(w.live && !unsaved(w)) || untested().length > 0" [title]="untested().length ? 'Run the tests first. It can be saved when they pass.' : ''" (click)="save()">{{ w.live && !unsaved(w) ? 'Saved in Sculpt' : 'Save to Sculpt' }}</button> }
         </div>
       </div>
       <div class="sides">
@@ -153,7 +156,10 @@ export class WorkPage {
   /** Which work is open. What someone looks at stays while its values change. */
   private readonly id = computed(() => this.works.current()?.id);
   /** What it is called and where it goes comes first, for every template. Then one side, a test of it, or its record as JSON. */
-  protected readonly tab = linkedSignal<string | undefined, 'details' | 'side' | 'test' | 'json'>({ source: this.id, computation: () => 'details' });
+  protected readonly tab = linkedSignal<string | undefined, 'details' | 'side' | 'test' | 'json'>({ source: computed(() => [this.id(), this.nav.parts()[1]].join('/')), computation: () => (['side', 'test'] as const).find((tab) => tab === this.nav.parts()[1]) ?? 'details' });
+  /** The partner that is onboarded with it. Its templates go into the onboarding JSON and not to Sculpt. */
+  private readonly onboardings = inject(Onboardings);
+  protected readonly onboarding = computed(() => (this.work() ? this.onboardings.whose(this.work()!) : undefined));
   protected readonly proofs = inject(Proofs);
   /** The sides that have to pass their tests before it can be saved. */
   protected readonly untested = computed(() => (this.work() ? this.proofs.open(this.work()!) : []));
@@ -228,7 +234,7 @@ export class WorkPage {
     }
     if (this.id() !== work.id) return;
     const names = sides.join(' and the ');
-    if (!wrong.length) this.desk.say(`The ${names} ${sides.length > 1 ? 'pass their' : 'passes its'} tests.${this.untested().length ? ` The ${this.untested().join(' and the ')} still has to.` : ' You can save it now.'}`, 'good');
+    if (!wrong.length) this.desk.say(`The ${names} ${sides.length > 1 ? 'pass their' : 'passes its'} tests.${this.untested().length ? ` The ${this.untested().join(' and the ')} still has to.` : this.onboarding() ? '' : ' You can save it now.'}`, 'good');
     else {
       const first = this.work()!.tested?.[wrong[0]]?.checks.find((c) => c.ok === false);
       this.desk.say(`The ${wrong.join(' and the ')} ${wrong.length > 1 ? 'do' : 'does'} not pass. ${first ? `${first.name}: ${first.said || 'it goes wrong'}` : ''}`.trim(), 'bad', this.tab() === 'test' ? undefined : { name: 'Show', run: () => this.test(wrong[0]) });
@@ -289,6 +295,7 @@ export class WorkPage {
   }
   /** What someone typed as JSON goes along. */
   protected async save() {
+    if (this.onboarding()) return;
     const draft = this.draft();
     if (draft !== null) {
       const value = draft.trim() ? object(draft) : null;
