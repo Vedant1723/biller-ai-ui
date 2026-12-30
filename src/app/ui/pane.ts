@@ -3,6 +3,7 @@ import { Api } from '../core/api';
 import { Desk } from '../core/desk';
 import { Json, Side } from '../core/models';
 import { firstLine, pretty } from '../core/text';
+import { tidied } from '../core/tidy';
 import { Work, Works } from '../core/works';
 import { Code } from './code';
 import { Icon } from './icon';
@@ -41,7 +42,7 @@ export function lineOf(template: string, output: string, error: string): number 
   imports: [Code, Icon],
   template: `
     <div class="head">
-      @if (alone()) { <h2>FreeMarker template</h2><span class="grow"></span><div class="put" role="group" aria-label="Insert">@for (s of snippets; track s[0]) { <button type="button" class="chip mono" [title]="s[1]" (click)="put(s[2], s[3], s[4])">{{ s[0] }}</button> }</div> }
+      @if (alone()) { <h2>FreeMarker template</h2><span class="state" role="status" [class]="check().tone">{{ check().text }}</span><span class="grow"></span><button type="button" class="link" title="Every line in its place. What the template writes stays the same" (click)="tidy()">Format</button><div class="put" role="group" aria-label="Insert">@for (s of snippets; track s[0]) { <button type="button" class="chip mono" [title]="s[1]" (click)="put(s[2], s[3], s[4])">{{ s[0] }}</button> }</div> }
       @else { <div class="tabs" role="tablist" aria-label="Texts">@for (t of tabs(); track t[0]) { @if (!beside() || t[0] !== 'template') { <button role="tab" [attr.aria-selected]="shown() === t[0]" (click)="shown.set(t[0])">{{ t[1] }}</button> } }</div><span class="grow"></span> }
       <button class="ico s" [attr.aria-label]="'Copy ' + (shown() === 'output' ? 'the output' : 'this text')" title="Copy" (click)="copy()"><app-icon [name]="copied() ? 'check' : 'copy'" /></button>
     </div>
@@ -71,6 +72,7 @@ export function lineOf(template: string, output: string, error: string): number 
         @if (coded() && !text('template').trim()) { <p class="note plain">There is no request template, because no message is sent with this call.</p> }
         @else { <app-code #editor [text]="text('template')" [direction]="view().direction" [editable]="true" [numbered]="true" [wrap]="alone()" [marked]="line()" label="Template" (typed)="edit('template', $event)" /> }
         @if (view().test.status === 'failed') { <p class="note bad">{{ view().wrong?.text || firstLine(view().test.error) }}</p> }
+        @if (kept()) { <p class="note" role="status">{{ kept() }}</p> }
 
       }
       @case ('input') {
@@ -93,7 +95,7 @@ export function lineOf(template: string, output: string, error: string): number 
   styles: `
     :host { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
     .head { display: flex; align-items: center; gap: .5rem; padding: .5rem .625rem; border-bottom: 1px solid var(--line); min-height: 3.125rem; overflow-x: auto; }
-    h2 { white-space: nowrap; padding-left: .375rem; } .put { display: flex; gap: .25rem; } .put .chip { min-height: 1.75rem; padding: .125rem .5rem; border: 1px solid var(--line); border-radius: .375rem; color: var(--soft); white-space: nowrap; } .put .chip:hover { border-color: var(--line-strong); color: var(--ink); }
+    .head .state { white-space: nowrap; font-size: .875rem; } h2 { white-space: nowrap; padding-left: .375rem; } .put { display: flex; gap: .25rem; } .put .chip { min-height: 1.75rem; padding: .125rem .5rem; border: 1px solid var(--line); border-radius: .375rem; color: var(--soft); white-space: nowrap; } .put .chip:hover { border-color: var(--line-strong); color: var(--ink); }
     app-code { flex: 1 1 auto; min-height: 12rem; } app-code.short { flex: none; min-height: 0; max-height: 14rem; }
     .which { display: flex; gap: 1rem; padding: .5rem 1rem 0; } .which button { color: var(--muted); font-weight: 560; padding: .125rem 0; border-bottom: 2px solid transparent; } .which [aria-pressed='true'] { color: var(--ink); border-color: var(--ink); }
     .say { margin: .75rem; } .what { margin-bottom: .25rem; } .say .btn { min-height: 1.875rem; margin-right: .75rem; } .note { padding: .625rem 1rem; color: var(--muted); font-size: .875rem; border-top: 1px solid var(--line); } .note.bad { color: var(--bad); } .note.plain { border: 0; } .first { border-bottom: 1px solid var(--line); } .first h3 { padding: .625rem 1rem 0; font-size: .875rem; color: var(--soft); } .call { display: flex; align-items: baseline; gap: .625rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); } .call b { font-size: .8125rem; color: var(--soft); } .call span { min-width: 0; overflow-wrap: anywhere; color: var(--theirs); } .why { border: 0; margin-top: .375rem; } .why pre { max-height: 14rem; overflow: auto; font: var(--code); font-size: .75rem; white-space: pre-wrap; margin: .375rem 0 0; }
@@ -116,6 +118,19 @@ export class Pane {
   private readonly editor = viewChild<Code>('editor');
   protected put(before: string, after: string, hold: string) {
     this.editor()?.insert(before, after, hold);
+  }
+  /** Is the template right, as it stands there? */
+  protected readonly check = computed(() => {
+    if (this.typing()?.key === 'template' + this.side()) return { tone: 'off', text: 'Checking' };
+    const { status, error } = this.view().test;
+    return status === 'failed' ? { tone: 'bad', text: this.line() ? `Line ${this.line()} is wrong` : firstLine(error).slice(0, 60) } : status === 'untested' ? { tone: 'warn', text: 'Not checked' } : { tone: 'good', text: 'Valid' };
+  });
+  /** Why the template was left as it is. */
+  protected readonly kept = signal('');
+  protected tidy() {
+    const [now, made] = [this.text('template'), tidied(this.text('template'), this.view().target_format)];
+    this.kept.set(made === null ? 'It was not formatted, because that could change what it writes.' : made === now ? 'Every line is in its place already.' : '');
+    if (made && made !== now) this.edit('template', made);
   }
   protected readonly pretty = pretty;
   protected readonly firstLine = firstLine;
@@ -168,6 +183,7 @@ export class Pane {
     const side = this.side();
     this.typing.set({ key: key + side, text });
     this.fault.set('');
+    if (key === 'template') this.kept.set('');
     clearTimeout(this.clock);
     this.clock = setTimeout(() => void this.read(key, side, text), 550);
   }

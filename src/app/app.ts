@@ -1,4 +1,4 @@
-import { Component, effect, HostListener, inject, signal, untracked, viewChild } from '@angular/core';
+import { afterRenderEffect, Component, effect, ElementRef, HostListener, inject, signal, untracked, viewChild } from '@angular/core';
 import { Cases } from './core/cases';
 import { Desk } from './core/desk';
 import { Nav } from './core/nav';
@@ -92,7 +92,7 @@ import { SignIn } from './ui/sign-in';
       </main>
       @if (dropping()) { <div class="drop" aria-hidden="true"><div><app-icon name="file" /><p>Drop it anywhere</p><span>A sample, a template, or a whole document</span></div></div> }
       @if (desk.toast(); as t) {
-        <div class="toast" [class]="t.tone + (records.edits() && nav.page() !== 't' ? ' up' : '')" [attr.role]="t.tone === 'bad' ? 'alert' : 'status'"><app-icon [name]="t.tone === 'bad' ? 'alert' : t.tone === 'info' ? 'info' : 'check'" /><p>{{ t.text }}</p>@if (t.action) { <button class="btn" (click)="act(t.action)">{{ t.action.name }}</button> }<button class="ico s" aria-label="Dismiss" (click)="desk.toast.set(null)"><app-icon name="close" /></button></div>
+        <div #toast popover="manual" class="toast" [class]="t.tone + (records.edits() && nav.page() !== 't' ? ' up' : '')" [attr.role]="t.tone === 'bad' ? 'alert' : 'status'"><app-icon [name]="t.tone === 'bad' ? 'alert' : t.tone === 'info' ? 'info' : 'check'" /><p>{{ t.text }}</p>@if (t.action) { <button class="btn" (click)="act(t.action)">{{ t.action.name }}</button> }<button class="ico s" aria-label="Dismiss" (click)="desk.toast.set(null)"><app-icon name="close" /></button></div>
       }
     } @else { <app-sign-in /> }
   `,
@@ -109,7 +109,7 @@ import { SignIn } from './ui/sign-in';
     .line { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; } .line::after { content: ''; position: absolute; inset: 0; width: 30%; background: linear-gradient(90deg, var(--ours), var(--theirs)); animation: run 1s ease-in-out infinite; } @keyframes run { from { translate: -100%; } to { translate: 340%; } }
     .bar { padding: .5rem 1rem; text-align: center; background: var(--warn-soft); } .bar.bad { background: var(--bad-soft); }
     main { flex: 1; min-width: 0; display: flex; flex-direction: column; } main > * { flex: 1; min-width: 0; }
-    .toast { position: fixed; z-index: 60; left: 50%; bottom: 1.25rem; translate: -50%; display: flex; align-items: center; gap: .75rem; width: max-content; max-width: min(40rem, calc(100vw - 1.5rem)); padding: .5rem .5rem .5rem .875rem; border-radius: .875rem; background: var(--card); border: 1px solid var(--line-strong); box-shadow: var(--float); animation: rise .22s cubic-bezier(.2, .8, .3, 1.1); } .toast.up { bottom: 5.5rem; } .toast > app-icon { color: var(--good); } .toast.bad > app-icon { color: var(--bad); } .toast.info > app-icon { color: var(--muted); } .toast p { padding: .25rem 0; overflow-wrap: anywhere; max-height: 9rem; overflow-y: auto; } @keyframes rise { from { opacity: 0; translate: -50% .75rem; } }
+    .toast { position: fixed; inset: auto auto 1.25rem 50%; margin: 0; color: var(--ink); z-index: 60; translate: -50%; display: flex; align-items: center; gap: .75rem; width: max-content; max-width: min(40rem, calc(100vw - 1.5rem)); padding: .5rem .5rem .5rem .875rem; border-radius: .875rem; background: var(--card); border: 1px solid var(--line-strong); box-shadow: var(--float); animation: rise .22s cubic-bezier(.2, .8, .3, 1.1); } .toast.up { bottom: 5.5rem; } .toast > app-icon { color: var(--good); } .toast.bad > app-icon { color: var(--bad); } .toast.info > app-icon { color: var(--muted); } .toast p { padding: .25rem 0; overflow-wrap: anywhere; max-height: 9rem; overflow-y: auto; } @keyframes rise { from { opacity: 0; translate: -50% .75rem; } }
     .drop { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: var(--shade); } .drop div { display: grid; justify-items: center; gap: .25rem; padding: 2.5rem 3.5rem; border-radius: 1.25rem; background: var(--card); border: 2px dashed var(--ours); } .drop app-icon { width: 2.25rem; height: 2.25rem; color: var(--ours); } .drop p { font-weight: 640; font-size: 1.125rem; } .drop span { color: var(--muted); }
     @media (max-width: 1080px) { nav a span { display: none; } }
     @media (max-width: 720px) { header { gap: .375rem; padding: 0 .5rem 0 .75rem; } .country { max-width: 6rem; padding-inline: .25rem; } /* There is little room, so it gets all of it while someone types. */ header app-box:focus-within { position: absolute; z-index: 2; inset: .625rem .5rem auto; width: auto; } }
@@ -131,6 +131,7 @@ export class App {
   protected readonly dropping = signal(false);
   private readonly box = viewChild(Box);
   private readonly home = viewChild(Home);
+  private readonly toast = viewChild<ElementRef<HTMLElement>>('toast');
 
   constructor() {
     effect(() => {
@@ -147,6 +148,14 @@ export class App {
       this.nav.parts();
       // What can be undone is on the page before. What was said just now is about this one.
       if (untracked(() => Date.now() - (this.desk.toast()?.at ?? 0)) > 600) this.desk.toast.set(null);
+    });
+    afterRenderEffect(() => {
+      // Over a window that is open, too.
+      if (this.desk.toast()) {
+        const box = this.toast()?.nativeElement;
+        if (box?.matches(':popover-open')) box.hidePopover?.();
+        box?.showPopover?.();
+      }
     });
     effect(() => {
       const work = this.works.current();

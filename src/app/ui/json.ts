@@ -43,6 +43,11 @@ export class JsonView {
     }
   });
 
+  /** Every line in its place. With a mistake in it, it stays as it was typed. */
+  format() {
+    const value = this.text().trim() ? object(this.text()) : null;
+    if (value) this.type(JSON.stringify(value, null, 2));
+  }
   protected type(text: string) {
     this.mine = text;
     this.text.set(text);

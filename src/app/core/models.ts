@@ -612,6 +612,8 @@ export interface ParsedDocument {
   warnings: string[];
   /** Sections that are not about the APIs, such as revision history or contacts. */
   leftOut?: string[];
+  /** The country that the contract is for, and what says so. Without a code there are several that fit, or none. */
+  country?: { code: string | null; evidence: string[]; candidates: { code: string; why: string[] }[] };
   /** The domains that the document has, the one for tests first. */
   domains?: { label: string; url: string }[];
 }
@@ -648,6 +650,8 @@ export interface Partner extends ParsedDocument {
   base?: string;
   id: string;
   opco: string;
+  /** Where its country comes from, when it is onboarded. */
+  placed?: 'contract' | 'desk' | 'you';
   updated: number;
 }
 export interface MappingRow {

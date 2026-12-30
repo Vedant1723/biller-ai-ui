@@ -123,6 +123,10 @@ describe('Partner Agent', () => {
     const ui = await start();
     await ui.click('.next');
     await ui.click('.side', 'Request');
+    expect([ui.nav.page(), ui.root.querySelectorAll('app-onboard-template app-pane').length]).toEqual(['onboard', 1]);
+    await ui.click('app-onboard-template [aria-pressed]', 'FreeMarker');
+    expect(ui.find('app-onboard-template section[aria-label="FreeMarker editor"]')!.textContent).toContain('Valid');
+    await ui.click('app-onboard-template .full');
     expect([ui.nav.page(), ui.nav.parts()[1]]).toEqual(['t', 'side']);
     const { WorkPage } = await import('../pages/work');
     const page = TestBed.createComponent(WorkPage);
@@ -150,13 +154,17 @@ describe('Partner Agent', () => {
     const ui = await start({ onboarding: async ({ answers }: { answers: Record<string, unknown> }) => { const now = record(); if (answers['msisdn']) { entered = true; now.record['msisdn'] = answers['msisdn']; now.report.missing = []; } return now; } });
     await verifyAll(ui);
     await ui.click('.next');
-    expect([ui.find('.hold')!.textContent, ui.find('section', 'Ask the partner')!.textContent]).toEqual(['1 value is missing and 1 point has to be confirmed.', expect.stringContaining('In cents?')]);
-    await ui.type('input[aria-label="Enter MSISDN"]', '100200');
+    expect([ui.find('.todo .hold')!.textContent, ui.find('.notes', 'Ask the partner')!.textContent]).toEqual(['1 value is missing and 1 point has to be confirmed.', expect.stringContaining('In cents?')]);
+    expect(ui.find('.field', 'MSISDN')!.querySelector('app-origin')!.textContent).toBe('Missing');
+    await ui.type('#ob-msisdn', '100200');
     expect([entered, ui.root.querySelector<HTMLButtonElement>('.next')!.disabled]).toEqual([true, true]);
-    ui.root.querySelector<HTMLInputElement>('.tick input')!.click();
+    const code = () => ui.root.querySelector('#ob-code')!.closest('.field')!;
+    expect([code().querySelector('app-origin')!.textContent, code().textContent]).toEqual(['Worked out', expect.stringContaining('It was made from the name.')]);
+    code().querySelector<HTMLInputElement>('.tick input')!.click();
     await ui.settle();
+    expect([code().querySelector('app-origin')!.textContent, !!ui.root.querySelector('.todo')]).toEqual(['Confirmed', false]);
     await ui.click('.next');
-    expect(ui.find('app-onboard-review')!.textContent).toContain('Verified templates');
+    expect(ui.find('app-onboard-review')!.textContent).toContain('verified templates');
   });
 
   it('takes back what the backend refuses', async () => {
@@ -169,13 +177,72 @@ describe('Partner Agent', () => {
     const ui = await start();
     await verifyAll(ui);
     await ui.click('.next');
-    await ui.click('[role=tab]', 'Forms');
     await ui.type('input[aria-label="Label of b"]', 'Your meter');
     const place = ['apis', 'ProcessTxn', 'formMapping', 'form', 'fields', 'b'];
     expect(ui.asked().changes).toEqual([{ path: [...place, 'label'], value: 'Your meter' }, { path: [...place, 'hint'], value: 'Your meter' }]);
     await ui.type('input[aria-label="Maximum of b"]', '');
     expect(ui.asked().changes.at(-1)).toEqual({ path: [...place, 'fieldMax'], value: null });
-    expect(ui.find('[role=tab][aria-selected="true"]')!.textContent).toBe('Forms');
+  });
+
+  it('takes the country from the contract, and lets a person change it', async () => {
+    const said = (country: unknown) => ({ document: async () => ({ ...(await answers()['document']()), country }) });
+    let ui = await start(said({ code: 'UG', evidence: ['Its currency is UGX'], candidates: [] }));
+    expect([ui.root.querySelector<HTMLSelectElement>('#ob-country')!.value, ui.asked().opco, ui.find('.what')!.textContent]).toEqual(['UG', 'UG', expect.stringMatching(/Contract.*Its currency is UGX\./s)]);
+    await ui.type('#ob-country', 'KE');
+    expect([ui.asked().opco, ui.find('app-origin')!.textContent]).toEqual(['KE', 'You']);
+    localStorage.clear();
+    document.body.replaceChildren();
+    // Two that fit: nobody guesses, also not the one that someone works in.
+    ui = await start(said({ code: null, evidence: [], candidates: [{ code: 'UG', why: ['Its currency is UGX'] }, { code: 'KE', why: ['It names Kenya once'] }] }));
+    expect([ui.partners.all()[0].opco, backend['onboarding'].mock.calls.length, ui.root.querySelector<HTMLButtonElement>('.next')!.disabled]).toEqual(['', 0, true]);
+    expect([ui.root.querySelector('optgroup')!.label, ui.find('.what')!.textContent]).toEqual(['Fits the contract', expect.stringContaining('Uganda: its currency is UGX. Kenya: it names Kenya once.')]);
+    localStorage.clear();
+    document.body.replaceChildren();
+    ui = await start(said({ code: null, evidence: [], candidates: [] }));
+    expect([ui.asked().opco, ui.find('app-origin')!.textContent]).toEqual(['KE', 'Your country']);
+  });
+
+  it('changes request and response as JSON in a window, with Save and Cancel', async () => {
+    const ui = await start();
+    await verifyAll(ui);
+    await ui.click('.raw');
+    const box = () => ui.root.querySelector<HTMLTextAreaElement>('app-onboard-config textarea')!;
+    const write = async (text: string) => { box().value = text; box().dispatchEvent(new Event('input')); await ui.settle(); };
+    const now = JSON.parse(box().value);
+    expect([now.requestTemplate, now.responseTemplate, ui.root.querySelector<HTMLButtonElement>('.save')!.disabled]).toEqual(['REQ', 'RES', true]);
+    await write('{"requestTemplate": ');
+    expect([ui.find('app-onboard-config .bar')!.textContent, ui.root.querySelector<HTMLButtonElement>('.save')!.disabled]).toEqual([expect.stringContaining('Not valid yet'), true]);
+    await write(JSON.stringify({ ...now, httpMethod: 'PUT' }));
+    await ui.click('app-onboard-config button', 'Format');
+    expect(box().value).toBe(JSON.stringify({ ...now, httpMethod: 'PUT' }, null, 2));
+    // Closed without a decision, it is not lost.
+    ui.root.querySelector<HTMLElement>('app-onboard-config [aria-label="Close"]')!.click();
+    await ui.settle();
+    expect(ui.find('.raw')!.textContent).toContain('Not saved');
+    await ui.click('.raw');
+    expect(JSON.parse(box().value).httpMethod).toBe('PUT');
+    await ui.click('app-onboard-config button', 'Cancel');
+    expect(ui.onboardings.state(ui.partners.find(ui.id)!, 'a')).toBe('yes');
+    await ui.click('.raw');
+    await write(JSON.stringify({ ...now, httpMethod: 'PUT' }));
+    await ui.click('.save');
+    expect([!!ui.root.querySelector('app-onboard-config'), ui.onboardings.state(ui.partners.find(ui.id)!, 'a')]).toEqual([false, 'changed']);
+  });
+
+  it('takes back what was changed in the window of a template', async () => {
+    const ui = await start();
+    await verifyAll(ui);
+    await ui.click('.side', 'Request');
+    await ui.click('app-onboard-template [aria-pressed]', 'FreeMarker');
+    const { Works } = await import('../core/works');
+    const work = () => ui.onboardings.opened(ui.partners.find(ui.id)!, 'a')!;
+    await TestBed.inject(Works).edit(work(), 'request', { template: 'OTHER' });
+    await ui.settle();
+    expect(ui.onboardings.state(ui.partners.find(ui.id)!, 'a')).toBe('changed');
+    await ui.click('app-onboard-template button', 'Undo my changes');
+    expect([work().sides.request!.view.template, ui.onboardings.state(ui.partners.find(ui.id)!, 'a')]).toEqual(['REQ', 'yes']);
+    await ui.click('app-onboard-template button', 'Done');
+    expect(!!ui.root.querySelector('app-onboard-template')).toBe(false);
   });
 
   it('cannot be opened at a step that is not reached yet', async () => {

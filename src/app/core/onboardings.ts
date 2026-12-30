@@ -17,6 +17,12 @@ export const keyOf = (point: Point) => `${point.field}|${point.why}`;
 /** Questions for the partner. They do not stand in the way. */
 export const asksPartner = (point: Point) => point.field === 'contract';
 
+/** What is still to do, in words. */
+export function told(missing: number, confirm: number): string {
+  const said = [missing && `${missing} ${missing === 1 ? 'value is' : 'values are'} missing`, confirm && `${confirm} ${confirm === 1 ? 'point has' : 'points have'} to be confirmed`].filter(Boolean).join(' and ');
+  return said && said + '.';
+}
+
 export type Verified = 'yes' | 'changed' | 'no';
 
 /** Onboarding a partner from its contract: every API is verified first, then everything else that was mapped, and all of it becomes one record. */
@@ -43,10 +49,20 @@ export class Onboardings {
     if (!this.rules()) void this.api.onboardingRules().then((rules) => this.rules.set(rules)).catch(() => undefined);
     const partner = this.partners.find(id);
     if (!partner) return;
-    if (!partner.opco && this.desk.opco()) this.partners.settle(id, { opco: this.desk.opco() });
+    if (!partner.onboarding && !partner.placed) {
+      const place = this.place(partner);
+      if (place.opco !== partner.opco || place.placed) this.partners.settle(id, place);
+    }
     if (!this.made()[id]) await this.refresh(id);
   }
 
+  /** The country that the contract is for. When several fit, a person chooses. When it names none, it is the one that someone works in. */
+  private place({ country, opco }: Partner): Partial<Partner> {
+    const here = this.desk.opcos().map((one) => one.code);
+    if (country?.code && (!here.length || here.includes(country.code))) return { opco: country.code, placed: 'contract' };
+    if (country?.code || country?.candidates.length) return { opco: '' };
+    return this.desk.opco() || opco ? { opco: this.desk.opco() || opco, placed: 'desk' } : { opco };
+  }
   /** Work the record out again. false: the backend refused what someone entered. */
   async refresh(id: string): Promise<boolean> {
     const partner = this.partners.find(id);
@@ -86,7 +102,7 @@ export class Onboardings {
   // ---------------------------------------------------------------- the partner
 
   async country(id: string, opco: string) {
-    this.partners.settle(id, { opco });
+    this.partners.settle(id, { opco, placed: 'you' });
     this.made.update((all) => ({ ...all, [id]: undefined }));
     await this.refresh(id);
   }

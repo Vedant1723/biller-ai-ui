@@ -1,14 +1,21 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, computed, ElementRef, inject, input, output, signal } from '@angular/core';
 import { Json, OnboardingRecord, Partner, Point } from '../core/models';
-import { asksPartner, keyOf, Onboardings } from '../core/onboardings';
+import { asksPartner, keyOf, Onboardings, told } from '../core/onboardings';
 import { nice } from '../core/labels';
-import { Icon } from './icon';
+import { Origin, Source } from './origin';
 
-type Tab = 'todo' | 'biller' | 'forms' | 'route';
-const TABS: [Tab, string][] = [['todo', 'To do'], ['biller', 'Biller'], ['forms', 'Forms'], ['route', 'Route and account']];
-/** They have places of their own on the page, or the platform fills them in. */
-const ELSEWHERE = ['apis', 'route', 'account', 'schedule', 'metadata', 'tenantId', 'createdDate', 'lastModifiedBy', 'lastModifiedDate'];
-interface Setting { key: string; value: unknown; kind: 'yes' | 'pick' | 'words' | 'json' | 'number' | 'text'; from: string; group: string; mine: boolean; choices: string[] }
+/** The fields of the biller by what they are about. What is in none of them stands in the last card. */
+const CARDS: [string, string[]][] = [
+  ['Biller', ['code', 'categoryCode', 'merchantType', 'status', 'channels', 'paymentModes', 'defaultCurrency', 'supportedCurrency', 'senderName', 'icon', 'sortOrder', 'displayOrder']],
+  ['Payment flow', ['txnDirection', 'provisioningMode', 'integrationType', 'fetchRequirement', 'flowSeq', 'customFlowSeqFlag', 'customFlowSeq', 'preCustomSeqApiFlag', 'preCustomSeqApiFlow', 'processTxnEnquiryApiMappings', 'acceptsAdhoc', 'paymentConfirmationRequired', 'paymentConfirmationConfigDetails']],
+  ['Retries and reversal', ['retryAllowed', 'retryConfigDetails', 'reversalAllowed', 'initiateTransactionReversal', 'enableIsoRetry', 'callbackConfigDetails', 'circuitState']],
+  ['Settlement account', ['msisdn', 'nickName']],
+  ['Everything else', []],
+];
+/** The name and the domain are entered with the contract, and the other parts have cards of their own. */
+const ELSEWHERE = ['name', 'apis', 'route', 'account', 'schedule', 'metadata', 'tenantId', 'createdDate', 'lastModifiedBy', 'lastModifiedDate'];
+interface Setting { key: string; value: unknown; kind: 'yes' | 'pick' | 'words' | 'json' | 'number' | 'text'; from: Source; why: string; mine: boolean; choices: string[]; ideas: string[]; points: Point[] }
 type Field = Json & { name: string; label: string };
 
 /** A value as someone reads and types it. */
@@ -30,130 +37,149 @@ export function kindOfValue(value: unknown, choices: string[] = []): Setting['ki
   return value && typeof value === 'object' ? 'json' : 'text';
 }
 
-/** Everything that was mapped besides the templates: what is missing, what has to be confirmed, the fields of the biller, the forms, the route and the account. */
+/** Everything that was mapped besides the templates, in one card for each thing it is about. What is missing or has to be confirmed stands where it belongs. */
 @Component({
   selector: 'app-onboard-details',
-  imports: [Icon],
+  imports: [NgTemplateOutlet, Origin],
   template: `
-    <div class="tabs" role="tablist" aria-label="Details">@for (t of tabs; track t[0]) { <button role="tab" [attr.aria-selected]="tab() === t[0]" (click)="tab.set(t[0])">{{ t[1] }}@if (t[0] === 'todo' && count(); as n) { <span class="count">{{ n }}</span> }</button> }</div>
-    @switch (tab()) {
-      @case ('todo') {
-        @if (!missing().length && !confirm().length) { <div class="say good"><app-icon name="check" /><p>Nothing is missing.</p></div> }
-        @if (missing().length) {
-          <section class="card"><header><h2>Missing</h2><p class="muted">The contract does not say it.</p></header>
-            <ul>@for (m of missing(); track key(m)) {
-              <li [class.done]="seen(m)">
-                <div class="grow"><b>{{ named(m.field) }}</b><p>{{ m.why }}</p></div>
-                @if (fills(m.field)) {
-                  @if (m.suggestion?.length) { <select [attr.aria-label]="named(m.field)" (change)="fill(m.field, $any($event.target).value)"><option value="" disabled selected>Choose</option>@for (s of m.suggestion; track s) { <option>{{ s }}</option> }</select> }
-                  <input #box [attr.aria-label]="'Enter ' + named(m.field)" [placeholder]="m.suggestion?.length ? 'or enter another one' : 'Enter it'" (change)="box.value.trim() && fill(m.field, box.value)" (keydown.enter)="box.blur()" />
-                } @else if (m.field.startsWith('api:')) { <button class="btn" (click)="apis.emit()">Give it a name</button><button class="btn" (click)="onboardings.answer(partner().id, m.field, null)">Leave it out</button> }
-                @else { <label class="tick"><input type="checkbox" [checked]="seen(m)" (change)="onboardings.see(partner().id, [m], $any($event.target).checked)" />I will add it outside of here</label> }
-              </li>
-            }</ul></section>
-        }
-        @if (confirm().length) {
-          <section class="card"><header><h2>Please confirm</h2><p class="muted">There is a value, and it needs your eye.</p><span class="grow"></span>@if (waiting().length > 1) { <button class="btn" (click)="onboardings.see(partner().id, waiting(), true)">All of them are right</button> }</header>
-            <ul>@for (c of confirm(); track key(c)) {
-              <li [class.done]="seen(c)">
-                <div class="grow"><b>{{ named(c.field) }}</b><p>{{ c.why }}</p>@if (c.value !== undefined) { <p class="mono now">{{ text(c.value) }}</p> }</div>
-                @if (place(c.field); as t) { <button class="link" (click)="tab.set(t)">Change it</button> }
-                <label class="tick"><input type="checkbox" [checked]="seen(c)" (change)="onboardings.see(partner().id, [c], $any($event.target).checked)" />It is right</label>
-              </li>
-            }</ul></section>
-        }
-        @if (asked().length) {
-          <section class="card"><header><h2>Ask the partner</h2><p class="muted">It does not hold you up.</p><span class="grow"></span><button class="btn" (click)="copy()">{{ copied() ? 'Copied' : 'Copy them' }}</button></header>
-            <ul>@for (c of asked(); track key(c)) { <li><p>{{ c.why }}</p></li> }</ul></section>
-        }
-        @if (made().report.later.length) {
-          <section class="card"><header><h2>Skipped for now</h2><p class="muted">The partner wants it, and it is not in the JSON yet.</p></header>
-            <ul>@for (l of made().report.later; track l.field) { <li><div class="grow"><b>{{ named(l.field) }}</b><p>{{ l.why }}</p></div></li> }</ul></section>
-        }
-        @if (made().report.notUsed.length) { <p class="muted">The contract also gives these, and the biller has no field for them: {{ made().report.notUsed.join(', ') }}.</p> }
-      }
-      @case ('biller') {
-        @for (g of groups(); track g.name) {
-          <details class="card" [open]="g.open"><summary><h2>{{ g.name }}</h2><p class="muted">{{ g.about }}</p></summary>
-            <div class="fields">
-              @for (f of g.fields; track f.key) {
-                <div class="field" [class.mine]="f.mine"><label [attr.for]="'ob-' + f.key">{{ nice(f.key) }}<small class="mono">{{ f.key }}</small></label>
-                  <div>
-                    @switch (f.kind) {
-                      @case ('yes') { <select [id]="'ob-' + f.key" (change)="set(f, $any($event.target).value)"><option value="true" [selected]="f.value === true">Yes</option><option value="false" [selected]="f.value === false">No</option></select> }
-                      @case ('pick') { <select [id]="'ob-' + f.key" (change)="set(f, $any($event.target).value)">@if (!f.value) { <option value="" selected disabled>Choose</option> }@for (c of f.choices; track c) { <option [selected]="c === f.value">{{ c }}</option> }</select> }
-                      @case ('json') { <textarea #area class="mono" [rows]="lines(f.value)" spellcheck="false" [id]="'ob-' + f.key" [value]="json(f.value)" (change)="set(f, area.value)"></textarea> }
-                      @default { <input #box [type]="f.kind === 'number' ? 'number' : 'text'" autocomplete="off" spellcheck="false" [id]="'ob-' + f.key" [placeholder]="f.kind === 'words' ? 'none, or several with commas' : 'not set'" [value]="shown(f)" (change)="set(f, box.value)" (keydown.enter)="box.blur()" /> }
-                    }
-                    <p class="from" [class.bad]="fault()?.key === f.key">{{ fault()?.key === f.key ? fault()!.why : f.from }}@if (f.mine) { <button class="link" (click)="onboardings.answer(partner().id, f.key, undefined)">Undo</button> }</p>
-                  </div></div>
-              }
-            </div></details>
-        }
-      }
-      @case ('forms') {
-        <p class="muted">What the customer sees and gives at each step.</p>
-        @for (a of forms(); track a.name) {
-          <section class="card"><header><h2>{{ a.name }}</h2>@if (!a.fields.length) { <p class="muted">Nothing is asked here.</p> }</header>
-            @if (a.fields.length) {
-              <div class="wide-table"><table>
-                <thead><tr><th>Field</th><th>Label</th><th>Value comes from</th><th>Shown</th><th>Required</th><th>Minimum</th><th>Maximum</th></tr></thead>
-                <tbody>@for (f of a.fields; track f.name) {
-                  <tr>
-                    <td><b>{{ f.name }}</b><small class="mono">{{ f['parentHierarchy'] }}</small></td>
-                    <td><input #label [attr.aria-label]="'Label of ' + f.name" [value]="f.label" (change)="field(a.name, f, { label: label.value.trim() || f.label, hint: label.value.trim() || f.label })" (keydown.enter)="label.blur()" /></td>
-                    <td>{{ origin(f) }}</td>
-                    <td><input type="checkbox" [attr.aria-label]="f.name + ' is shown'" [checked]="f['showExpression'] === 'true'" (change)="field(a.name, f, { showExpression: $any($event.target).checked ? 'true' : 'false', visible: $any($event.target).checked })" /></td>
-                    <td><input type="checkbox" [attr.aria-label]="f.name + ' is required'" [checked]="f['mandatory']" (change)="field(a.name, f, { mandatory: $any($event.target).checked })" /></td>
-                    @for (m of limits; track m) { <td><input #limit type="number" class="limit" [attr.aria-label]="(m === 'fieldMin' ? 'Minimum of ' : 'Maximum of ') + f.name" [value]="f[m] ?? ''" (change)="field(a.name, f, limitOf(m, limit.value))" (keydown.enter)="limit.blur()" /></td> }
-                  </tr>
-                }</tbody></table></div>
-            }</section>
-        }
-      }
-      @case ('route') {
-        <section class="card"><header><h2>Calls</h2><p class="muted">From our API to the pass-through, its template and the partner.</p></header>
-          <div class="wide-table"><table>
-            <thead><tr><th>API</th><th>Our address</th><th>Flow template</th><th>Partner</th></tr></thead>
-            <tbody>@for (c of calls(); track c.flow) { <tr><td><b>{{ c.api }}</b></td><td class="mono">{{ c.url }}</td><td class="mono">{{ c.flow }}</td><td class="mono">{{ c.method }} {{ c.partner }}</td></tr> }</tbody></table></div></section>
-        <section class="card"><header><h2>Route</h2></header>
-          <div class="fields">
-            @for (r of route(); track r.name) { <div class="field"><label [attr.for]="r.path ? 'ob-r-' + r.name : null">{{ r.name }}</label><div>@if (r.path) { <input #box class="mono" [id]="'ob-r-' + r.name" [value]="r.value" (change)="onboardings.change(partner().id, [{ path: r.path, value: box.value.trim() || undefined }])" (keydown.enter)="box.blur()" /> } @else { <output class="mono">{{ r.value || 'not set' }}</output> }</div></div> }
-          </div></section>
-        <section class="card"><header><h2>Settlement account</h2></header>
-          <div class="fields">@for (r of account(); track r[0]) { <div class="field"><span>{{ r[0] }}</span><output class="mono">{{ r[1] || 'not set' }}</output></div> }</div></section>
-        <p class="muted">Everything else can be changed in the JSON in the next step.</p>
-      }
+    @if (count(); as n) {
+      <div class="todo"><p class="hold">{{ things() }}</p><button class="btn" (click)="next()">Show the next one</button>@if (waiting().length > 1) { <button class="btn" title="Every point that has a value and waits for your eye" (click)="onboardings.see(partner().id, waiting(), true)">All {{ waiting().length }} values are right</button> }</div>
     }
+    @if (loose().length) {
+      <section class="card"><h2>Open questions</h2><ul>@for (p of loose(); track key(p)) { <li><b>{{ named(p.field) }}</b><ng-container [ngTemplateOutlet]="point" [ngTemplateOutletContext]="{ $implicit: p }" /></li> }</ul></section>
+    }
+    <div class="cards">
+      @for (c of cards(); track c.name) {
+        <section class="card"><h2>{{ c.name }}</h2>
+          @if (c.shown.length) { <div class="fields">@for (f of c.shown; track f.key) { <ng-container [ngTemplateOutlet]="one" [ngTemplateOutletContext]="{ $implicit: f }" /> }</div> }
+          @if (c.usual.length) { <details><summary>{{ c.usual.length }} usual {{ c.usual.length === 1 ? 'value' : 'values' }}</summary><div class="fields">@for (f of c.usual; track f.key) { <ng-container [ngTemplateOutlet]="one" [ngTemplateOutletContext]="{ $implicit: f }" /> }</div></details> }
+        </section>
+      }
+    </div>
+    <section class="card forms"><h2>Forms</h2><p class="muted">What the customer sees and gives at each step.</p>
+      @for (p of at('forms'); track key(p)) { <ng-container [ngTemplateOutlet]="point" [ngTemplateOutletContext]="{ $implicit: p }" /> }
+      <div class="wide-table"><table>
+        <thead><tr><th>Field</th><th>Label</th><th>Value comes from</th><th>Shown</th><th>Required</th><th>Minimum</th><th>Maximum</th></tr></thead>
+        @for (a of forms(); track a.name) {
+          <tbody>
+            <tr><th colspan="7" scope="rowgroup">{{ a.name }}@if (!a.fields.length) { <span class="muted">Nothing is asked here.</span> }
+              @for (p of at('apis.' + a.name + '.form'); track key(p)) { <ng-container [ngTemplateOutlet]="point" [ngTemplateOutletContext]="{ $implicit: p }" /> }</th></tr>
+            @for (f of a.fields; track f.name) {
+              <tr>
+                <td><b [title]="'' + f['parentHierarchy']">{{ f.name }}</b></td>
+                <td><input #label [attr.aria-label]="'Label of ' + f.name" [value]="f.label" (change)="field(a.name, f, { label: label.value.trim() || f.label, hint: label.value.trim() || f.label })" (keydown.enter)="label.blur()" /></td>
+                <td>{{ origin(f) }}</td>
+                <td><input type="checkbox" [attr.aria-label]="f.name + ' is shown'" [checked]="f['showExpression'] === 'true'" (change)="field(a.name, f, { showExpression: $any($event.target).checked ? 'true' : 'false', visible: $any($event.target).checked })" /></td>
+                <td><input type="checkbox" [attr.aria-label]="f.name + ' is required'" [checked]="f['mandatory']" (change)="field(a.name, f, { mandatory: $any($event.target).checked })" /></td>
+                @for (m of limits; track m) { <td><input #limit type="number" class="limit" [attr.aria-label]="(m === 'fieldMin' ? 'Minimum of ' : 'Maximum of ') + f.name" [value]="f[m] ?? ''" (change)="field(a.name, f, limitOf(m, limit.value))" (keydown.enter)="limit.blur()" /></td> }
+              </tr>
+              @for (p of at('apis.' + a.name + '.form.' + f.name); track key(p)) { <tr class="of"><td colspan="7"><ng-container [ngTemplateOutlet]="point" [ngTemplateOutletContext]="{ $implicit: p }" /></td></tr> }
+            }
+          </tbody>
+        }</table></div></section>
+    <section class="card"><h2>Route</h2>
+      <div class="fields three">
+        @for (r of route(); track r.name) { <div class="field"><label [attr.for]="r.path ? 'ob-r-' + r.name : null">{{ r.name }}</label>@if (r.path) { <input #box class="mono" [id]="'ob-r-' + r.name" [value]="r.value" (change)="onboardings.change(partner().id, [{ path: r.path, value: box.value.trim() || undefined }])" (keydown.enter)="box.blur()" /> } @else { <output class="mono">{{ r.value || 'not set' }}</output> }</div> }
+      </div>
+      @for (p of at('route', true); track key(p)) { <ng-container [ngTemplateOutlet]="point" [ngTemplateOutletContext]="{ $implicit: p }" /> }
+      <div class="wide-table"><table>
+        <thead><tr><th>API</th><th>Our address</th><th>Flow template</th></tr></thead>
+        <tbody>@for (c of calls(); track c.flow) { <tr><td><b>{{ c.api }}</b></td><td class="mono">{{ c.url }}</td><td class="mono">{{ c.flow }}</td></tr> }</tbody></table></div></section>
+    @if (asked().length || made().report.later.length || made().report.notUsed.length) {
+      <section class="card notes"><h2>For later</h2><p class="muted">None of this holds you up.</p>
+        @if (asked().length) { <h3>Ask the partner <button class="link" (click)="copy()">{{ copied() ? 'Copied' : 'Copy the questions' }}</button></h3><ul>@for (c of asked(); track key(c)) { <li>{{ c.why }}</li> }</ul> }
+        @if (made().report.later.length) { <h3>The partner wants it, and it is not in the JSON yet</h3><ul>@for (l of made().report.later; track l.field) { <li><b>{{ named(l.field) }}</b> {{ l.why }}</li> }</ul> }
+        @if (made().report.notUsed.length) { <h3>In the contract, and the biller has no field for it</h3><p>{{ made().report.notUsed.join(', ') }}</p> }
+      </section>
+    }
+
+    <ng-template #one let-f>
+      <div class="field" [class.whole]="f.kind === 'json'" [attr.data-open]="f.from === 'missing' || waits(f.points) || null"><label [attr.for]="'ob-' + f.key" [title]="f.key">{{ nice(f.key) }}</label><app-origin [from]="f.from" [why]="f.why" />
+        @switch (f.kind) {
+          @case ('yes') { <select [id]="'ob-' + f.key" (change)="set(f, $any($event.target).value)"><option value="true" [selected]="f.value === true">Yes</option><option value="false" [selected]="f.value === false">No</option></select> }
+          @case ('pick') { <select [id]="'ob-' + f.key" (change)="set(f, $any($event.target).value)">@if (!f.value) { <option value="" selected disabled>Choose</option> }@for (c of f.choices; track c) { <option [value]="c" [selected]="c === f.value">{{ c }}</option> }</select> }
+          @case ('json') { <textarea #area class="mono" [rows]="lines(f.value)" spellcheck="false" [id]="'ob-' + f.key" [value]="json(f.value)" (change)="set(f, area.value)"></textarea> }
+          @default { <input #box [type]="f.kind === 'number' ? 'number' : 'text'" autocomplete="off" spellcheck="false" [id]="'ob-' + f.key" [attr.list]="f.ideas.length ? 'ob-ideas-' + f.key : null" [placeholder]="f.kind === 'words' ? 'none, or several with commas' : f.from === 'missing' ? 'Enter it' : 'not set'" [value]="shown(f)" (change)="set(f, box.value)" (keydown.enter)="box.blur()" />
+            @if (f.ideas.length) { <datalist [id]="'ob-ideas-' + f.key">@for (i of f.ideas; track i) { <option [value]="i"></option> }</datalist> } }
+        }
+        @if (fault()?.key === f.key) { <p class="bad">{{ fault()!.why }}</p> }
+        @else if (f.from === 'derived' && !f.points.length || f.from === 'missing') { <p>{{ f.why }}</p> }
+        @if (f.mine) { <p><button class="link" (click)="onboardings.answer(partner().id, f.key, undefined)">Undo what you entered</button></p> }
+        @for (p of f.points; track key(p)) { <ng-container [ngTemplateOutlet]="point" [ngTemplateOutletContext]="{ $implicit: p }" /> }
+      </div>
+    </ng-template>
+    <ng-template #point let-p>
+      @let done = seen(p);
+      <div class="point" [class.done]="done" [attr.data-open]="done ? null : true"><p [title]="p.why">{{ p.why }}</p>
+        @if (p.field.startsWith('api:')) { <button class="link" (click)="step.emit(1)">Give it a name</button><button class="link" (click)="onboardings.answer(partner().id, p.field, null)">Leave it out</button> }
+        @else {
+          @if (template(p.field)) { <button class="link" (click)="step.emit(1)">Open the APIs</button> }
+          <label class="tick"><input type="checkbox" [checked]="done" (change)="onboardings.see(partner().id, [p], $any($event.target).checked)" />{{ lacks(p) ? 'I will add it outside of here' : 'It is right' }}</label>
+        }</div>
+    </ng-template>
   `,
   styles: `
-    :host { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; } .tabs { justify-self: start; } .count { min-width: 1.25rem; padding: 0 .375rem; border-radius: .75rem; background: var(--warn-soft); color: var(--warn); font-size: .8125rem; text-align: center; }
-    header, summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem 1rem; padding: .875rem 1.25rem; } header .btn { align-self: center; }
-    summary { cursor: pointer; } summary::before { content: '›'; color: var(--muted); font-size: 1.25rem; line-height: 1; transition: rotate var(--quick); } [open] > summary::before { rotate: 90deg; }
-    li { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem 1.25rem; padding: .75rem 1.25rem; border-top: 1px solid var(--line); } li .grow { flex-basis: 20rem; } li p { color: var(--soft); overflow-wrap: anywhere; } li b { font-weight: 600; } li.done b, li.done p { color: var(--muted); } li > input { width: 14rem; } .now { color: var(--ink) !important; } .tick { display: flex; align-items: center; gap: .5rem; white-space: nowrap; }
-    .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr)); gap: 0 2.5rem; padding: 0 1.25rem 1rem; } .field { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 1rem; padding: .625rem 0; border-top: 1px solid var(--line); } .field > :first-child { padding-top: .25rem; color: var(--soft); overflow-wrap: anywhere; } .field small { display: block; color: var(--muted); font-size: .75rem; } .field :is(input, select, textarea) { width: 100%; } .field output { display: block; padding-top: .25rem; overflow-wrap: anywhere; } .from { margin-top: .25rem; font-size: .8125rem; color: var(--muted); overflow-wrap: anywhere; } .from.bad { color: var(--bad); } .from .link { margin-left: .5rem; }
-    .wide-table { overflow-x: auto; padding: 0 1.25rem 1rem; } table { width: 100%; border-collapse: collapse; } th { text-align: left; font-weight: 500; color: var(--soft); white-space: nowrap; } th, td { padding: .5rem 1rem .5rem 0; border-top: 1px solid var(--line); vertical-align: middle; } td b { font-weight: 600; } td small { display: block; color: var(--muted); font-size: .75rem; } td.mono { overflow-wrap: anywhere; min-width: 10rem; } td input:not([type='checkbox']) { width: 100%; min-width: 9rem; } td .limit { min-width: 5rem !important; width: 6rem !important; }
-    @media (max-width: 720px) { .field { grid-template-columns: minmax(0, 1fr); gap: .25rem; } li > input, li > select { width: 100%; } }
+    :host { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; } .cards { columns: 2 32rem; column-gap: .75rem; } .cards .card { break-inside: avoid; margin-bottom: .75rem; } .card { padding: .625rem .875rem .75rem; } h2 { margin-bottom: .25rem; } h3 { margin-top: .5rem; font-size: .875rem; } .forms > p, .notes > p { font-size: .875rem; } summary { cursor: pointer; padding-top: .375rem; color: var(--soft); font-size: .875rem; }
+    .todo { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; } .todo p { margin-right: .5rem; } .todo .btn { min-height: 2rem; }
+    .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: .5rem 1rem; } .fields.three { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); } details .fields { padding-top: .375rem; }
+    .field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .1875rem .5rem; scroll-margin: 6rem; } .field.whole { grid-column: 1 / -1; } .field label { color: var(--soft); font-size: .875rem; overflow-wrap: anywhere; } .field > :is(input, select, textarea, output, p, .point) { grid-column: 1 / -1; } .field > :is(input, select, textarea) { width: 100%; padding-block: .3125rem; } .field output { padding: .3125rem 0; overflow-wrap: anywhere; } .field > p { font-size: .8125rem; color: var(--muted); overflow-wrap: anywhere; } .field > .bad { color: var(--bad); }
+    .point { display: flex; align-items: center; flex-wrap: wrap; gap: .125rem .75rem; margin: .125rem 0; padding: .3125rem .625rem; border-radius: .375rem; background: var(--warn-soft); font-size: .8125rem; font-weight: 400; scroll-margin: 6rem; } .point p { flex: 1 1 14rem; overflow-wrap: anywhere; } .point.done { flex-wrap: nowrap; background: none; padding: 0; color: var(--muted); } .point.done p { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tick input { width: .875rem; height: .875rem; } .tick { display: inline-flex; align-items: center; gap: .375rem; white-space: nowrap; color: inherit !important; font-size: inherit !important; font-weight: 500; }
+    li { padding: .25rem 0; overflow-wrap: anywhere; } li + li { border-top: 1px solid var(--line); } li b { font-weight: 600; } .notes li { font-size: .875rem; color: var(--soft); }
+    .wide-table { overflow-x: auto; margin-top: .375rem; } table { width: 100%; border-collapse: collapse; } th { text-align: left; font-weight: 500; font-size: .875rem; color: var(--soft); white-space: nowrap; } th, td { padding: .25rem .875rem .25rem 0; border-top: 1px solid var(--line); vertical-align: middle; } tbody th { padding-top: .5rem; color: var(--ink); font-weight: 600; white-space: normal; } tbody th .muted { margin-left: .75rem; font-weight: 400; } .of td { padding-top: 0; border-top: 0; } td b { font-weight: 500; } td.mono { overflow-wrap: anywhere; min-width: 10rem; } td input:not([type='checkbox']) { width: 100%; min-width: 9rem; padding-block: .25rem; } td .limit { min-width: 5rem !important; width: 6rem !important; }
+    @media (max-width: 720px) { .fields { grid-template-columns: minmax(0, 1fr); } }
   `,
 })
 export class OnboardDetails {
   protected readonly onboardings = inject(Onboardings);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly partner = input.required<Partner>();
   readonly made = input.required<OnboardingRecord>();
-  /** Back to the APIs, to give one of them a name. */
-  readonly apis = output<void>();
-  protected readonly tabs = TABS;
+  /** Back to the APIs, to give one of them a name or to change its template. */
+  readonly step = output<number>();
   protected readonly limits = ['fieldMin', 'fieldMax'];
   protected readonly key = keyOf;
   protected readonly nice = nice;
-  protected readonly tab = signal<Tab>('todo');
-  protected readonly missing = computed(() => this.made().report.missing);
-  protected readonly confirm = computed(() => this.made().report.confirm.filter((point) => !asksPartner(point)));
+  /** What has to be done, without what is asked in a field of its own: a field that is missing is entered there. */
+  private readonly points = computed(() => {
+    const { missing, confirm } = this.made().report;
+    return [...missing.filter((point) => !this.fills(point.field)), ...confirm.filter((point) => !asksPartner(point))];
+  });
   protected readonly asked = computed(() => this.made().report.confirm.filter(asksPartner));
-  protected readonly waiting = computed(() => this.onboardings.open(this.partner(), this.made()).confirm);
-  protected readonly count = computed(() => this.waiting().length + this.onboardings.open(this.partner(), this.made()).missing.length);
+  private readonly open = computed(() => this.onboardings.open(this.partner(), this.made()));
+  protected readonly waiting = computed(() => this.open().confirm);
+  protected readonly count = computed(() => this.waiting().length + this.open().missing.length);
+  protected readonly things = computed(() => told(this.open().missing.length, this.waiting().length));
   protected readonly fault = signal<{ key: string; why: string } | null>(null);
   protected readonly copied = signal(false);
+
+  /** The points that stand at a place on this page. */
+  protected at(place: string, below = false): Point[] {
+    return this.points().filter(({ field }) => field === place || (below && field.startsWith(place + '.')));
+  }
+  /** Those that belong to nothing that is shown here. */
+  protected readonly loose = computed(() => {
+    const forms = this.forms().flatMap((api) => [`apis.${api.name}.form`, ...api.fields.map((f) => `apis.${api.name}.form.${f.name}`)]);
+    const known = new Set(['forms', ...forms]);
+    return this.points().filter(({ field }) => !known.has(field) && !this.fills(field) && !/^route(?:\.|$)/.test(field));
+  });
+  protected lacks(point: Point) {
+    return this.made().report.missing.includes(point);
+  }
+  protected waits(points: Point[]) {
+    return points.some((point) => !this.seen(point));
+  }
+  protected template(field: string) {
+    return /^apis\.[^.]+\.(?:request|response|domain|httpMethod|url)|^apis\.[^.]+$/.test(field);
+  }
+  private last = -1;
+  /** One after the other, from the top. */
+  protected next() {
+    const all = [...this.host.nativeElement.querySelectorAll<HTMLElement>('[data-open]')].filter((one) => !one.parentElement?.closest('[data-open]'));
+    if (!all.length) return;
+    this.last = (this.last + 1) % all.length;
+    all[this.last].scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    (all[this.last].querySelector<HTMLElement>('input, select, textarea') ?? all[this.last].querySelector('button'))?.focus({ preventScroll: true });
+  }
 
   protected seen(point: Point) {
     return this.onboardings.of(this.partner()).seen.includes(keyOf(point));
@@ -176,30 +202,27 @@ export class OnboardDetails {
   protected fills(field: string) {
     return field in this.made().record && !ELSEWHERE.includes(field);
   }
-  protected fill(field: string, text: string) {
-    const rule = this.onboardings.rules()?.biller[field];
-    void this.onboardings.answer(this.partner().id, field, field === 'channels' ? typedAs('words', text) : typedAs(kindOfValue(rule?.value), text));
-  }
-  /** Where on this page a point can be changed. */
-  protected place(field: string): Tab | null {
-    if (field === 'forms' || /^apis\.[^.]+\.form/.test(field)) return 'forms';
-    return field.startsWith('route') ? 'route' : this.fills(field) ? 'biller' : null;
-  }
-
-  protected readonly groups = computed(() => {
+  private readonly fields = computed(() => {
     const { record, report } = this.made();
     const [answers, rules] = [this.onboardings.of(this.partner()).answers, this.onboardings.rules()?.biller ?? {}];
     const said = new Map(report.fromContract.map((one) => [one.field, one.said]));
     const how = new Map(report.derived.map((one) => [one.field, one.how]));
-    const lacks = new Set(report.missing.map((one) => one.field));
-    const all = Object.keys(record).filter((key) => !ELSEWHERE.includes(key)).map((key): Setting => {
-      const [mine, choices] = [key in answers, rules[key]?.allowed ?? []];
-      const group = lacks.has(key) ? 'lacks' : mine || said.has(key) || how.has(key) || key === 'code' ? 'known' : 'usual';
-      const from = mine ? 'You entered it.' : said.has(key) ? `Contract, ${said.get(key)}` : how.get(key) ?? (group === 'lacks' ? 'The contract does not say it.' : rules[key]?.note ?? '');
-      return { key, value: record[key], kind: kindOfValue(record[key], choices), from, group, mine, choices };
+    const lacks = new Map(report.missing.map((one) => [one.field, one]));
+    return Object.keys(record).filter((key) => !ELSEWHERE.includes(key)).map((key): Setting => {
+      const [mine, choices, missing, points] = [key in answers, rules[key]?.allowed ?? [], lacks.get(key), this.at(key).filter((point) => !this.lacks(point))];
+      const from: Source = missing ? 'missing' : mine ? 'you' : points.length && !this.waits(points) ? 'seen' : said.has(key) ? 'contract' : how.has(key) || key === 'code' ? 'derived' : 'usual';
+      const why = missing ? missing.why : mine ? '' : said.has(key) ? `Contract, ${said.get(key)}` : how.get(key) ?? rules[key]?.note ?? '';
+      return { key, value: record[key], kind: kindOfValue(record[key] ?? rules[key]?.value, choices), from, why, mine, choices, points, ideas: Array.isArray(missing?.suggestion) ? missing.suggestion : [] };
     });
-    const groups: [string, string, string][] = [['lacks', 'Missing', 'Enter these to go on.'], ['known', 'From the contract', 'Taken from it, worked out from it, or entered by you.'], ['usual', 'Usual values', 'The same for every biller, because the contract says nothing else. Open them to have a look.']];
-    return groups.map(([id, name, about]) => ({ name, about, open: id !== 'usual', fields: all.filter((f) => f.group === id) })).filter((g) => g.fields.length);
+  });
+  protected readonly cards = computed(() => {
+    const [all, placed] = [this.fields(), new Set(CARDS.flatMap(([, keys]) => keys))];
+    return CARDS.map(([name, keys]) => {
+      const mine = keys.length ? keys.flatMap((key) => all.find((f) => f.key === key) ?? []) : all.filter((f) => !placed.has(f.key));
+      // The code stands for these three already, and the APIs have the names.
+      const quiet = (f: Setting) => !f.points.length && (f.from === 'usual' || (f.from === 'derived' && ['routeId', 'partnerForm', 'flows'].includes(f.key)));
+      return { name, shown: mine.filter((f) => !quiet(f)), usual: mine.filter(quiet) };
+    }).filter((card) => card.shown.length + card.usual.length);
   });
   protected shown(f: Setting) {
     return Array.isArray(f.value) ? f.value.join(', ') : f.value === null || f.value === undefined ? '' : String(f.value);
@@ -230,21 +253,15 @@ export class OnboardDetails {
 
   protected readonly calls = computed(() => (this.made().record['apis'] as Json[]).flatMap((api) => (api['apiMappings'] as Json[]).map((mapping) => {
     const pass = mapping['passthrough'] as (Json & { template: Json }) | null;
-    return { api: String(api['name']), url: String(mapping['url'] ?? 'Backbone'), flow: String(pass?.template['flowName'] ?? mapping['partnerFlowName'] ?? ''), method: String(pass?.template['httpMethod'] ?? ''), partner: pass ? `${pass['domain'] ?? ''}${pass['apiUrl'] ?? ''}` : '' };
+    return { api: String(api['name']), url: String(mapping['url'] ?? 'Backbone'), flow: String(pass?.template['flowName'] ?? mapping['partnerFlowName'] ?? '') };
   })));
   protected readonly route = computed<{ name: string; value: string; path?: string[] }[]>(() => {
     const route = this.made().record['route'] as Json & { predicates: { args: { pattern: string } }[]; filters: { name: string }[]; metadata: Json };
     return [
-      { name: 'Path', value: route.predicates.map((one) => one.args.pattern).join(', ') }, { name: 'Domain of the partner', value: String(route['uri'] ?? ''), path: ['route', 'uri'] }, { name: 'Filters', value: route.filters.map((one) => one.name).join(', ') },
+      { name: 'Path', value: route.predicates.map((one) => one.args.pattern).join(', ') }, { name: 'Filters', value: route.filters.map((one) => one.name).join(', ') },
       { name: 'Connect timeout (ms)', value: String(route.metadata['connect-timeout'] ?? ''), path: ['route', 'metadata', 'connect-timeout'] }, { name: 'Response timeout (ms)', value: String(route.metadata['response-timeout'] ?? ''), path: ['route', 'metadata', 'response-timeout'] },
     ];
   });
-  protected readonly account = computed<[string, string][]>(() => {
-    const account = (this.made().record['account'] as Json[])[0] ?? {};
-    const details = (account['details'] ?? {}) as Json;
-    return [['Address', String(account['address'] ?? '')], ['Type', [account['addressType'], account['accountType']].filter(Boolean).join(', ')], ['MSISDN', String(details['msisdn'] ?? '')], ['Nickname', String(details['nickName'] ?? '')], ['Bank product code', String(details['bankProductCode'] ?? '')]];
-  });
-
   protected async copy() {
     await navigator.clipboard?.writeText(this.asked().map((c, i) => `${i + 1}. ${c.why}`).join('\n')).then(() => {
       this.copied.set(true);
