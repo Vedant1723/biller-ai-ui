@@ -169,7 +169,7 @@ export class Api {
     const { request, response, errorResponse } = operation;
     const side = (sample: Operation['request']) => sample && { format: sample.format, payload: sample.payload, fields: sample.fields ?? [], ...(sample.built ? { built: true } : {}), ...(sample.inAddress ? { inAddress: true } : {}) };
     // The plan was made for one standard API; with another one chosen, the service matches fields itself.
-    const plan = operation.plan && operation.planPreset === preset ? operation.plan : preset === OWN ? { about: { name: operation.name } } : undefined;
+    const plan = operation.plan && operation.planPreset === preset ? operation.plan : preset === OWN ? { about: operation.plan?.['about'] ?? { name: operation.name } } : undefined;
     // With the parts of its address that change, the answer has the address as a template.
     const parameters = operation.parameters?.length ? { url: operation.templateUrl ?? operation.url, parameters: operation.parameters } : {};
     return this.call<Onboarded>('transformations/onboard', { preset, ...parameters, request: side(request), response: side(response), errorResponse: side(errorResponse), use_learned: true, run_tests: false, ...(plan ? { plan } : {}), ...(/^[A-Z]{2}$/.test(country) ? { country } : {}) });
